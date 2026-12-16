@@ -80,6 +80,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      # Installs the prebuilt binary; the cargo-deny Docker action can't pull
+      # its base image from Docker Hub on GitHub's runners.
+      - uses: taiki-e/install-action@v2
         with:
-          command: check
+          tool: cargo-deny
+      - run: cargo deny --locked check
