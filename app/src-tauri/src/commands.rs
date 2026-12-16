@@ -81,7 +81,7 @@ mod tests {
                 super::save_settings,
                 super::app_info,
             ])
-            .build(tauri::generate_context!())
+            .build(tauri::generate_context!(test = true))
             .unwrap();
         let paths = Paths {
             data_dir: dir.join("data"),
