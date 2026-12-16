@@ -1,0 +1,112 @@
+/*
+ * Melo Desktop design tokens.
+ *
+ * Every colour, size and timing the UI uses comes from here, so themes and
+ * later the colour-from-cover tint only change these variables. Components
+ * never hard-code a colour.
+ */
+
+:root {
+  /* Type */
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Cantarell",
+    "Noto Sans", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, "SF Mono", monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+  --leading-tight: 1.2;
+  --leading-normal: 1.5;
+
+  /* Space, on a 4px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Shape */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --sidebar-width: 232px;
+  --player-height: 84px;
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-normal: 220ms;
+  --duration-slow: 400ms;
+
+  /* Accent; later replaced at runtime by the colour from the cover. */
+  --accent: #7c5cff;
+  --accent-strong: #6544f2;
+  --on-accent: #ffffff;
+}
+
+:root,
+[data-theme="light"] {
+  --bg: #f6f5fa;
+  --surface-1: #ffffff;
+  --surface-2: #efedf6;
+  --surface-3: #e4e1ee;
+  --border: #dcd8e6;
+  --text-primary: #17151f;
+  --text-secondary: #55516a;
+  --text-muted: #8a869c;
+  --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
+  --shadow-1: 0 1px 2px rgb(20 16 40 / 8%), 0 2px 8px rgb(20 16 40 / 6%);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #121118;
+  --surface-1: #1b1a23;
+  --surface-2: #24222e;
+  --surface-3: #2e2b3a;
+  --border: #34313f;
+  --text-primary: #f2f0f8;
+  --text-secondary: #b3afc4;
+  --text-muted: #7e7a90;
+  --accent: #9c84ff;
+  --accent-strong: #b3a0ff;
+  --on-accent: #120d2b;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 16px rgb(0 0 0 / 30%);
+  color-scheme: dark;
+}
+
+/* Pure black for OLED screens. */
+[data-theme="black"] {
+  --bg: #000000;
+  --surface-1: #0b0b0e;
+  --surface-2: #141418;
+  --surface-3: #1d1d23;
+  --border: #26262e;
+  --text-primary: #f2f0f8;
+  --text-secondary: #aaa7b8;
+  --text-muted: #75727f;
+  --accent: #9c84ff;
+  --accent-strong: #b3a0ff;
+  --on-accent: #120d2b;
+  --shadow-1: none;
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --duration-slow: 0ms;
+  }
+}
