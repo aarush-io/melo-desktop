@@ -1,13 +1,8 @@
 use std::path::Path;
 
 use rusqlite::Connection;
-use tracing::info;
 
-use crate::Result;
-
-mod embedded {
-    refinery::embed_migrations!("migrations");
-}
+use crate::{Result, migrations};
 
 /// An open Melo database with all migrations applied.
 pub struct Database {
@@ -34,21 +29,13 @@ impl Database {
     fn prepare(mut conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        let report = embedded::migrations::runner().run(&mut conn)?;
-        for migration in report.applied_migrations() {
-            info!(
-                version = migration.version(),
-                name = migration.name(),
-                "applied migration"
-            );
-        }
+        migrations::run(&mut conn)?;
         Ok(Self { conn })
     }
 
     /// The version of the newest migration applied, or 0 for an empty schema.
-    pub fn schema_version(&mut self) -> Result<i64> {
-        let last = embedded::migrations::runner().get_last_applied_migration(&mut self.conn)?;
-        Ok(last.map_or(0, |m| i64::from(m.version())))
+    pub fn schema_version(&self) -> Result<i64> {
+        migrations::current(&self.conn)
     }
 }
 
@@ -58,8 +45,8 @@ mod tests {
 
     #[test]
     fn migrations_apply_to_a_new_database() {
-        let mut db = Database::open_in_memory().unwrap();
-        assert!(db.schema_version().unwrap() >= 1);
+        let db = Database::open_in_memory().unwrap();
+        assert_eq!(db.schema_version().unwrap(), migrations::latest());
     }
 
     #[test]

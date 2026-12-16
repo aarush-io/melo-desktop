@@ -6,6 +6,7 @@
 
 mod db;
 mod error;
+mod migrations;
 mod settings;
 
 pub use db::Database;

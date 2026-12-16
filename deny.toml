@@ -14,6 +14,8 @@ ignore = []
 [licenses]
 version = 2
 confidence-threshold = 0.9
+# The list is the policy, not an inventory; licences nobody uses yet are fine.
+unused-allowed-license = "allow"
 allow = [
   "0BSD",
   "Apache-2.0",
