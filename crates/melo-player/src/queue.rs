@@ -1,0 +1,414 @@
+//! The play queue: what plays, in which order, and what comes next.
+
+use std::collections::VecDeque;
+
+use melo_models::{Repeat, Track};
+
+/// Tracks remembered in the play history.
+const HISTORY_LEN: usize = 200;
+
+/// One place in the queue. The same track can be queued twice, so each place has its own key.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    pub key: i64,
+    pub track: Track,
+}
+
+#[derive(Debug, Default)]
+pub struct Queue {
+    /// Play order. With shuffle on, this is the shuffled order.
+    entries: Vec<Entry>,
+    /// The order the tracks were added in, kept so shuffle can be turned off again.
+    original: Vec<i64>,
+    index: Option<usize>,
+    shuffle: bool,
+    repeat: Repeat,
+    next_key: i64,
+    history: VecDeque<Track>,
+    rng: Rng,
+}
+
+impl Queue {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            rng: Rng::new(seed),
+            next_key: 1,
+            ..Self::default()
+        }
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    pub fn index(&self) -> Option<usize> {
+        self.index
+    }
+
+    pub fn current(&self) -> Option<&Entry> {
+        self.index.and_then(|i| self.entries.get(i))
+    }
+
+    pub fn shuffle(&self) -> bool {
+        self.shuffle
+    }
+
+    pub fn repeat(&self) -> Repeat {
+        self.repeat
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Recently played tracks, newest first.
+    pub fn history(&self) -> impl Iterator<Item = &Track> {
+        self.history.iter()
+    }
+
+    pub fn position_of(&self, key: i64) -> Option<usize> {
+        self.entries.iter().position(|e| e.key == key)
+    }
+
+    fn entry(&mut self, track: Track) -> Entry {
+        let key = self.next_key;
+        self.next_key += 1;
+        Entry { key, track }
+    }
+
+    /// Replaces the queue and makes `start` current. With shuffle on, the start stays first
+    /// and the rest is shuffled.
+    pub fn set(&mut self, tracks: Vec<Track>, start: usize) {
+        self.entries = tracks.into_iter().map(|t| self.entry(t)).collect();
+        self.original = self.entries.iter().map(|e| e.key).collect();
+        self.index = (!self.entries.is_empty()).then(|| start.min(self.entries.len() - 1));
+        if self.shuffle {
+            self.shuffle_after_current();
+        }
+    }
+
+    /// Adds tracks at the end.
+    pub fn append(&mut self, tracks: Vec<Track>) {
+        let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
+        self.original.extend(new.iter().map(|e| e.key));
+        if self.shuffle {
+            // Mix the new tracks in among those still to come.
+            let from = self.index.map_or(0, |i| i + 1);
+            for entry in new {
+                let at = from + self.rng.below(self.entries.len() - from + 1);
+                self.entries.insert(at, entry);
+            }
+        } else {
+            self.entries.extend(new);
+        }
+    }
+
+    /// Adds tracks right after the current one.
+    pub fn insert_next(&mut self, tracks: Vec<Track>) {
+        let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
+        let at = self.index.map_or(0, |i| i + 1);
+        let original_at = self
+            .current()
+            .and_then(|c| self.original.iter().position(|k| *k == c.key))
+            .map_or(0, |i| i + 1);
+        for (offset, entry) in new.into_iter().enumerate() {
+            self.original.insert(original_at + offset, entry.key);
+            self.entries.insert(at + offset, entry);
+        }
+    }
+
+    /// Removes the track at `index`. Removing the current track makes the one after it
+    /// current; the caller decides whether to play it.
+    pub fn remove(&mut self, index: usize) -> Option<Entry> {
+        if index >= self.entries.len() {
+            return None;
+        }
+        let entry = self.entries.remove(index);
+        self.original.retain(|k| *k != entry.key);
+        self.index = match self.index {
+            _ if self.entries.is_empty() => None,
+            Some(i) if index < i => Some(i - 1),
+            Some(i) if index == i => Some(i.min(self.entries.len() - 1)),
+            other => other,
+        };
+        Some(entry)
+    }
+
+    /// Moves a track to another place in the play order.
+    pub fn move_entry(&mut self, from: usize, to: usize) {
+        if from >= self.entries.len() || to >= self.entries.len() || from == to {
+            return;
+        }
+        let current = self.current().map(|e| e.key);
+        let entry = self.entries.remove(from);
+        self.entries.insert(to, entry);
+        if !self.shuffle {
+            self.original = self.entries.iter().map(|e| e.key).collect();
+        }
+        self.index = current.and_then(|k| self.position_of(k));
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.original.clear();
+        self.index = None;
+    }
+
+    /// Makes `index` current.
+    pub fn jump(&mut self, index: usize) -> Option<&Entry> {
+        if index < self.entries.len() {
+            self.index = Some(index);
+        }
+        self.current()
+    }
+
+    /// Notes that the current track was heard, for the history.
+    pub fn record_played(&mut self) {
+        if let Some(track) = self.current().map(|e| e.track.clone()) {
+            self.history.push_front(track);
+            self.history.truncate(HISTORY_LEN);
+        }
+    }
+
+    /// What plays when the current track ends by itself.
+    pub fn auto_next(&self) -> Option<usize> {
+        let i = self.index?;
+        match self.repeat {
+            Repeat::One => Some(i),
+            _ if i + 1 < self.entries.len() => Some(i + 1),
+            Repeat::All if !self.entries.is_empty() => Some(0),
+            _ => None,
+        }
+    }
+
+    /// What plays when the user presses next. Repeat one does not hold them on one track.
+    pub fn manual_next(&self) -> Option<usize> {
+        let i = self.index?;
+        if i + 1 < self.entries.len() {
+            Some(i + 1)
+        } else if self.repeat != Repeat::Off {
+            Some(0)
+        } else {
+            None
+        }
+    }
+
+    /// What plays when the user presses previous.
+    pub fn manual_previous(&self) -> Option<usize> {
+        let i = self.index?;
+        if i > 0 {
+            Some(i - 1)
+        } else if self.repeat != Repeat::Off && !self.entries.is_empty() {
+            Some(self.entries.len() - 1)
+        } else {
+            None
+        }
+    }
+
+    pub fn set_repeat(&mut self, repeat: Repeat) {
+        self.repeat = repeat;
+    }
+
+    /// Turns shuffle on or off. The current track keeps playing either way.
+    pub fn set_shuffle(&mut self, on: bool) {
+        if on == self.shuffle {
+            return;
+        }
+        self.shuffle = on;
+        if on {
+            self.shuffle_after_current();
+        } else {
+            let current = self.current().map(|e| e.key);
+            let mut by_key: std::collections::HashMap<i64, Entry> =
+                self.entries.drain(..).map(|e| (e.key, e)).collect();
+            self.entries = self
+                .original
+                .iter()
+                .filter_map(|k| by_key.remove(k))
+                .collect();
+            self.index = current.and_then(|k| self.position_of(k));
+        }
+    }
+
+    /// Puts the current track first and shuffles everything else after it.
+    fn shuffle_after_current(&mut self) {
+        if let Some(i) = self.index {
+            let current = self.entries.remove(i);
+            self.entries.insert(0, current);
+            self.index = Some(0);
+        }
+        let from = usize::from(self.index.is_some());
+        let rest = &mut self.entries[from..];
+        for i in (1..rest.len()).rev() {
+            let j = self.rng.below(i + 1);
+            rest.swap(i, j);
+        }
+    }
+}
+
+/// A small xorshift generator; shuffling needs nothing stronger.
+#[derive(Debug)]
+struct Rng(u64);
+
+impl Default for Rng {
+    fn default() -> Self {
+        Self::new(0)
+    }
+}
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Self(seed.max(1))
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        if n <= 1 {
+            return 0;
+        }
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        (x % n as u64) as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(id: i64) -> Track {
+        Track {
+            id,
+            path: format!("/music/{id}.flac"),
+            title: format!("Track {id}"),
+            artist: "A".into(),
+            album: None,
+            album_id: None,
+            album_artist: None,
+            track_no: None,
+            disc_no: None,
+            year: None,
+            duration_ms: 1_000,
+            art: None,
+            gain_db: None,
+        }
+    }
+
+    fn tracks(ids: impl IntoIterator<Item = i64>) -> Vec<Track> {
+        ids.into_iter().map(track).collect()
+    }
+
+    fn ids(q: &Queue) -> Vec<i64> {
+        q.entries().iter().map(|e| e.track.id).collect()
+    }
+
+    #[test]
+    fn next_and_previous_follow_repeat() {
+        let mut q = Queue::new(7);
+        q.set(tracks(1..=3), 2);
+        assert_eq!(q.auto_next(), None);
+        assert_eq!(q.manual_previous(), Some(1));
+        q.set_repeat(Repeat::All);
+        assert_eq!(q.auto_next(), Some(0));
+        q.set_repeat(Repeat::One);
+        assert_eq!(q.auto_next(), Some(2));
+        assert_eq!(
+            q.manual_next(),
+            Some(0),
+            "next still moves on with repeat one"
+        );
+        q.jump(0);
+        q.set_repeat(Repeat::Off);
+        assert_eq!(q.manual_previous(), None);
+    }
+
+    #[test]
+    fn shuffle_keeps_the_current_track_and_can_be_undone() {
+        let mut q = Queue::new(42);
+        q.set(tracks(1..=20), 5);
+        q.set_shuffle(true);
+        assert_eq!(q.index(), Some(0));
+        assert_eq!(q.current().unwrap().track.id, 6);
+        let mut shuffled = ids(&q);
+        assert_ne!(shuffled, (1..=20).collect::<Vec<_>>());
+        shuffled.sort();
+        assert_eq!(shuffled, (1..=20).collect::<Vec<_>>());
+
+        q.set_shuffle(false);
+        assert_eq!(ids(&q), (1..=20).collect::<Vec<_>>());
+        assert_eq!(q.current().unwrap().track.id, 6);
+    }
+
+    #[test]
+    fn insert_next_and_append() {
+        let mut q = Queue::new(1);
+        q.set(tracks([1, 2, 3]), 0);
+        q.insert_next(tracks([9, 8]));
+        q.append(tracks([7]));
+        assert_eq!(ids(&q), [1, 9, 8, 2, 3, 7]);
+        assert_eq!(q.index(), Some(0));
+    }
+
+    #[test]
+    fn tracks_added_while_shuffled_land_after_the_current_one() {
+        let mut q = Queue::new(3);
+        q.set(tracks(1..=5), 0);
+        q.set_shuffle(true);
+        q.append(tracks(10..=14));
+        assert_eq!(q.current().unwrap().track.id, 1);
+        assert_eq!(q.len(), 10);
+        q.set_shuffle(false);
+        assert_eq!(ids(&q), [1, 2, 3, 4, 5, 10, 11, 12, 13, 14]);
+    }
+
+    #[test]
+    fn removing_and_moving_keep_the_current_track() {
+        let mut q = Queue::new(1);
+        q.set(tracks(1..=5), 2);
+        q.remove(0);
+        assert_eq!(q.current().unwrap().track.id, 3);
+        q.move_entry(3, 0);
+        assert_eq!(ids(&q), [5, 2, 3, 4]);
+        assert_eq!(q.current().unwrap().track.id, 3);
+        q.remove(2);
+        assert_eq!(
+            q.current().unwrap().track.id,
+            4,
+            "the next track takes its place"
+        );
+        q.remove(2);
+        assert_eq!(
+            q.current().unwrap().track.id,
+            2,
+            "at the end, the last track does"
+        );
+        q.clear();
+        assert_eq!(q.current(), None);
+    }
+
+    #[test]
+    fn the_same_track_can_be_queued_twice() {
+        let mut q = Queue::new(1);
+        q.set(tracks([1, 1]), 0);
+        let keys: Vec<_> = q.entries().iter().map(|e| e.key).collect();
+        assert_ne!(keys[0], keys[1]);
+        assert_eq!(q.position_of(keys[1]), Some(1));
+    }
+
+    #[test]
+    fn history_is_newest_first() {
+        let mut q = Queue::new(1);
+        q.set(tracks(1..=3), 0);
+        q.record_played();
+        q.jump(2);
+        q.record_played();
+        let heard: Vec<_> = q.history().map(|t| t.id).collect();
+        assert_eq!(heard, [3, 1]);
+    }
+}

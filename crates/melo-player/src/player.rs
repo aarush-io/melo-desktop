@@ -1,0 +1,545 @@
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crossbeam_channel::{Receiver, unbounded};
+use melo_engine::{Engine, EngineEvent, Renderer, TrackSource};
+use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, Track};
+use tracing::{info, warn};
+
+use crate::queue::{Entry, Queue};
+
+/// Pressing previous later than this into a track starts it again instead.
+const RESTART_AFTER_MS: u64 = 3_000;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlayerEvent {
+    /// Status, track, volume, shuffle, repeat or the queue position changed.
+    State(Box<PlayerState>),
+    /// The queue's contents or order changed.
+    Queue(QueueView),
+    /// The play position moved, roughly four times a second while playing.
+    Position { position_ms: u64 },
+}
+
+type Sink = Arc<dyn Fn(PlayerEvent) + Send + Sync>;
+
+/// The player. Every method takes `&self`, so it can be shared between threads.
+///
+/// Events are sent while the player is locked, so the event callback must not call back into
+/// the player.
+pub struct Player {
+    inner: Arc<Mutex<Inner>>,
+}
+
+struct Inner {
+    engine: Engine,
+    queue: Queue,
+    status: PlaybackStatus,
+    position_ms: u64,
+    volume: f32,
+    normalize: bool,
+    /// The queue entry the engine was last told to play.
+    loaded: Option<i64>,
+    /// Whether the engine has started the loaded entry, as opposed to still opening it.
+    started: bool,
+    /// The entry handed to the engine to follow the loaded one.
+    next: Option<i64>,
+    /// Entries that failed to play, skipped until the queue is replaced.
+    failed: HashSet<i64>,
+    error: Option<String>,
+    sink: Sink,
+}
+
+impl Player {
+    /// Starts a player on the system's default output device.
+    pub fn new(events: impl Fn(PlayerEvent) + Send + Sync + 'static) -> Self {
+        let (tx, rx) = unbounded();
+        let engine = Engine::start(move |e| {
+            let _ = tx.send(e);
+        });
+        Self::with_engine(engine, rx, Arc::new(events))
+    }
+
+    /// Starts a player without a device. The caller drives the returned [`Renderer`].
+    pub fn new_manual(
+        rate: u32,
+        events: impl Fn(PlayerEvent) + Send + Sync + 'static,
+    ) -> (Self, Renderer) {
+        let (tx, rx) = unbounded();
+        let (engine, renderer) = Engine::start_manual(rate, move |e| {
+            let _ = tx.send(e);
+        });
+        (Self::with_engine(engine, rx, Arc::new(events)), renderer)
+    }
+
+    fn with_engine(engine: Engine, events: Receiver<EngineEvent>, sink: Sink) -> Self {
+        let seed = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(1, |d| d.as_nanos() as u64);
+        let inner = Arc::new(Mutex::new(Inner {
+            engine,
+            queue: Queue::new(seed),
+            status: PlaybackStatus::Stopped,
+            position_ms: 0,
+            volume: 1.0,
+            normalize: true,
+            loaded: None,
+            started: false,
+            next: None,
+            failed: HashSet::new(),
+            error: None,
+            sink,
+        }));
+        let weak = Arc::downgrade(&inner);
+        std::thread::Builder::new()
+            .name("melo-player".into())
+            .spawn(move || run_events(weak, events))
+            .expect("could not start the player thread");
+        Self { inner }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        // A panic while holding the lock leaves the queue usable; carry on with it.
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Locks for something the user asked for, which clears the last error shown.
+    fn act(&self) -> MutexGuard<'_, Inner> {
+        let mut p = self.lock();
+        p.error = None;
+        p
+    }
+
+    pub fn state(&self) -> PlayerState {
+        self.lock().state()
+    }
+
+    pub fn queue(&self) -> QueueView {
+        self.lock().queue_view()
+    }
+
+    /// Recently played tracks, newest first.
+    pub fn history(&self) -> Vec<Track> {
+        self.lock().queue.history().cloned().collect()
+    }
+
+    /// Replaces the queue with `tracks` and plays from `start`.
+    pub fn play_tracks(&self, tracks: Vec<Track>, start: usize) {
+        let mut p = self.act();
+        p.failed.clear();
+        p.queue.set(tracks, start);
+        p.emit_queue();
+        p.load_current(0, true);
+    }
+
+    /// Adds tracks to the end of the queue.
+    pub fn enqueue(&self, tracks: Vec<Track>) {
+        let mut p = self.act();
+        let was_empty = p.queue.is_empty();
+        p.queue.append(tracks);
+        if was_empty {
+            p.queue.jump(0);
+        }
+        p.after_queue_change();
+    }
+
+    /// Adds tracks to play right after the current one.
+    pub fn play_next(&self, tracks: Vec<Track>) {
+        let mut p = self.act();
+        let was_empty = p.queue.is_empty();
+        p.queue.insert_next(tracks);
+        if was_empty {
+            p.queue.jump(0);
+        }
+        p.after_queue_change();
+    }
+
+    pub fn remove(&self, index: usize) {
+        let mut p = self.act();
+        let Some(removed) = p.queue.remove(index) else {
+            return;
+        };
+        if p.loaded == Some(removed.key) {
+            let play = p.status == PlaybackStatus::Playing;
+            if p.queue.is_empty() {
+                p.stop_engine();
+            } else {
+                p.load_current(0, play);
+            }
+        }
+        p.after_queue_change();
+    }
+
+    pub fn move_track(&self, from: usize, to: usize) {
+        let mut p = self.lock();
+        p.queue.move_entry(from, to);
+        p.after_queue_change();
+    }
+
+    pub fn clear_queue(&self) {
+        let mut p = self.act();
+        p.queue.clear();
+        p.stop_engine();
+        p.after_queue_change();
+    }
+
+    /// Plays the track at `index` in the queue.
+    pub fn jump(&self, index: usize) {
+        let mut p = self.act();
+        if p.queue.jump(index).is_some() {
+            p.load_current(0, true);
+        }
+    }
+
+    pub fn play(&self) {
+        let mut p = self.act();
+        match p.status {
+            PlaybackStatus::Playing => {}
+            PlaybackStatus::Paused if p.loaded.is_some() => {
+                p.engine.play();
+                p.set_status(PlaybackStatus::Playing);
+            }
+            // Stopped, or paused with nothing loaded: start the current track again.
+            _ => {
+                if p.queue.current().is_none() && !p.queue.is_empty() {
+                    p.queue.jump(0);
+                }
+                let start = if p.loaded.is_none() { p.position_ms } else { 0 };
+                p.load_current(start, true);
+            }
+        }
+    }
+
+    pub fn pause(&self) {
+        let mut p = self.lock();
+        if p.status == PlaybackStatus::Playing {
+            p.engine.pause();
+            p.position_ms = p.engine.position_ms();
+            p.set_status(PlaybackStatus::Paused);
+        }
+    }
+
+    pub fn toggle(&self) {
+        let playing = self.lock().status == PlaybackStatus::Playing;
+        if playing {
+            self.pause();
+        } else {
+            self.play();
+        }
+    }
+
+    pub fn stop(&self) {
+        let mut p = self.lock();
+        p.stop_engine();
+        p.emit_state();
+    }
+
+    pub fn next(&self) {
+        let mut p = self.act();
+        match p.queue.manual_next() {
+            Some(i) => {
+                p.queue.jump(i);
+                let play = p.status != PlaybackStatus::Paused;
+                p.load_current(0, play);
+            }
+            None => {
+                p.stop_engine();
+                p.emit_state();
+            }
+        }
+    }
+
+    pub fn previous(&self) {
+        let mut p = self.act();
+        let position = p.engine.position_ms();
+        let play = p.status != PlaybackStatus::Paused;
+        if position > RESTART_AFTER_MS || p.queue.manual_previous().is_none() {
+            if p.loaded.is_some() {
+                p.engine.seek(0);
+                p.position_ms = 0;
+                p.emit_position();
+            } else {
+                p.load_current(0, play);
+            }
+            return;
+        }
+        if let Some(i) = p.queue.manual_previous() {
+            p.queue.jump(i);
+            p.load_current(0, play);
+        }
+    }
+
+    pub fn seek(&self, ms: u64) {
+        let mut p = self.lock();
+        if p.loaded.is_some() {
+            p.engine.seek(ms);
+            p.position_ms = ms;
+            p.emit_position();
+        } else if p.queue.current().is_some() {
+            p.position_ms = ms;
+            p.emit_position();
+        }
+    }
+
+    /// 0 to 1, as the slider gives it.
+    pub fn set_volume(&self, volume: f32) {
+        let mut p = self.lock();
+        p.volume = volume.clamp(0.0, 1.0);
+        p.engine.set_volume(p.volume);
+        p.emit_state();
+    }
+
+    pub fn set_shuffle(&self, on: bool) {
+        let mut p = self.lock();
+        p.queue.set_shuffle(on);
+        p.after_queue_change();
+    }
+
+    pub fn set_repeat(&self, repeat: Repeat) {
+        let mut p = self.lock();
+        p.queue.set_repeat(repeat);
+        p.sync_next();
+        p.emit_state();
+    }
+
+    /// Turns loudness correction on or off. It applies from the next track that loads.
+    pub fn set_normalize(&self, on: bool) {
+        let mut p = self.lock();
+        if p.normalize != on {
+            p.normalize = on;
+            // The prepared next track carries the old gain; prepare it again.
+            p.next = None;
+            p.sync_next();
+        }
+    }
+}
+
+impl Inner {
+    fn source(&self, entry: &Entry) -> TrackSource {
+        let gain_db = if self.normalize {
+            entry.track.gain_db.unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        TrackSource {
+            id: entry.key,
+            path: entry.track.path.clone().into(),
+            gain_db,
+        }
+    }
+
+    fn state(&self) -> PlayerState {
+        PlayerState {
+            status: self.status,
+            track: self.queue.current().map(|e| e.track.clone()),
+            position_ms: self.position_ms,
+            volume: self.volume,
+            shuffle: self.queue.shuffle(),
+            repeat: self.queue.repeat(),
+            queue_index: self.queue.index(),
+            queue_len: self.queue.len(),
+            error: self.error.clone(),
+        }
+    }
+
+    fn queue_view(&self) -> QueueView {
+        QueueView {
+            tracks: self
+                .queue
+                .entries()
+                .iter()
+                .map(|e| e.track.clone())
+                .collect(),
+            index: self.queue.index(),
+        }
+    }
+
+    fn emit_state(&self) {
+        (self.sink)(PlayerEvent::State(Box::new(self.state())));
+    }
+
+    fn emit_queue(&self) {
+        (self.sink)(PlayerEvent::Queue(self.queue_view()));
+    }
+
+    fn emit_position(&self) {
+        (self.sink)(PlayerEvent::Position {
+            position_ms: self.position_ms,
+        });
+    }
+
+    fn set_status(&mut self, status: PlaybackStatus) {
+        if self.status != status {
+            self.status = status;
+            self.emit_state();
+        }
+    }
+
+    /// Tells the engine to play the current entry from `start_ms`.
+    fn load_current(&mut self, start_ms: u64, play: bool) {
+        let Some(entry) = self.queue.current().cloned() else {
+            self.stop_engine();
+            self.emit_state();
+            return;
+        };
+        self.engine.load(self.source(&entry), start_ms, play);
+        self.engine.set_volume(self.volume);
+        self.loaded = Some(entry.key);
+        self.started = false;
+        self.next = None;
+        self.position_ms = start_ms;
+        self.status = if play {
+            PlaybackStatus::Playing
+        } else {
+            PlaybackStatus::Paused
+        };
+        self.sync_next();
+        self.emit_state();
+    }
+
+    fn stop_engine(&mut self) {
+        self.engine.stop();
+        self.loaded = None;
+        self.started = false;
+        self.next = None;
+        self.position_ms = 0;
+        self.status = PlaybackStatus::Stopped;
+    }
+
+    /// The entry that should follow the current one, skipping any that failed.
+    fn upcoming(&self) -> Option<usize> {
+        let mut i = self.queue.auto_next()?;
+        let mut tries = 0;
+        while self
+            .queue
+            .entries()
+            .get(i)
+            .is_some_and(|e| self.failed.contains(&e.key))
+        {
+            tries += 1;
+            if tries > self.queue.len() {
+                return None;
+            }
+            i += 1;
+            if i >= self.queue.len() {
+                if self.queue.repeat() == Repeat::Off {
+                    return None;
+                }
+                i = 0;
+            }
+        }
+        Some(i)
+    }
+
+    /// Hands the engine the entry that follows, if it changed.
+    fn sync_next(&mut self) {
+        if self.loaded.is_none() {
+            return;
+        }
+        let want = self.upcoming().map(|i| self.queue.entries()[i].clone());
+        let key = want.as_ref().map(|e| e.key);
+        if key != self.next {
+            self.engine.set_next(want.as_ref().map(|e| self.source(e)));
+            self.next = key;
+        }
+    }
+
+    fn after_queue_change(&mut self) {
+        self.sync_next();
+        self.emit_queue();
+        self.emit_state();
+    }
+
+    fn handle(&mut self, event: EngineEvent) {
+        match event {
+            EngineEvent::TrackStarted { id } => {
+                let Some(pos) = self.queue.position_of(id) else {
+                    return;
+                };
+                self.queue.jump(pos);
+                self.loaded = Some(id);
+                self.started = true;
+                self.next = None;
+                self.position_ms = 0;
+                self.queue.record_played();
+                if self.status == PlaybackStatus::Stopped {
+                    self.status = PlaybackStatus::Playing;
+                }
+                self.sync_next();
+                self.emit_state();
+            }
+            EngineEvent::Position { id, position_ms } => {
+                if self.loaded == Some(id) && self.status == PlaybackStatus::Playing {
+                    self.position_ms = position_ms;
+                    self.emit_position();
+                }
+            }
+            EngineEvent::Ended { id } => {
+                if self.loaded != Some(id) {
+                    return;
+                }
+                // Something may have been queued too late for the engine to run straight on.
+                match self.upcoming() {
+                    Some(i) => {
+                        self.queue.jump(i);
+                        self.load_current(0, true);
+                    }
+                    None => {
+                        info!("reached the end of the queue");
+                        self.stop_engine();
+                        self.emit_state();
+                    }
+                }
+            }
+            EngineEvent::TrackFailed { id, message } => {
+                let title = self
+                    .queue
+                    .position_of(id)
+                    .map(|i| self.queue.entries()[i].track.title.clone())
+                    .unwrap_or_default();
+                warn!(%title, %message, "a track could not be played");
+                self.failed.insert(id);
+                self.error = Some(format!("Couldn't play {title}: {message}"));
+                if self.loaded == Some(id) && !self.started {
+                    // It never started, so the engine has nothing to run on into.
+                    match self.upcoming() {
+                        Some(i) => {
+                            self.queue.jump(i);
+                            self.load_current(0, true);
+                        }
+                        None => {
+                            self.stop_engine();
+                            self.emit_state();
+                        }
+                    }
+                } else {
+                    // The engine moves on by itself; prepare what follows the failed track.
+                    if self.next == Some(id) {
+                        self.next = None;
+                        self.sync_next();
+                    }
+                    self.emit_state();
+                }
+            }
+            EngineEvent::OutputError { message } => {
+                warn!(%message, "audio output problem");
+                self.error = Some(format!("Audio output problem: {message}"));
+                self.emit_state();
+            }
+        }
+    }
+}
+
+fn run_events(inner: Weak<Mutex<Inner>>, events: Receiver<EngineEvent>) {
+    while let Ok(event) = events.recv() {
+        let Some(inner) = inner.upgrade() else {
+            return;
+        };
+        let mut guard = inner.lock().unwrap_or_else(|e| e.into_inner());
+        guard.handle(event);
+    }
+}
+
+#[cfg(test)]
+mod tests;

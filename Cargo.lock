@@ -1940,6 +1940,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "melo-player"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "hound",
+ "melo-engine",
+ "melo-models",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
