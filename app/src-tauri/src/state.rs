@@ -1,0 +1,44 @@
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use melo_library::Database;
+use tauri::{AppHandle, Manager};
+use tracing_appender::non_blocking::WorkerGuard;
+
+/// Where Melo keeps its files on this machine.
+pub struct Paths {
+    pub data_dir: PathBuf,
+    pub log_dir: PathBuf,
+}
+
+impl Paths {
+    pub fn resolve(app: &AppHandle) -> tauri::Result<Self> {
+        Ok(Self {
+            data_dir: app.path().app_data_dir()?,
+            log_dir: app.path().app_log_dir()?,
+        })
+    }
+
+    pub fn database(&self) -> PathBuf {
+        self.data_dir.join("melo.db")
+    }
+}
+
+/// Everything the commands share. Managed by Tauri for the app's lifetime.
+pub struct AppState {
+    pub db: Mutex<Database>,
+    pub paths: Paths,
+    // Flushes buffered log lines when the app exits.
+    _log_guard: Option<WorkerGuard>,
+}
+
+impl AppState {
+    pub fn open(paths: Paths, log_guard: Option<WorkerGuard>) -> melo_library::Result<Self> {
+        let db = Database::open(&paths.database())?;
+        Ok(Self {
+            db: Mutex::new(db),
+            paths,
+            _log_guard: log_guard,
+        })
+    }
+}

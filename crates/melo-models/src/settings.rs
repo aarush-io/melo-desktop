@@ -1,0 +1,98 @@
+//! User settings.
+//!
+//! Every field has a default, and unknown or missing fields fall back to it,
+//! so settings written by an older or newer build still load.
+
+use serde::{Deserialize, Serialize};
+
+/// The colour theme of the app.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Follow the operating system's light or dark setting.
+    #[default]
+    System,
+    Light,
+    Dark,
+    /// Pure black background, for OLED screens.
+    Black,
+}
+
+/// Preferred streaming quality.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StreamQuality {
+    Low,
+    Normal,
+    #[default]
+    High,
+}
+
+/// All user settings, stored by `melo-library`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub theme: Theme,
+    /// Tint the player with a colour taken from the cover art.
+    pub colour_from_cover: bool,
+    /// Keep loudness even between tracks.
+    pub normalize_volume: bool,
+    pub stream_quality: StreamQuality,
+    /// Keep running in the tray when the main window is closed.
+    pub close_to_tray: bool,
+    /// Show the current track in Discord.
+    pub discord_presence: bool,
+    /// UI language as a BCP 47 tag, or `None` to follow the system.
+    pub language: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: Theme::System,
+            colour_from_cover: true,
+            normalize_volume: true,
+            stream_quality: StreamQuality::High,
+            close_to_tray: false,
+            discord_presence: false,
+            language: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_through_json() {
+        let settings = Settings {
+            theme: Theme::Black,
+            language: Some("de".into()),
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), settings);
+    }
+
+    #[test]
+    fn missing_and_unknown_fields_fall_back_to_defaults() {
+        let parsed: Settings =
+            serde_json::from_str(r#"{"theme":"dark","some_future_field":42}"#).unwrap();
+        assert_eq!(parsed.theme, Theme::Dark);
+        assert_eq!(parsed.stream_quality, StreamQuality::High);
+        assert!(parsed.normalize_volume);
+    }
+
+    #[test]
+    fn enums_use_snake_case() {
+        assert_eq!(
+            serde_json::to_string(&Theme::System).unwrap(),
+            r#""system""#
+        );
+        assert_eq!(
+            serde_json::to_string(&StreamQuality::Low).unwrap(),
+            r#""low""#
+        );
+    }
+}
