@@ -7,10 +7,11 @@
   import { applyTheme } from "./lib/theme";
   import { defaultSettings, type Settings } from "./lib/types";
   import Library from "./screens/Library.svelte";
-  import Placeholder from "./screens/Placeholder.svelte";
+  import Home from "./screens/Home.svelte";
   import Search from "./screens/Search.svelte";
-  import { searchStore } from "./lib/search.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
+  import YouTubePage from "./screens/YouTubePage.svelte";
+  import { youtube } from "./lib/youtube.svelte";
 
   type Screen = "home" | "search" | "library" | "settings";
 
@@ -21,14 +22,32 @@
     { id: "settings", label: "Settings" },
   ];
 
-  let screen = $state<Screen>("library");
+  let screen = $state<Screen>("home");
   /** Bumped to put the cursor in the search box. */
   let searchFocus = $state(0);
 
   function openSearch() {
+    youtube.closePages();
     screen = "search";
     searchFocus++;
   }
+
+  function go(to: Screen) {
+    youtube.closePages();
+    screen = to;
+  }
+
+  const openPage = $derived(youtube.pages.at(-1) ?? null);
+  const backLabel = $derived(
+    youtube.pages.length > 1 ? "Back" : (nav.find((n) => n.id === screen)?.label ?? "Back"),
+  );
+
+  // Each page opened scrolls back to the top.
+  let content: HTMLElement | undefined = $state();
+  $effect(() => {
+    void youtube.pages.length;
+    content?.scrollTo({ top: 0 });
+  });
   let queueOpen = $state(false);
   let dismissedError = $state<string | null>(null);
   const playerError = $derived(
@@ -45,7 +64,7 @@
     getSettings()
       .then((s) => (settings = s))
       .catch((e) => (error = `Could not load settings: ${String(e)}`));
-    const disconnect = Promise.all([playerStore.connect(), searchStore.connect()]);
+    const disconnect = Promise.all([playerStore.connect(), youtube.connect()]);
     return () => void disconnect.then((ds) => ds.forEach((d) => d()));
   });
 
@@ -102,15 +121,15 @@
       <button
         class="nav-item"
         class:active={screen === item.id}
-        aria-current={screen === item.id ? "page" : undefined}
-        onclick={() => (item.id === "search" ? openSearch() : (screen = item.id))}
+        aria-current={screen === item.id && !openPage ? "page" : undefined}
+        onclick={() => (item.id === "search" ? openSearch() : go(item.id))}
       >
         {item.label}
       </button>
     {/each}
   </nav>
 
-  <main class="content">
+  <main class="content" bind:this={content}>
     {#if error}
       <p class="error" role="alert">{error}</p>
     {/if}
@@ -120,6 +139,17 @@
         <button class="dismiss" onclick={() => (dismissedError = playerError)}>Dismiss</button>
       </p>
     {/if}
+    {#if youtube.error}
+      <p class="error" role="alert">
+        {youtube.error}
+        <button class="dismiss" onclick={() => (youtube.error = null)}>Dismiss</button>
+      </p>
+    {/if}
+    <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
+    {#if openPage}
+      <YouTubePage browse={openPage} {backLabel} />
+    {/if}
+    <div class="screen" hidden={openPage !== null}>
     {#if screen === "settings"}
       <SettingsScreen {settings} onchange={update} />
     {:else if screen === "library"}
@@ -127,8 +157,9 @@
     {:else if screen === "search"}
       <Search focus={searchFocus} />
     {:else}
-      <Placeholder title={nav.find((n) => n.id === screen)?.label ?? ""} />
+      <Home />
     {/if}
+    </div>
   </main>
 
   {#if queueOpen}

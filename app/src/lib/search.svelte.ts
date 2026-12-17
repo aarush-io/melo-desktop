@@ -1,29 +1,42 @@
 // YouTube Music search, kept outside the screen so results survive switching screens.
 
-import { onYouTubeDownload, youtubePlay, youtubeSearch } from "./api";
-import type { YouTubeAction, YouTubeSong } from "./types";
+import { youtubeMore, youtubeSearch, youtubeSuggestions } from "./api";
+import type { YouTubeItem, YouTubeSearchFilter, YouTubeShelf } from "./types";
+
+export type SearchTab = "all" | YouTubeSearchFilter;
 
 class SearchStore {
   query = $state("");
+  tab = $state<SearchTab>("all");
   /** The query the results are for. */
   searched = $state("");
-  results = $state<YouTubeSong[]>([]);
+  /** What "All" shows: a shelf for each kind, best match first. */
+  shelves = $state<YouTubeShelf[]>([]);
+  /** What one kind's tab shows. */
+  items = $state<YouTubeItem[]>([]);
+  continuation = $state<string | null>(null);
+  suggestions = $state<string[]>([]);
   searching = $state(false);
+  loadingMore = $state(false);
   error = $state<string | null>(null);
-  /** Songs being fetched, with how far along each is, 0 to 1, or null when unknown. */
-  loading = $state<Record<string, number | null>>({});
   private latest = 0;
+  private suggestTicket = 0;
 
-  async search(query: string) {
+  async search(query = this.query, tab = this.tab) {
     const q = query.trim();
     if (!q) return;
     const ticket = ++this.latest;
+    this.query = q;
+    this.tab = tab;
     this.searching = true;
     this.error = null;
+    this.suggestions = [];
     try {
-      const results = await youtubeSearch(q);
+      const found = await youtubeSearch(q, tab === "all" ? null : tab);
       if (ticket !== this.latest) return;
-      this.results = results;
+      this.shelves = found.shelves;
+      this.items = found.items;
+      this.continuation = found.continuation;
       this.searched = q;
     } catch (e) {
       if (ticket === this.latest) this.error = `Could not search YouTube Music: ${String(e)}`;
@@ -32,24 +45,36 @@ class SearchStore {
     }
   }
 
-  async play(song: YouTubeSong, action: YouTubeAction) {
-    this.loading[song.video_id] = null;
-    this.error = null;
+  async more() {
+    const token = this.continuation;
+    if (!token || this.loadingMore) return;
+    const ticket = this.latest;
+    this.loadingMore = true;
     try {
-      await youtubePlay(song, action);
+      const next = await youtubeMore("search", token);
+      if (ticket !== this.latest) return;
+      this.items = [...this.items, ...next.items, ...next.shelves.flatMap((s) => s.items)];
+      this.continuation = next.continuation;
     } catch (e) {
-      this.error = `Could not play “${song.title}”: ${String(e)}`;
+      if (ticket === this.latest) this.error = `Could not load more results: ${String(e)}`;
     } finally {
-      delete this.loading[song.video_id];
+      this.loadingMore = false;
     }
   }
 
-  connect(): Promise<() => void> {
-    return onYouTubeDownload((p) => {
-      if (p.video_id in this.loading) {
-        this.loading[p.video_id] = p.total ? Math.min(1, p.received / p.total) : null;
-      }
-    });
+  async suggest(input: string) {
+    const ticket = ++this.suggestTicket;
+    if (!input.trim()) {
+      this.suggestions = [];
+      return;
+    }
+    const found = await youtubeSuggestions(input).catch(() => []);
+    if (ticket === this.suggestTicket) this.suggestions = found.slice(0, 8);
+  }
+
+  clearSuggestions() {
+    this.suggestTicket++;
+    this.suggestions = [];
   }
 }
 

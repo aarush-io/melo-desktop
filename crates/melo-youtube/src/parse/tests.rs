@@ -232,6 +232,27 @@ fn search_results_by_kind() {
 }
 
 #[test]
+fn search_everything() {
+    let shelves = search_shelves(&fixture("search_all"));
+    let top = &shelves[0];
+    assert_eq!(top.title.as_deref(), Some("Top result"));
+    let YouTubeItem::Card(card) = &top.items[0] else {
+        panic!("the top result should be the artist");
+    };
+    assert_eq!(card.kind, YouTubeCardKind::Artist);
+    assert_eq!(card.title, "Seedhe Maut");
+    let YouTubeItem::Song(song) = &top.items[1] else {
+        panic!("songs should follow the top result");
+    };
+    assert_eq!(song.artist, "Seedhe Maut");
+    assert_eq!(
+        song.artists[0].browse_id.as_deref(),
+        Some("UCL0-89BZ7NWvJfmwDunDJ-A")
+    );
+    assert!(shelves.len() > 1);
+}
+
+#[test]
 fn radio_queue() {
     let (songs, next) = watch_queue(&fixture("next"));
     assert_eq!(songs[0].title, "101");

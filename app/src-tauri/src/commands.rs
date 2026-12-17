@@ -343,10 +343,7 @@ pub async fn youtube_search(
     query: String,
     filter: Option<YouTubeSearchFilter>,
 ) -> CommandResult<YouTubeMore> {
-    youtube(app, "search", move |s| {
-        s.yt.search_filtered(&query, filter.unwrap_or_default())
-    })
-    .await
+    youtube(app, "search", move |s| s.yt.search_filtered(&query, filter)).await
 }
 
 #[tauri::command]

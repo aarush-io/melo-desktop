@@ -1,9 +1,7 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
-  import { duration } from "../lib/format";
-  import { playerStore } from "../lib/player.svelte";
-  import { searchStore as s } from "../lib/search.svelte";
-  import type { YouTubeSong } from "../lib/types";
+  import Shelf from "../components/youtube/Shelf.svelte";
+  import { searchStore as s, type SearchTab } from "../lib/search.svelte";
 
   /** Bumped by the app to put the cursor in the search box. */
   let { focus = 0 }: { focus?: number } = $props();
@@ -15,23 +13,63 @@
     input?.select();
   });
 
-  /** YouTube songs are saved as `<video id>.m4a`, which tells which one is playing. */
-  const nowPath = $derived(playerStore.state.track?.path ?? "");
-  function isNow(song: YouTubeSong): boolean {
-    return /[\\/]([A-Za-z0-9_-]{11})\.m4a$/.exec(nowPath)?.[1] === song.video_id;
+  const tabs: { id: SearchTab; label: string }[] = [
+    { id: "all", label: "All" },
+    { id: "songs", label: "Songs" },
+    { id: "videos", label: "Videos" },
+    { id: "albums", label: "Albums" },
+    { id: "artists", label: "Artists" },
+    { id: "playlists", label: "Playlists" },
+  ];
+
+  /** The suggestion picked with the arrow keys, or -1 for what was typed. */
+  let picked = $state(-1);
+  let suggestTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function oninput() {
+    picked = -1;
+    clearTimeout(suggestTimer);
+    suggestTimer = setTimeout(() => void s.suggest(s.query), 150);
   }
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    void s.search(s.query);
+    clearTimeout(suggestTimer);
+    const query = picked >= 0 ? (s.suggestions[picked] ?? s.query) : s.query;
+    picked = -1;
+    s.clearSuggestions();
+    void s.search(query);
   }
 
-  function onrowkey(e: KeyboardEvent, song: YouTubeSong) {
-    if (e.key === "Enter") {
+  function onkeydown(e: KeyboardEvent) {
+    if (s.suggestions.length === 0) return;
+    if (e.key === "ArrowDown") {
       e.preventDefault();
-      void s.play(song, "play");
+      picked = Math.min(s.suggestions.length - 1, picked + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      picked = Math.max(-1, picked - 1);
+    } else if (e.key === "Escape") {
+      s.clearSuggestions();
+      picked = -1;
     }
   }
+
+  function choose(suggestion: string) {
+    clearTimeout(suggestTimer);
+    s.clearSuggestions();
+    picked = -1;
+    void s.search(suggestion);
+  }
+
+  function pickTab(tab: SearchTab) {
+    if (s.searched) void s.search(s.searched, tab);
+    else s.tab = tab;
+  }
+
+  const empty = $derived(
+    s.tab === "all" ? s.shelves.length === 0 : s.items.length === 0,
+  );
 </script>
 
 <section class="search">
@@ -40,73 +78,78 @@
     <input
       bind:this={input}
       bind:value={s.query}
+      {oninput}
+      {onkeydown}
+      onblur={() => setTimeout(() => s.clearSuggestions(), 150)}
       type="search"
-      placeholder="Search YouTube Music"
+      placeholder="Search songs, albums, artists and playlists"
       aria-label="Search YouTube Music"
+      aria-autocomplete="list"
       autocomplete="off"
       spellcheck="false"
     />
     {#if s.searching}
       <span class="spinner" aria-label="Searching"></span>
     {/if}
+    {#if s.suggestions.length > 0}
+      <ul class="suggestions" role="listbox" aria-label="Suggestions">
+        {#each s.suggestions as suggestion, i (suggestion)}
+          <li role="option" aria-selected={picked === i}>
+            <button
+              type="button"
+              class:picked={picked === i}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => choose(suggestion)}
+              ><Icon name="search" size={16} /> {suggestion}</button
+            >
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </form>
 
+  <div class="tab-strip" role="tablist">
+    {#each tabs as t (t.id)}
+      <button
+        role="tab"
+        aria-selected={s.tab === t.id}
+        class:selected={s.tab === t.id}
+        onclick={() => pickTab(t.id)}>{t.label}</button
+      >
+    {/each}
+  </div>
+
   {#if s.error}
-    <p class="error" role="alert">{s.error}</p>
+    <p class="error-box" role="alert">{s.error}</p>
   {/if}
 
-  {#if s.results.length > 0}
-    <h2>Songs</h2>
-    <div class="list">
-      {#each s.results as song, i (song.video_id)}
-        {@const progress = s.loading[song.video_id]}
-        {@const busy = song.video_id in s.loading}
-        <div class="row" class:now={isNow(song)} class:busy>
-          <button
-            class="main"
-            data-result={i}
-            ondblclick={() => s.play(song, "play")}
-            onkeydown={(e) => onrowkey(e, song)}
-            title="Double-click to play"
-          >
-            <span class="thumb">
-              {#if song.thumbnail}
-                <img src={song.thumbnail} alt="" loading="lazy" referrerpolicy="no-referrer" />
-              {:else}
-                <Icon name="note" size={18} />
-              {/if}
-              {#if busy}
-                <span class="thumb-busy">
-                  {progress == null ? "…" : `${Math.round(progress * 100)}%`}
-                </span>
-              {/if}
-            </span>
-            <span class="meta">
-              <span class="title">
-                {song.title}
-                {#if song.explicit}<span class="explicit" title="Explicit">E</span>{/if}
-              </span>
-              <span class="artist">{song.artist}</span>
-            </span>
-            <span class="album">{song.album ?? ""}</span>
-            <span class="time">{song.duration_ms ? duration(song.duration_ms) : ""}</span>
+  {#if !empty}
+    <div class="results" class:dim={s.searching}>
+      {#if s.tab === "all"}
+        {#each s.shelves as shelf, i (i)}
+          <Shelf {shelf} />
+        {/each}
+      {:else}
+        <Shelf
+          shelf={{
+            title: null,
+            strapline: null,
+            style: "list",
+            items: s.items,
+            more: null,
+            continuation: null,
+          }}
+        />
+        {#if s.continuation}
+          <button class="secondary more" onclick={() => s.more()} disabled={s.loadingMore}>
+            {#if s.loadingMore}<span class="spinner"></span>{:else}<Icon name="plus" size={16} />{/if}
+            Show more
           </button>
-          <span class="actions">
-            <button title="Play" disabled={busy} onclick={() => s.play(song, "play")}
-              ><Icon name="play" size={16} /></button
-            >
-            <button title="Play next" disabled={busy} onclick={() => s.play(song, "play_next")}
-              ><Icon name="playNext" size={18} /></button
-            >
-            <button title="Add to queue" disabled={busy} onclick={() => s.play(song, "enqueue")}
-              ><Icon name="plus" size={18} /></button
-            >
-          </span>
-        </div>
-      {/each}
+        {/if}
+      {/if}
     </div>
   {:else if s.searched && !s.searching}
-    <p class="muted">No songs found for “{s.searched}”.</p>
+    <p class="quiet">Nothing found for “{s.searched}”.</p>
   {:else if !s.searching}
     <div class="empty">
       <Icon name="search" size={40} />
@@ -124,6 +167,7 @@
   }
 
   .box {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -154,175 +198,52 @@
     display: none;
   }
 
-  .spinner {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    border: 2px solid var(--surface-3);
-    border-top-color: var(--accent);
-    animation: spin 0.8s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  h2 {
-    font-size: var(--text-lg);
-    margin: var(--space-2) 0 0;
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
+  .suggestions {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 5;
+    margin: 0;
+    padding: var(--space-1);
+    list-style: none;
     border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    box-shadow: var(--shadow-1);
   }
 
-  .row:hover,
-  .row:focus-within {
-    background: var(--surface-2);
-  }
-
-  .row.now .title {
-    color: var(--accent);
-  }
-
-  button {
-    border: none;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-
-  .main {
-    flex: 1;
+  .suggestions button {
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-    min-width: 0;
-    text-align: left;
-  }
-
-  .thumb {
-    position: relative;
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    background: var(--surface-3);
-    color: var(--text-muted);
-  }
-
-  .thumb img {
     width: 100%;
-    height: 100%;
-    object-fit: cover;
+    padding: var(--space-2) var(--space-3);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
   }
 
-  .thumb-busy {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: rgb(0 0 0 / 55%);
-    color: #fff;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    font-variant-numeric: tabular-nums;
+  .suggestions button:hover,
+  .suggestions button.picked {
+    background: var(--surface-2);
   }
 
-  .meta {
-    flex: 2;
+  .results {
     display: flex;
     flex-direction: column;
-    min-width: 0;
+    gap: var(--space-5);
   }
 
-  .title,
-  .artist,
-  .album {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .dim {
+    opacity: 0.6;
   }
 
-  .title {
-    font-weight: var(--weight-medium);
-  }
-
-  .explicit {
-    display: inline-grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    margin-left: var(--space-1);
-    border-radius: 3px;
-    background: var(--surface-3);
-    color: var(--text-secondary);
-    font-size: 10px;
-    font-weight: var(--weight-bold);
-    vertical-align: 2px;
-  }
-
-  .artist,
-  .album,
-  .time,
-  .muted {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
-  .album {
-    flex: 1.4;
-    min-width: 0;
-  }
-
-  .time {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .actions {
-    display: flex;
-    gap: var(--space-1);
-    padding-right: var(--space-2);
-    visibility: hidden;
-  }
-
-  .row:hover .actions,
-  .row:focus-within .actions {
-    visibility: visible;
-  }
-
-  .actions button {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-pill);
-    color: var(--text-secondary);
-  }
-
-  .actions button:hover:not(:disabled) {
-    background: var(--surface-3);
-    color: var(--text-primary);
-  }
-
-  .actions button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-
-  .error {
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, #e5484d 15%, transparent);
-    margin: 0;
+  .more {
+    align-self: flex-start;
   }
 
   .empty {
@@ -337,6 +258,7 @@
 
   .empty h2 {
     color: var(--text-primary);
+    font-size: var(--text-lg);
   }
 
   .empty p {

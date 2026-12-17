@@ -1,0 +1,218 @@
+<script lang="ts">
+  import CardRow from "./CardRow.svelte";
+  import Icon from "../Icon.svelte";
+  import SongRow from "./SongRow.svelte";
+  import Tile from "./Tile.svelte";
+  import { youtubeMore } from "../../lib/api";
+  import { plainSong, youtube } from "../../lib/youtube.svelte";
+  import type { YouTubeCard, YouTubeItem, YouTubeShelf, YouTubeSong } from "../../lib/types";
+
+  let {
+    shelf,
+    numbered = false,
+    showAlbum = true,
+    heading = true,
+  }: {
+    shelf: YouTubeShelf;
+    /** Number the songs, as on an album. */
+    numbered?: boolean;
+    showAlbum?: boolean;
+    heading?: boolean;
+  } = $props();
+
+  // Items loaded with "Show more" are added here, so the page's own copy stays as it came.
+  let extra = $state<YouTubeItem[]>([]);
+  let token = $state<string | null>(null);
+  let loading = $state(false);
+  let error = $state<string | null>(null);
+
+  $effect.pre(() => {
+    // A new shelf starts again.
+    void shelf;
+    extra = [];
+    token = shelf.continuation;
+    error = null;
+  });
+
+  const items = $derived([...shelf.items, ...extra]);
+  const songs = $derived(
+    items.filter((i): i is YouTubeItem & { type: "song" } => i.type === "song").map(plainSong),
+  );
+  const moods = $derived(
+    items.length > 0 && items.every((i) => i.type === "card" && i.kind === "category"),
+  );
+
+  function playFrom(song: YouTubeSong) {
+    const start = songs.findIndex((s) => s.video_id === song.video_id);
+    void youtube.play(songs, "play", Math.max(0, start));
+  }
+
+  async function more() {
+    if (!token || loading) return;
+    loading = true;
+    error = null;
+    try {
+      const next = await youtubeMore("browse", token);
+      extra = [...extra, ...next.items, ...next.shelves.flatMap((s) => s.items)];
+      token = next.continuation;
+    } catch (e) {
+      error = `Could not load more: ${String(e)}`;
+    } finally {
+      loading = false;
+    }
+  }
+
+  function colour(card: YouTubeCard): string {
+    if (card.color == null) return "var(--accent)";
+    return `#${(card.color & 0xffffff).toString(16).padStart(6, "0")}`;
+  }
+</script>
+
+<section class="shelf">
+  {#if heading && (shelf.title || shelf.more)}
+    <header>
+      <div class="titles">
+        {#if shelf.strapline}<span class="strapline">{shelf.strapline}</span>{/if}
+        {#if shelf.title}<h2>{shelf.title}</h2>{/if}
+      </div>
+      {#if shelf.more}
+        <button class="more" onclick={() => youtube.open(shelf.more!)}>More</button>
+      {/if}
+    </header>
+  {/if}
+
+  {#if moods}
+    <div class="moods">
+      {#each items as item, i (i)}
+        {#if item.type === "card"}
+          <button class="mood" style:--mood={colour(item)} onclick={() => youtube.open(item.browse)}
+            >{item.title}</button
+          >
+        {/if}
+      {/each}
+    </div>
+  {:else if shelf.style === "list"}
+    <div class="list">
+      {#each items as item, i (i)}
+        {#if item.type === "song"}
+          <SongRow
+            song={plainSong(item)}
+            number={numbered ? i + 1 : null}
+            {showAlbum}
+            onplay={() => playFrom(item)}
+          />
+        {:else}
+          <CardRow card={item} />
+        {/if}
+      {/each}
+    </div>
+  {:else}
+    <div class={shelf.style === "carousel" ? "carousel" : "grid"}>
+      {#each items as item, i (i)}
+        <Tile {item} onplay={item.type === "song" ? () => playFrom(item) : undefined} />
+      {/each}
+    </div>
+  {/if}
+
+  {#if error}<p class="error-box" role="alert">{error}</p>{/if}
+  {#if token}
+    <button class="secondary load" onclick={more} disabled={loading}>
+      {#if loading}<span class="spinner"></span>{:else}<Icon name="plus" size={16} />{/if}
+      Show more
+    </button>
+  {/if}
+</section>
+
+<style>
+  .shelf {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-3);
+  }
+
+  .titles {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .strapline {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  h2 {
+    font-size: var(--text-lg);
+  }
+
+  .more {
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .more:hover {
+    background: var(--surface-2);
+    color: var(--text-primary);
+  }
+
+  .carousel {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 168px;
+    gap: var(--space-2);
+    overflow-x: auto;
+    padding-bottom: var(--space-2);
+    scroll-snap-type: x proximity;
+  }
+
+  .carousel > :global(*) {
+    scroll-snap-align: start;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: var(--space-3) var(--space-2);
+  }
+
+  .moods {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: var(--space-2);
+  }
+
+  .mood {
+    padding: var(--space-3) var(--space-4);
+    border: none;
+    border-left: 6px solid var(--mood);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--text-primary);
+    font-weight: var(--weight-medium);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mood:hover {
+    background: var(--surface-3);
+  }
+
+  .load {
+    align-self: flex-start;
+  }
+</style>

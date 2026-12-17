@@ -111,7 +111,7 @@ impl YouTube {
 
     /// Songs on YouTube Music matching `query`, best match first.
     pub fn search(&self, query: &str) -> Result<Vec<YouTubeSong>> {
-        let found = self.search_filtered(query, YouTubeSearchFilter::Songs)?;
+        let found = self.search_filtered(query, Some(YouTubeSearchFilter::Songs))?;
         Ok(found
             .items
             .into_iter()
@@ -124,11 +124,26 @@ impl YouTube {
 
     /// Songs, videos, albums, artists or playlists matching `query`. `continuation` fetches
     /// more of the same.
-    pub fn search_filtered(&self, query: &str, filter: YouTubeSearchFilter) -> Result<YouTubeMore> {
+    /// Searches for one kind of result, or with no filter, for the top result and a shelf
+    /// of each kind.
+    pub fn search_filtered(
+        &self,
+        query: &str,
+        filter: Option<YouTubeSearchFilter>,
+    ) -> Result<YouTubeMore> {
         let query = query.trim();
         if query.is_empty() {
             return Ok(YouTubeMore::default());
         }
+        let Some(filter) = filter else {
+            return self.with_client(|client| {
+                let root = client.search(query, "")?;
+                Ok(YouTubeMore {
+                    shelves: parse::search_shelves(&root),
+                    ..Default::default()
+                })
+            });
+        };
         self.with_client(|client| {
             let mut out = YouTubeMore::default();
             let mut seen = std::collections::HashSet::new();

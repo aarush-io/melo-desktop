@@ -835,6 +835,72 @@ pub(crate) fn more(root: &Value) -> YouTubeMore {
     out
 }
 
+/// Unfiltered search results: the top result, then a shelf for each kind.
+pub(crate) fn search_shelves(root: &Value) -> Vec<YouTubeShelf> {
+    let contents = &root["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]
+        ["sectionListRenderer"]["contents"];
+    let mut out = Vec::new();
+    for section in contents.as_array().map(Vec::as_slice).unwrap_or_default() {
+        if let Some(top) = section.get("musicCardShelfRenderer") {
+            out.extend(top_result(top));
+        }
+    }
+    out.extend(shelves(contents));
+    out
+}
+
+/// The big "top result" card and the songs shown with it.
+fn top_result(v: &Value) -> Option<YouTubeShelf> {
+    let mut items = Vec::new();
+    let title = text(&v["title"]);
+    let endpoint = runs(&v["title"])
+        .iter()
+        .map(|r| &r["navigationEndpoint"])
+        .find(|e| e.is_object())
+        .unwrap_or(&v["onTap"]);
+    if let (Some(title), Some((b, page_type))) =
+        (title, browse(endpoint).or_else(|| browse(&v["onTap"])))
+        && let Some(kind) = card_kind(page_type, &b.browse_id)
+    {
+        items.push(YouTubeItem::Card(YouTubeCard {
+            kind,
+            title,
+            subtitle: text(&v["subtitle"]),
+            thumbnail: thumbnail(&v["thumbnail"]),
+            play_playlist_id: play_playlist(&v["thumbnailOverlay"]),
+            explicit: explicit(&v["subtitleBadges"]),
+            browse: b,
+            color: None,
+        }));
+    }
+    let mut songs = self::items(&v["contents"]);
+    // The songs under an artist leave out the artist's name.
+    if let Some(YouTubeItem::Card(card)) = items.first()
+        && card.kind == YouTubeCardKind::Artist
+    {
+        for item in &mut songs {
+            if let YouTubeItem::Song(song) = item
+                && song.artist.is_empty()
+            {
+                song.artist.clone_from(&card.title);
+                song.artists = vec![YouTubeLink {
+                    name: card.title.clone(),
+                    browse_id: Some(card.browse.browse_id.clone()),
+                }];
+            }
+        }
+    }
+    items.extend(songs);
+    (!items.is_empty()).then(|| YouTubeShelf {
+        title: Some("Top result".to_string()),
+        strapline: None,
+        style: YouTubeShelfStyle::List,
+        items,
+        more: None,
+        continuation: None,
+    })
+}
+
 /// Every song or card in search results, in the order YouTube Music shows them.
 pub(crate) fn search_results(root: &Value) -> Vec<YouTubeItem> {
     let mut found = Vec::new();

@@ -32,7 +32,7 @@
           <span class="no">{track.track_no ?? i + 1}</span>
         {/if}
         {#if showArt}
-          <Cover art={track.art} size={40} />
+          <Cover art={track.art} url={track.art_url} size={40} />
         {/if}
         <span class="meta">
           <span class="title">{track.title}</span>
