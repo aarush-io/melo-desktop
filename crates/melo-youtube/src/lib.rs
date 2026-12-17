@@ -11,6 +11,7 @@ mod download;
 mod error;
 mod http;
 mod music;
+mod parse;
 pub mod stream;
 
 use std::fs;
@@ -19,15 +20,38 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::time::SystemTime;
 
-use melo_models::YouTubeSong;
+use melo_models::{
+    YouTubeAccount, YouTubeBrowse, YouTubeItem, YouTubeMore, YouTubePage, YouTubeSearchFilter,
+    YouTubeSong,
+};
 use tracing::{debug, info, warn};
 
 pub use error::{Error, Result};
-pub use music::parse_search;
+pub use music::Auth;
 pub use stream::Quality;
 
 use http::Http;
-use music::WebConfig;
+use music::{Client, WebConfig};
+
+/// The library pages of a signed-in account.
+pub mod library {
+    pub const PLAYLISTS: &str = "FEmusic_liked_playlists";
+    pub const LIKED_SONGS: &str = "VLLM";
+    pub const SONGS: &str = "FEmusic_liked_videos";
+    pub const ALBUMS: &str = "FEmusic_liked_albums";
+    pub const ARTISTS: &str = "FEmusic_library_corpus_track_artists";
+    pub const HISTORY: &str = "FEmusic_history";
+}
+
+pub const HOME: &str = "FEmusic_home";
+pub const MOODS: &str = "FEmusic_moods_and_genres";
+
+/// Which endpoint a continuation token came from, since the next part is asked for there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoreFrom {
+    Search,
+    Browse,
+}
 
 /// Covers larger than this are not downloaded.
 const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
@@ -43,6 +67,7 @@ pub struct Audio {
 pub struct YouTube {
     http: Http,
     web: Mutex<Option<WebConfig>>,
+    auth: Mutex<Option<Auth>>,
     audio_dir: PathBuf,
     /// The cache is trimmed back to this after each download.
     cache_limit: u64,
@@ -54,21 +79,166 @@ impl YouTube {
         Self {
             http: Http::new(),
             web: Mutex::new(None),
+            auth: Mutex::new(None),
             audio_dir,
             cache_limit,
         }
     }
 
+    /// Signs in, or out with `None`. Every request after this uses the session.
+    pub fn set_auth(&self, auth: Option<Auth>) {
+        *self.auth.lock().unwrap_or_else(|e| e.into_inner()) = auth;
+    }
+
+    pub fn auth(&self) -> Option<Auth> {
+        self.auth.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn signed_in(&self) -> bool {
+        self.auth().is_some()
+    }
+
+    /// Runs `f` with a client for the current session.
+    fn with_client<T>(&self, f: impl FnOnce(&Client<'_>) -> Result<T>) -> Result<T> {
+        let config = self.web_config();
+        let auth = self.auth();
+        f(&Client {
+            http: &self.http,
+            config: &config,
+            auth: auth.as_ref(),
+        })
+    }
+
     /// Songs on YouTube Music matching `query`, best match first.
     pub fn search(&self, query: &str) -> Result<Vec<YouTubeSong>> {
+        let found = self.search_filtered(query, YouTubeSearchFilter::Songs)?;
+        Ok(found
+            .items
+            .into_iter()
+            .filter_map(|i| match i {
+                YouTubeItem::Song(s) => Some(s),
+                YouTubeItem::Card(_) => None,
+            })
+            .collect())
+    }
+
+    /// Songs, videos, albums, artists or playlists matching `query`. `continuation` fetches
+    /// more of the same.
+    pub fn search_filtered(&self, query: &str, filter: YouTubeSearchFilter) -> Result<YouTubeMore> {
         let query = query.trim();
         if query.is_empty() {
+            return Ok(YouTubeMore::default());
+        }
+        self.with_client(|client| {
+            let mut out = YouTubeMore::default();
+            let mut seen = std::collections::HashSet::new();
+            for params in music::filter_params(filter) {
+                let root = client.search(query, params)?;
+                for item in parse::search_results(&root) {
+                    if seen.insert(item_key(&item)) {
+                        out.items.push(item);
+                    }
+                }
+                if out.continuation.is_none() {
+                    out.continuation = search_continuation(&root);
+                }
+            }
+            debug!(
+                query,
+                ?filter,
+                results = out.items.len(),
+                "YouTube Music search"
+            );
+            Ok(out)
+        })
+    }
+
+    /// What YouTube Music suggests while `input` is being typed.
+    pub fn suggestions(&self, input: &str) -> Result<Vec<String>> {
+        let input = input.trim();
+        if input.is_empty() {
             return Ok(Vec::new());
         }
-        let config = self.web_config();
-        let songs = music::search(&self.http, &config, query)?;
-        debug!(query, results = songs.len(), "YouTube Music search");
+        self.with_client(|c| Ok(parse::suggestions(&c.suggestions(input)?)))
+    }
+
+    /// A page: home, a mood, an album, artist or playlist, or part of the library.
+    pub fn browse(&self, page: &YouTubeBrowse) -> Result<YouTubePage> {
+        if !is_browse_id(&page.browse_id) {
+            return Err(Error::Parse(format!(
+                "{:?} is not a YouTube Music page",
+                page.browse_id
+            )));
+        }
+        self.with_client(|c| {
+            let root = c.browse(&page.browse_id, page.params.as_deref())?;
+            let parsed = parse::page(&root, &page.browse_id);
+            debug!(
+                browse_id = %page.browse_id,
+                shelves = parsed.shelves.len(),
+                "YouTube Music page"
+            );
+            Ok(parsed)
+        })
+    }
+
+    /// The rest of a long list, from the token a page, shelf or search gave.
+    pub fn more(&self, from: MoreFrom, token: &str) -> Result<YouTubeMore> {
+        let endpoint = match from {
+            MoreFrom::Search => "search",
+            MoreFrom::Browse => "browse",
+        };
+        self.with_client(|c| Ok(parse::more(&c.more(endpoint, token)?)))
+    }
+
+    /// The songs YouTube Music would play: a radio from `video_id`, or the playlist
+    /// `playlist_id` (an album's play button gives one).
+    pub fn queue(
+        &self,
+        video_id: Option<&str>,
+        playlist_id: Option<&str>,
+    ) -> Result<(Vec<YouTubeSong>, Option<String>)> {
+        self.with_client(|c| Ok(parse::watch_queue(&c.next(video_id, playlist_id)?)))
+    }
+
+    /// Every song in a playlist or album, following its pages to the end, up to `limit`.
+    pub fn playlist_songs(&self, playlist_id: &str, limit: usize) -> Result<Vec<YouTubeSong>> {
+        let (mut songs, mut token) = self.queue(None, Some(playlist_id))?;
+        let mut seen: std::collections::HashSet<String> =
+            songs.iter().map(|s| s.video_id.clone()).collect();
+        while let Some(t) = token.take() {
+            if songs.len() >= limit {
+                break;
+            }
+            let root = self.with_client(|c| {
+                c.call(
+                    "next",
+                    "",
+                    serde_json::json!({
+                        "continuation": t,
+                        "enablePersistentPlaylistPanel": true,
+                        "isAudioOnly": true,
+                    }),
+                )
+            })?;
+            let (more, next) = parse::watch_queue(&root);
+            let before = songs.len();
+            songs.extend(more.into_iter().filter(|s| seen.insert(s.video_id.clone())));
+            if songs.len() == before {
+                break;
+            }
+            token = next;
+        }
+        songs.truncate(limit);
         Ok(songs)
+    }
+
+    /// The accounts this session can switch between.
+    pub fn accounts(&self) -> Result<Vec<YouTubeAccount>> {
+        let Some(auth) = self.auth() else {
+            return Ok(Vec::new());
+        };
+        self.with_client(|c| Ok(parse::accounts(&c.accounts()?, auth.auth_user)))
     }
 
     /// The song's audio, downloaded now or taken from the cache.
@@ -225,6 +395,34 @@ impl YouTube {
             }
         }
     }
+}
+
+fn item_key(item: &YouTubeItem) -> String {
+    match item {
+        YouTubeItem::Song(s) => s.video_id.clone(),
+        YouTubeItem::Card(c) => c.browse.browse_id.clone(),
+    }
+}
+
+/// The token for more results of a filtered search.
+fn search_continuation(root: &serde_json::Value) -> Option<String> {
+    let mut shelves = Vec::new();
+    parse::collect(root, "musicShelfRenderer", &mut shelves);
+    shelves.iter().find_map(|s| {
+        s["continuations"][0]
+            .as_object()
+            .and_then(|c| c.values().find_map(|d| d["continuation"].as_str()))
+            .map(str::to_string)
+    })
+}
+
+/// Page ids are letters, digits, `-` and `_`, as YouTube makes them.
+pub fn is_browse_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 200
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// YouTube's ids are 11 characters of letters, digits, `-` and `_`.

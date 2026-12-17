@@ -1,25 +1,38 @@
-//! YouTube Music's web API: search.
+//! YouTube Music's web API: the requests behind search, pages, radio and the library.
 
-use std::collections::HashSet;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use melo_models::YouTubeSong;
+use melo_models::YouTubeSearchFilter;
 use serde_json::{Value, json};
+use sha1::{Digest, Sha1};
 
 use crate::http::Http;
 use crate::{Error, Result};
 
 pub(crate) const WEB_USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
-const ORIGIN: &str = "https://music.youtube.com";
-const SEARCH_URL: &str = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
+pub(crate) const ORIGIN: &str = "https://music.youtube.com";
 /// The web client's number for the `X-YouTube-Client-Name` header.
 const WEB_CLIENT_ID: &str = "67";
 /// Used when the home page can't be read for the current version.
 const FALLBACK_VERSION: &str = "1.20261209.01.00";
 /// Accepts the cookie notice, without which visitors in some countries get a consent page.
-const CONSENT_COOKIE: &str = "SOCS=CAI";
-/// The search filter for songs, as the web app sends it.
-const SONGS_FILTER: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
+pub(crate) const CONSENT_COOKIE: &str = "SOCS=CAI";
+
+/// The search filters, as the web app sends them.
+pub(crate) fn filter_params(filter: YouTubeSearchFilter) -> &'static [&'static str] {
+    match filter {
+        YouTubeSearchFilter::Songs => &["EgWKAQIIAWoKEAkQBRAKEAMQBA=="],
+        YouTubeSearchFilter::Videos => &["EgWKAQIQAWoMEA4QChADEAQQCRAF"],
+        YouTubeSearchFilter::Albums => &["EgWKAQIYAWoMEA4QChADEAQQCRAF"],
+        YouTubeSearchFilter::Artists => &["EgWKAQIgAWoMEA4QChADEAQQCRAF"],
+        // Playlists made by YouTube Music first, then those made by listeners.
+        YouTubeSearchFilter::Playlists => &[
+            "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=",
+            "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU=",
+        ],
+    }
+}
 
 /// What the web app's page says about the session: its client version and visitor id.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,7 +60,7 @@ impl WebConfig {
         Ok(Self::from_page(&page))
     }
 
-    fn from_page(page: &str) -> Self {
+    pub fn from_page(page: &str) -> Self {
         Self {
             version: config_value(page, "INNERTUBE_CLIENT_VERSION")
                 .unwrap_or_else(|| FALLBACK_VERSION.into()),
@@ -65,276 +78,200 @@ fn config_value(page: &str, key: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
 }
 
-pub(crate) fn search(http: &Http, config: &WebConfig, query: &str) -> Result<Vec<YouTubeSong>> {
-    let mut client = json!({
-        "clientName": "WEB_REMIX",
-        "clientVersion": config.version,
-        "hl": "en",
-        "gl": "US",
-    });
-    if let Some(v) = &config.visitor_data {
-        client["visitorData"] = json!(v);
-    }
-    let body = json!({
-        "context": { "client": client },
-        "query": query,
-        "params": SONGS_FILTER,
-    });
-    let mut headers = vec![
-        ("Origin", ORIGIN),
-        ("Referer", "https://music.youtube.com/"),
-        ("X-YouTube-Client-Name", WEB_CLIENT_ID),
-        ("X-YouTube-Client-Version", config.version.as_str()),
-        ("Cookie", CONSENT_COOKIE),
-    ];
-    if let Some(v) = &config.visitor_data {
-        headers.push(("X-Goog-Visitor-Id", v.as_str()));
-    }
-    let root = http.post_json(SEARCH_URL, &headers, &body)?;
-    if root.get("contents").is_none() && root.get("error").is_some() {
-        let message = root["error"]["message"].as_str().unwrap_or("unknown error");
-        return Err(Error::Parse(message.to_string()));
-    }
-    Ok(parse_search(&root))
+/// A signed-in session: the cookies YouTube Music set in the sign-in window, and which
+/// account to use.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Auth {
+    /// Every cookie for music.youtube.com, as a `Cookie` header.
+    pub cookies: String,
+    /// The `SAPISID` cookie, which signs each request.
+    pub sapisid: String,
+    /// Which of the Google accounts signed in to the window, counting from 0.
+    pub auth_user: u32,
+    /// A brand account's page id, when one is chosen rather than the main account.
+    pub page_id: Option<String>,
 }
 
-/// Every song in a search response, in the order YouTube Music shows them.
-pub fn parse_search(root: &Value) -> Vec<YouTubeSong> {
-    let mut items = Vec::new();
-    collect(root, "musicResponsiveListItemRenderer", &mut items);
-    let mut seen = HashSet::new();
-    items
-        .into_iter()
-        .filter_map(parse_item)
-        .filter(|s| seen.insert(s.video_id.clone()))
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never print the cookies, which would sign anyone in.
+        f.debug_struct("Auth")
+            .field("auth_user", &self.auth_user)
+            .field("page_id", &self.page_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Auth {
+    /// Builds a session from the sign-in window's cookies, if they hold a signed-in one.
+    pub fn from_cookies(cookies: &[(String, String)]) -> Option<Self> {
+        let find = |name: &str| {
+            cookies
+                .iter()
+                .find(|(n, v)| n == name && !v.is_empty())
+                .map(|(_, v)| v.clone())
+        };
+        let sapisid = find("SAPISID").or_else(|| find("__Secure-3PAPISID"))?;
+        let mut header: Vec<String> = cookies
+            .iter()
+            .filter(|(n, v)| is_cookie_token(n) && !v.contains(';'))
+            .map(|(n, v)| format!("{n}={v}"))
+            .collect();
+        if !cookies.iter().any(|(n, _)| n == "SOCS") {
+            header.push(CONSENT_COOKIE.into());
+        }
+        Some(Self {
+            cookies: header.join("; "),
+            sapisid,
+            auth_user: 0,
+            page_id: None,
+        })
+    }
+
+    /// The `Authorization` header YouTube Music's web app sends: a hash of the time, the
+    /// SAPISID cookie and the origin.
+    pub fn authorization(&self, now_secs: u64) -> String {
+        let hex = sha1_hex(&format!("{now_secs} {} {ORIGIN}", self.sapisid));
+        format!("SAPISIDHASH {now_secs}_{hex}")
+    }
+}
+
+fn sha1_hex(text: &str) -> String {
+    Sha1::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
         .collect()
 }
 
-/// Gathers every object under `key`, wherever it sits, so a change in how YouTube nests
-/// shelves doesn't lose the results.
-fn collect<'a>(v: &'a Value, key: &str, out: &mut Vec<&'a Value>) {
-    match v {
-        Value::Object(map) => {
-            for (k, child) in map {
-                if k == key {
-                    out.push(child);
-                } else {
-                    collect(child, key, out);
-                }
-            }
+fn is_cookie_token(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b';' | b'=' | b','))
+}
+
+/// Requests to YouTube Music, signed in or not.
+pub(crate) struct Client<'a> {
+    pub http: &'a Http,
+    pub config: &'a WebConfig,
+    pub auth: Option<&'a Auth>,
+}
+
+impl Client<'_> {
+    /// Calls an endpoint such as `browse` with `body`, adding the client context.
+    pub fn call(&self, endpoint: &str, query: &str, mut body: Value) -> Result<Value> {
+        let mut client = json!({
+            "clientName": "WEB_REMIX",
+            "clientVersion": self.config.version,
+            "hl": "en",
+            "gl": "US",
+        });
+        if let Some(v) = &self.config.visitor_data {
+            client["visitorData"] = json!(v);
         }
-        Value::Array(items) => items.iter().for_each(|i| collect(i, key, out)),
-        _ => {}
+        let mut context = json!({ "client": client });
+        if let Some(page_id) = self.auth.and_then(|a| a.page_id.as_ref()) {
+            context["user"] = json!({ "onBehalfOfUser": page_id });
+        }
+        body["context"] = context;
+
+        let signed = self.auth.map(|a| {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            (a.authorization(now), a.auth_user.to_string())
+        });
+        let cookie = self.auth.map_or(CONSENT_COOKIE, |a| a.cookies.as_str());
+        let mut headers = vec![
+            ("Origin", ORIGIN),
+            ("X-Origin", ORIGIN),
+            ("Referer", "https://music.youtube.com/"),
+            ("X-YouTube-Client-Name", WEB_CLIENT_ID),
+            ("X-YouTube-Client-Version", self.config.version.as_str()),
+            ("Cookie", cookie),
+        ];
+        if let Some(v) = &self.config.visitor_data {
+            headers.push(("X-Goog-Visitor-Id", v.as_str()));
+        }
+        if let Some((authorization, user)) = &signed {
+            headers.push(("Authorization", authorization.as_str()));
+            headers.push(("X-Goog-AuthUser", user.as_str()));
+        }
+        let url = format!("{ORIGIN}/youtubei/v1/{endpoint}?prettyPrint=false{query}");
+        let root = self.http.post_json(&url, &headers, &body)?;
+        if root.get("error").is_some() && root.get("contents").is_none() {
+            let message = root["error"]["message"].as_str().unwrap_or("unknown error");
+            return Err(Error::Parse(message.to_string()));
+        }
+        Ok(root)
+    }
+
+    pub fn search(&self, query: &str, params: &str) -> Result<Value> {
+        self.call("search", "", json!({ "query": query, "params": params }))
+    }
+
+    pub fn browse(&self, browse_id: &str, params: Option<&str>) -> Result<Value> {
+        let mut body = json!({ "browseId": browse_id });
+        if let Some(p) = params {
+            body["params"] = json!(p);
+        }
+        self.call("browse", "", body)
+    }
+
+    /// The next part of a long list. YouTube Music's older lists take the token in the
+    /// address and newer ones in the body; sending both works for either.
+    pub fn more(&self, endpoint: &str, token: &str) -> Result<Value> {
+        let encoded = encode(token);
+        let query = format!("&ctoken={encoded}&continuation={encoded}&type=next");
+        self.call(endpoint, &query, json!({ "continuation": token }))
+    }
+
+    /// The queue YouTube Music would play: a radio from a song, or a whole playlist.
+    pub fn next(&self, video_id: Option<&str>, playlist_id: Option<&str>) -> Result<Value> {
+        let mut body = json!({
+            "enablePersistentPlaylistPanel": true,
+            "isAudioOnly": true,
+            "tunerSettingValue": "AUTOMIX_SETTING_NORMAL",
+        });
+        if let Some(v) = video_id {
+            body["videoId"] = json!(v);
+        }
+        if let Some(p) = playlist_id {
+            body["playlistId"] = json!(p);
+        }
+        self.call("next", "", body)
+    }
+
+    pub fn suggestions(&self, input: &str) -> Result<Value> {
+        self.call(
+            "music/get_search_suggestions",
+            "",
+            json!({ "input": input }),
+        )
+    }
+
+    pub fn accounts(&self) -> Result<Value> {
+        self.call("account/accounts_list", "", json!({}))
     }
 }
 
-fn parse_item(item: &Value) -> Option<YouTubeSong> {
-    let columns = item["flexColumns"].as_array()?;
-    let column_runs = |i: usize| {
-        columns
-            .get(i)
-            .and_then(|c| c["musicResponsiveListItemFlexColumnRenderer"]["text"]["runs"].as_array())
-    };
-    let title_runs = column_runs(0)?;
-    let video_id = item["playlistItemData"]["videoId"]
-        .as_str()
-        .or_else(|| title_runs[0]["navigationEndpoint"]["watchEndpoint"]["videoId"].as_str())
-        .or_else(|| {
-            item["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]
-                ["musicPlayButtonRenderer"]["playNavigationEndpoint"]["watchEndpoint"]
-                ["videoId"]
-                .as_str()
-        })?;
-    let title = join_text(title_runs.iter());
-
-    let mut artist = String::new();
-    let mut album = None;
-    let mut duration_ms = 0;
-    // The second column reads like "Artist & Artist • Album • 3:45", split into runs.
-    let details = column_runs(1).map(Vec::as_slice).unwrap_or_default();
-    for part in details.split(|r| r["text"].as_str() == Some(" • ")) {
-        let text = join_text(part.iter());
-        if part
-            .iter()
-            .any(|r| page_type(r) == Some("MUSIC_PAGE_TYPE_ALBUM"))
-        {
-            album = Some(text);
-        } else if let Some(ms) = parse_duration(&text) {
-            duration_ms = ms;
-        } else if artist.is_empty() && !matches!(text.as_str(), "Song" | "Video" | "") {
-            artist = text;
+/// Percent-encodes a token for the address.
+fn encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
         }
     }
-    if duration_ms == 0 {
-        duration_ms = item["fixedColumns"][0]["musicResponsiveListItemFixedColumnRenderer"]["text"]
-            ["runs"][0]["text"]
-            .as_str()
-            .and_then(parse_duration)
-            .unwrap_or(0);
-    }
-    let thumbnail = item["thumbnail"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"]
-        .as_array()
-        .and_then(|t| t.iter().max_by_key(|t| t["width"].as_u64().unwrap_or(0)))
-        .and_then(|t| t["url"].as_str())
-        .map(larger_thumbnail);
-    let explicit = item["badges"].as_array().is_some_and(|badges| {
-        badges.iter().any(|b| {
-            b["musicInlineBadgeRenderer"]["icon"]["iconType"].as_str()
-                == Some("MUSIC_EXPLICIT_BADGE")
-        })
-    });
-    Some(YouTubeSong {
-        video_id: video_id.to_string(),
-        title,
-        artist,
-        album,
-        duration_ms,
-        thumbnail,
-        explicit,
-    })
-}
-
-fn join_text<'a>(runs: impl Iterator<Item = &'a Value>) -> String {
-    runs.filter_map(|r| r["text"].as_str()).collect()
-}
-
-fn page_type(run: &Value) -> Option<&str> {
-    run["navigationEndpoint"]["browseEndpoint"]["browseEndpointContextSupportedConfigs"]
-        ["browseEndpointContextMusicConfig"]["pageType"]
-        .as_str()
-}
-
-/// "3:45" or "1:02:03" in milliseconds.
-fn parse_duration(text: &str) -> Option<u64> {
-    let parts: Vec<&str> = text.split(':').collect();
-    if !(2..=3).contains(&parts.len()) {
-        return None;
-    }
-    let mut total = 0u64;
-    for p in parts {
-        if p.is_empty() || p.len() > 2 || !p.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        total = total * 60 + p.parse::<u64>().ok()?;
-    }
-    Some(total * 1000)
-}
-
-/// Google's image server takes the size in the address; ask for one fit for a player.
-fn larger_thumbnail(url: &str) -> String {
-    let host_ok = url.starts_with("https://lh3.googleusercontent.com/")
-        || url.starts_with("https://yt3.googleusercontent.com/");
-    match url.rfind("=w") {
-        Some(i) if host_ok => format!("{}=w544-h544-l90-rj", &url[..i]),
-        _ => url.to_string(),
-    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn run(text: &str) -> Value {
-        json!({ "text": text })
-    }
-
-    fn link(text: &str, page: &str) -> Value {
-        json!({
-            "text": text,
-            "navigationEndpoint": { "browseEndpoint": {
-                "browseId": "x",
-                "browseEndpointContextSupportedConfigs": {
-                    "browseEndpointContextMusicConfig": { "pageType": page }
-                }
-            }}
-        })
-    }
-
-    fn item(video_id: &str, title: &str, details: Vec<Value>) -> Value {
-        json!({ "musicResponsiveListItemRenderer": {
-            "thumbnail": { "musicThumbnailRenderer": { "thumbnail": { "thumbnails": [
-                { "url": "https://lh3.googleusercontent.com/abc=w60-h60-l90-rj", "width": 60 },
-                { "url": "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj", "width": 120 }
-            ]}}},
-            "flexColumns": [
-                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
-                    { "text": title, "navigationEndpoint": { "watchEndpoint": { "videoId": video_id } } }
-                ]}}},
-                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": details }}}
-            ],
-            "badges": [{ "musicInlineBadgeRenderer": { "icon": { "iconType": "MUSIC_EXPLICIT_BADGE" } } }],
-            "playlistItemData": { "videoId": video_id }
-        }})
-    }
-
-    fn response(items: Vec<Value>) -> Value {
-        json!({ "contents": { "tabbedSearchResultsRenderer": { "tabs": [{ "tabRenderer": {
-            "content": { "sectionListRenderer": { "contents": [
-                { "musicShelfRenderer": { "contents": items } }
-            ]}}
-        }}]}}})
-    }
-
-    #[test]
-    fn reads_songs_with_artists_album_and_length() {
-        let root = response(vec![
-            item(
-                "abc123",
-                "101",
-                vec![
-                    link("Seedhe Maut", "MUSIC_PAGE_TYPE_ARTIST"),
-                    run(" & "),
-                    link("Sez on the Beat", "MUSIC_PAGE_TYPE_ARTIST"),
-                    run(" • "),
-                    link("Nayaab", "MUSIC_PAGE_TYPE_ALBUM"),
-                    run(" • "),
-                    run("3:41"),
-                ],
-            ),
-            item("abc123", "101", vec![]),
-            item(
-                "def456",
-                "Long Mix",
-                vec![
-                    run("Song"),
-                    run(" • "),
-                    run("Unlinked Artist"),
-                    run(" • "),
-                    run("1:02:03"),
-                ],
-            ),
-        ]);
-        let songs = parse_search(&root);
-        assert_eq!(songs.len(), 2, "duplicates are dropped");
-        let first = &songs[0];
-        assert_eq!(first.video_id, "abc123");
-        assert_eq!(first.title, "101");
-        assert_eq!(first.artist, "Seedhe Maut & Sez on the Beat");
-        assert_eq!(first.album.as_deref(), Some("Nayaab"));
-        assert_eq!(first.duration_ms, 221_000);
-        assert!(first.explicit);
-        assert_eq!(
-            first.thumbnail.as_deref(),
-            Some("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj")
-        );
-        assert_eq!(songs[1].artist, "Unlinked Artist");
-        assert_eq!(songs[1].album, None);
-        assert_eq!(songs[1].duration_ms, 3_723_000);
-    }
-
-    #[test]
-    fn an_empty_response_has_no_songs() {
-        assert!(parse_search(&json!({})).is_empty());
-    }
-
-    #[test]
-    fn durations() {
-        assert_eq!(parse_duration("0:59"), Some(59_000));
-        assert_eq!(parse_duration("12:00"), Some(720_000));
-        assert_eq!(parse_duration("1.2M plays"), None);
-        assert_eq!(parse_duration("2025"), None);
-        assert_eq!(parse_duration("a:bc"), None);
-    }
 
     #[test]
     fn reads_the_config_from_the_page() {
@@ -349,10 +286,53 @@ mod tests {
     }
 
     #[test]
-    fn thumbnails_are_only_resized_on_googles_image_server() {
+    fn signs_requests_the_way_the_web_app_does() {
+        let auth = Auth {
+            cookies: String::new(),
+            sapisid: "abc/DEF123".into(),
+            auth_user: 0,
+            page_id: None,
+        };
+        // Worked out separately: printf '1700000000 abc/DEF123 https://music.youtube.com' | sha1sum
         assert_eq!(
-            larger_thumbnail("https://i.ytimg.com/vi/x/hqdefault.jpg?w=1"),
-            "https://i.ytimg.com/vi/x/hqdefault.jpg?w=1"
+            auth.authorization(1_700_000_000),
+            "SAPISIDHASH 1700000000_2bb813013bbb5ee768dd05c1e3dd320d7347cce4"
         );
+    }
+
+    #[test]
+    fn a_session_needs_the_sapisid_cookie() {
+        let signed_out = vec![("YSC".to_string(), "x".to_string())];
+        assert!(Auth::from_cookies(&signed_out).is_none());
+        let signed_in = vec![
+            ("SAPISID".to_string(), "s1".to_string()),
+            ("SID".to_string(), "s2".to_string()),
+            ("bad name".to_string(), "x".to_string()),
+        ];
+        let auth = Auth::from_cookies(&signed_in).unwrap();
+        assert_eq!(auth.sapisid, "s1");
+        assert_eq!(auth.cookies, "SAPISID=s1; SID=s2; SOCS=CAI");
+        assert!(
+            !format!("{auth:?}").contains("s1"),
+            "cookies stay out of logs"
+        );
+    }
+
+    #[test]
+    fn tokens_are_encoded_for_the_address() {
+        assert_eq!(encode("4qmF+sg/a=="), "4qmF%2Bsg%2Fa%3D%3D");
+    }
+
+    #[test]
+    fn every_filter_has_params() {
+        for f in [
+            YouTubeSearchFilter::Songs,
+            YouTubeSearchFilter::Videos,
+            YouTubeSearchFilter::Albums,
+            YouTubeSearchFilter::Artists,
+            YouTubeSearchFilter::Playlists,
+        ] {
+            assert!(!filter_params(f).is_empty());
+        }
     }
 }

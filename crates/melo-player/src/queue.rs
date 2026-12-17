@@ -70,6 +70,17 @@ impl Queue {
         self.history.iter()
     }
 
+    /// Swaps the track at `key` for `track`, such as once a song has been fetched.
+    pub fn replace_track(&mut self, key: i64, track: Track) -> bool {
+        match self.entries.iter_mut().find(|e| e.key == key) {
+            Some(entry) => {
+                entry.track = track;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn position_of(&self, key: i64) -> Option<usize> {
         self.entries.iter().position(|e| e.key == key)
     }
@@ -301,6 +312,7 @@ mod tests {
             duration_ms: 1_000,
             art: None,
             gain_db: None,
+            ..Default::default()
         }
     }
 
