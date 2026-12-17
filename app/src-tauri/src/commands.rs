@@ -1,11 +1,13 @@
 //! IPC commands the web UI can call. Keep the TypeScript mirrors in
 //! `app/src/lib/types.ts` in step with these types.
 
-use melo_models::Settings;
+use melo_models::{Album, Folder, PlayerState, QueueView, Repeat, Settings, Track};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, Runtime, State};
 use tracing::{info, warn};
 
+use crate::library::LibraryService;
+use crate::playback::Playback;
 use crate::state::AppState;
 
 /// An error the UI can show. Serialized as a plain message.
@@ -15,6 +17,8 @@ pub enum CommandError {
     Library(#[from] melo_library::Error),
     #[error("the database is unavailable after an earlier crash; restart Melo")]
     Poisoned,
+    #[error("that album or track is no longer in the library")]
+    Gone,
 }
 
 impl Serialize for CommandError {
@@ -33,12 +37,28 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
 
 /// Saves the settings and returns them as stored.
 #[tauri::command]
-pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> CommandResult<Settings> {
+pub fn save_settings<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> CommandResult<Settings> {
     let mut db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
     db.save_settings(&settings)
         .inspect_err(|e| warn!(error = %e, "saving settings failed"))?;
     info!(theme = ?settings.theme, "settings saved");
+    if let Some(playback) = app.try_state::<Playback>() {
+        playback.player.set_normalize(settings.normalize_volume);
+    }
     Ok(db.settings()?)
+}
+
+/// Changes one saved setting in place.
+fn update_settings(state: &AppState, change: impl FnOnce(&mut Settings)) -> CommandResult<()> {
+    let mut db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    let mut settings = db.settings()?;
+    change(&mut settings);
+    db.save_settings(&settings)?;
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -62,6 +82,229 @@ pub fn app_info(state: State<'_, AppState>) -> CommandResult<AppInfo> {
         log_dir: state.paths.log_dir.display().to_string(),
         schema_version,
     })
+}
+
+// Library
+
+#[tauri::command]
+pub fn library_folders(state: State<'_, AppState>) -> CommandResult<Vec<Folder>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.folders()?)
+}
+
+/// Asks for a folder, adds it and starts scanning it. `None` if the user cancelled.
+#[tauri::command]
+pub async fn add_library_folder(app: AppHandle) -> CommandResult<Option<Folder>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .set_title("Add a music folder")
+                .blocking_pick_folder()
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let state = app.state::<AppState>();
+    let folder = state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .add_folder(&path)?;
+    info!(path = %folder.path, "library folder added");
+    app.state::<LibraryService>().scan_folder(folder.id);
+    Ok(Some(folder))
+}
+
+#[tauri::command]
+pub fn remove_library_folder(state: State<'_, AppState>, id: i64) -> CommandResult<()> {
+    let mut db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    db.remove_folder(id)?;
+    info!(folder = id, "library folder removed");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn rescan_library(library: State<'_, LibraryService>) {
+    library.scan_all();
+}
+
+#[tauri::command]
+pub fn library_albums(state: State<'_, AppState>) -> CommandResult<Vec<Album>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.albums()?)
+}
+
+#[tauri::command]
+pub fn album_tracks(state: State<'_, AppState>, album_id: i64) -> CommandResult<Vec<Track>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.album_tracks(album_id)?)
+}
+
+#[tauri::command]
+pub fn library_tracks(state: State<'_, AppState>) -> CommandResult<Vec<Track>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.tracks()?)
+}
+
+fn tracks(state: &AppState, ids: &[i64]) -> CommandResult<Vec<Track>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    let tracks = db.tracks_by_ids(ids)?;
+    if tracks.is_empty() && !ids.is_empty() {
+        return Err(CommandError::Gone);
+    }
+    Ok(tracks)
+}
+
+// Player
+
+#[tauri::command]
+pub fn player_state(playback: State<'_, Playback>) -> PlayerState {
+    playback.player.state()
+}
+
+#[tauri::command]
+pub fn player_queue(playback: State<'_, Playback>) -> QueueView {
+    playback.player.queue()
+}
+
+/// Replaces the queue with these tracks and plays the one at `start`.
+#[tauri::command]
+pub fn play_tracks(
+    state: State<'_, AppState>,
+    playback: State<'_, Playback>,
+    ids: Vec<i64>,
+    start: usize,
+) -> CommandResult<()> {
+    let start_id = ids.get(start).copied();
+    let tracks = tracks(&state, &ids)?;
+    // Some ids may be gone since the UI loaded them; start on the same track anyway.
+    let start = start_id
+        .and_then(|id| tracks.iter().position(|t| t.id == id))
+        .unwrap_or(0);
+    playback.player.play_tracks(tracks, start);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn play_album(
+    state: State<'_, AppState>,
+    playback: State<'_, Playback>,
+    album_id: i64,
+    start: usize,
+) -> CommandResult<()> {
+    let tracks = state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .album_tracks(album_id)?;
+    if tracks.is_empty() {
+        return Err(CommandError::Gone);
+    }
+    playback.player.play_tracks(tracks, start);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn enqueue(
+    state: State<'_, AppState>,
+    playback: State<'_, Playback>,
+    ids: Vec<i64>,
+) -> CommandResult<()> {
+    playback.player.enqueue(tracks(&state, &ids)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn play_next(
+    state: State<'_, AppState>,
+    playback: State<'_, Playback>,
+    ids: Vec<i64>,
+) -> CommandResult<()> {
+    playback.player.play_next(tracks(&state, &ids)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn remove_from_queue(playback: State<'_, Playback>, index: usize) {
+    playback.player.remove(index);
+}
+
+#[tauri::command]
+pub fn move_in_queue(playback: State<'_, Playback>, from: usize, to: usize) {
+    playback.player.move_track(from, to);
+}
+
+#[tauri::command]
+pub fn clear_queue(playback: State<'_, Playback>) {
+    playback.player.clear_queue();
+}
+
+#[tauri::command]
+pub fn jump_to(playback: State<'_, Playback>, index: usize) {
+    playback.player.jump(index);
+}
+
+#[tauri::command]
+pub fn toggle_play(playback: State<'_, Playback>) {
+    playback.player.toggle();
+}
+
+#[tauri::command]
+pub fn next_track(playback: State<'_, Playback>) {
+    playback.player.next();
+}
+
+#[tauri::command]
+pub fn previous_track(playback: State<'_, Playback>) {
+    playback.player.previous();
+}
+
+#[tauri::command]
+pub fn seek(playback: State<'_, Playback>, position_ms: u64) {
+    playback.player.seek(position_ms);
+}
+
+/// Sets the volume, 0 to 1. With `save`, it is also kept for next time.
+#[tauri::command]
+pub fn set_volume(
+    state: State<'_, AppState>,
+    playback: State<'_, Playback>,
+    volume: f32,
+    save: bool,
+) -> CommandResult<()> {
+    let volume = volume.clamp(0.0, 1.0);
+    playback.player.set_volume(volume);
+    if save {
+        update_settings(&state, |s| s.volume = (volume * 100.0).round() as u8)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_shuffle(
+    state: State<'_, AppState>,
+    playback: State<'_, Playback>,
+    on: bool,
+) -> CommandResult<()> {
+    playback.player.set_shuffle(on);
+    update_settings(&state, |s| s.shuffle = on)
+}
+
+#[tauri::command]
+pub fn set_repeat(
+    state: State<'_, AppState>,
+    playback: State<'_, Playback>,
+    repeat: Repeat,
+) -> CommandResult<()> {
+    playback.player.set_repeat(repeat);
+    update_settings(&state, |s| s.repeat = repeat)
 }
 
 #[cfg(test)]

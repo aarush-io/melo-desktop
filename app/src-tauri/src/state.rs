@@ -22,6 +22,11 @@ impl Paths {
     pub fn database(&self) -> PathBuf {
         self.data_dir.join("melo.db")
     }
+
+    /// Cover images taken from music files, named by their content.
+    pub fn art_dir(&self) -> PathBuf {
+        self.data_dir.join("art")
+    }
 }
 
 /// Everything the commands share. Managed by Tauri for the app's lifetime.
