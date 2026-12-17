@@ -73,8 +73,9 @@ fn wait_for(events: &Events, what: impl Fn(&EngineEvent) -> bool) -> bool {
 /// Largest jump between neighbouring samples on the left channel.
 fn largest_step(samples: &[f32]) -> f32 {
     samples
-        .chunks_exact(2)
-        .map(|f| f[0])
+        .iter()
+        .step_by(2)
+        .copied()
         .collect::<Vec<_>>()
         .windows(2)
         .map(|w| (w[1] - w[0]).abs())
