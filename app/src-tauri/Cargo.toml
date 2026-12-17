@@ -13,6 +13,8 @@ default-run = "melo-desktop"
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
+chacha20poly1305 = { version = "0.10", features = ["getrandom"] }
+keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "crypto-rust", "async-io"] }
 melo-engine.workspace = true
 melo-library.workspace = true
 melo-models.workspace = true

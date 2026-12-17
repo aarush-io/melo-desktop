@@ -1,16 +1,20 @@
-//! YouTube Music in the app: search, and turning a search result into a track the player
-//! can play.
+//! YouTube Music in the app: search and pages, and the player hook that fetches a YouTube
+//! song's audio just before it plays.
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use melo_models::{StreamQuality, Track, YouTubeSong};
+use melo_player::{Prepared, Preparer};
 use melo_youtube::{Quality, YouTube};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
-use tracing::warn;
+use tauri::{AppHandle, Emitter, Manager};
+use tracing::{info, warn};
+
+use crate::state::AppState;
+use crate::youtube_session::SessionStore;
 
 /// Downloaded songs are kept up to this size, the least recently played going first.
 const CACHE_LIMIT: u64 = 1024 * 1024 * 1024;
@@ -19,10 +23,9 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 
 /// Managed by Tauri.
 pub struct YouTubeService {
-    yt: Arc<YouTube>,
+    pub yt: Arc<YouTube>,
+    pub store: SessionStore,
     art_dir: PathBuf,
-    /// Bumped by every play, so a slow download doesn't start after a newer pick.
-    plays: AtomicU64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -33,93 +36,128 @@ struct Progress<'a> {
 }
 
 impl YouTubeService {
-    pub fn new(cache_dir: PathBuf, art_dir: PathBuf) -> Self {
+    pub fn new(cache_dir: PathBuf, art_dir: PathBuf, data_dir: &std::path::Path) -> Self {
         Self {
             yt: Arc::new(YouTube::new(cache_dir, CACHE_LIMIT)),
+            store: SessionStore::new(data_dir),
             art_dir,
-            plays: AtomicU64::new(0),
         }
     }
 
-    pub fn search(&self, query: String) -> melo_youtube::Result<Vec<YouTubeSong>> {
-        self.yt.search(&query)
-    }
-
-    /// Marks the start of a play and returns its number.
-    pub fn begin_play(&self) -> u64 {
-        self.plays.fetch_add(1, Ordering::AcqRel) + 1
-    }
-
-    /// Whether `play` is still the newest.
-    pub fn is_latest(&self, play: u64) -> bool {
-        self.plays.load(Ordering::Acquire) == play
-    }
-
-    /// Downloads the song (or takes it from the cache) and returns it as a track.
-    pub fn track(
-        &self,
-        app: &AppHandle,
-        song: &YouTubeSong,
-        quality: StreamQuality,
-    ) -> melo_youtube::Result<Track> {
-        let quality = match quality {
-            StreamQuality::Low => Quality::Low,
-            StreamQuality::Normal => Quality::Normal,
-            StreamQuality::High => Quality::High,
-        };
-        let last = std::sync::Mutex::new(Instant::now() - PROGRESS_EVERY);
-        let progress = |received: u64, total: Option<u64>| {
-            let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
-            if last.elapsed() >= PROGRESS_EVERY {
-                *last = Instant::now();
-                let _ = app.emit(
-                    "youtube://download",
-                    Progress {
-                        video_id: &song.video_id,
-                        received,
-                        total,
-                    },
-                );
-            }
-        };
-        let audio = self
-            .yt
-            .audio(&song.video_id, quality, &progress, &AtomicBool::new(false))?;
-        Ok(Track {
-            id: track_id(&song.video_id),
-            path: audio.path.to_string_lossy().into_owned(),
-            title: song.title.clone(),
-            artist: song.artist.clone(),
-            album: song.album.clone(),
-            album_id: None,
-            album_artist: None,
-            track_no: None,
-            disc_no: None,
-            year: None,
-            duration_ms: song.duration_ms,
-            art: self.cover(song),
-            // Like YouTube itself, only turn loud songs down.
-            gain_db: audio.loudness_db.map(|db| (-db).min(0.0)),
+    /// The hook the player uses to fetch YouTube songs as their turn comes.
+    pub fn preparer(&self, app: AppHandle) -> Arc<dyn Preparer> {
+        Arc::new(Fetcher {
+            yt: self.yt.clone(),
+            art_dir: self.art_dir.clone(),
+            app,
         })
     }
+}
 
-    /// Saves the song's cover in the art cache, for the player bar and the OS media panel.
-    fn cover(&self, song: &YouTubeSong) -> Option<String> {
-        let url = song.thumbnail.as_deref()?;
-        let bytes = self
-            .yt
-            .image(url)
-            .inspect_err(|e| warn!(error = %e, "could not download a cover"))
-            .ok()?;
-        let ext = match bytes.get(..4)? {
-            [0xFF, 0xD8, 0xFF, _] => "jpg",
-            [0x89, b'P', b'N', b'G'] => "png",
-            [b'G', b'I', b'F', b'8'] => "gif",
-            _ => return None,
-        };
-        std::fs::create_dir_all(&self.art_dir).ok()?;
-        melo_library::save_art(&self.art_dir, &bytes, ext)
+/// A YouTube song as a queue entry. It has no file yet; the player asks [`Fetcher`] for one
+/// just before it plays.
+pub fn queued_track(song: &YouTubeSong) -> Track {
+    Track {
+        id: track_id(&song.video_id),
+        path: String::new(),
+        title: song.title.clone(),
+        artist: song.artist.clone(),
+        album: song.album.clone(),
+        duration_ms: song.duration_ms,
+        video_id: Some(song.video_id.clone()),
+        art_url: song.thumbnail.clone(),
+        ..Default::default()
     }
+}
+
+struct Fetcher {
+    yt: Arc<YouTube>,
+    art_dir: PathBuf,
+    app: AppHandle,
+}
+
+impl Preparer for Fetcher {
+    fn ready(&self, track: &Track) -> bool {
+        track.video_id.is_none() || !track.path.is_empty()
+    }
+
+    fn prepare(&self, track: Track, done: Box<dyn FnOnce(Prepared) + Send>) {
+        let yt = self.yt.clone();
+        let art_dir = self.art_dir.clone();
+        let app = self.app.clone();
+        let spawned = std::thread::Builder::new()
+            .name("melo-youtube-fetch".into())
+            .spawn(move || done(fetch(&yt, &art_dir, &app, track)));
+        if let Err(e) = spawned {
+            warn!(error = %e, "could not start a download");
+        }
+    }
+}
+
+/// Downloads the song (or takes it from the cache) and its cover.
+fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track) -> Prepared {
+    let Some(video_id) = track.video_id.clone() else {
+        return Ok(track);
+    };
+    let quality = app
+        .try_state::<AppState>()
+        .and_then(|s| s.db.lock().ok().and_then(|db| db.settings().ok()))
+        .map_or(StreamQuality::High, |s| s.stream_quality);
+    let quality = match quality {
+        StreamQuality::Low => Quality::Low,
+        StreamQuality::Normal => Quality::Normal,
+        StreamQuality::High => Quality::High,
+    };
+    let last = std::sync::Mutex::new(Instant::now() - PROGRESS_EVERY);
+    let progress = |received: u64, total: Option<u64>| {
+        let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+        if last.elapsed() >= PROGRESS_EVERY {
+            *last = Instant::now();
+            let _ = app.emit(
+                "youtube://download",
+                Progress {
+                    video_id: &video_id,
+                    received,
+                    total,
+                },
+            );
+        }
+    };
+    let audio = yt
+        .audio(&video_id, quality, &progress, &AtomicBool::new(false))
+        .map_err(|e| {
+            warn!(%video_id, error = %e, "YouTube song failed");
+            e.to_string()
+        })?;
+    info!(%video_id, "YouTube song ready");
+    let art = track
+        .art
+        .clone()
+        .or_else(|| cover(yt, art_dir, track.art_url.as_deref()?));
+    Ok(Track {
+        path: audio.path.to_string_lossy().into_owned(),
+        art,
+        // Like YouTube itself, only turn loud songs down.
+        gain_db: audio.loudness_db.map(|db| (-db).min(0.0)),
+        ..track
+    })
+}
+
+/// Saves a cover in the art cache, for the player bar and the OS media panel.
+fn cover(yt: &YouTube, art_dir: &std::path::Path, url: &str) -> Option<String> {
+    let bytes = yt
+        .image(url)
+        .inspect_err(|e| warn!(error = %e, "could not download a cover"))
+        .ok()?;
+    let ext = match bytes.get(..4)? {
+        [0xFF, 0xD8, 0xFF, _] => "jpg",
+        [0x89, b'P', b'N', b'G'] => "png",
+        [b'G', b'I', b'F', b'8'] => "gif",
+        [b'R', b'I', b'F', b'F'] => "webp",
+        _ => return None,
+    };
+    std::fs::create_dir_all(art_dir).ok()?;
+    melo_library::save_art(art_dir, &bytes, ext)
 }
 
 /// Library tracks have positive ids; YouTube songs get a negative one from their video id,
@@ -144,5 +182,20 @@ mod tests {
         assert!(a < 0);
         assert_eq!(a, track_id("dQw4w9WgXcQ"));
         assert_ne!(a, track_id("dQw4w9WgXcR"));
+    }
+
+    #[test]
+    fn a_queued_song_waits_to_be_fetched() {
+        let song = YouTubeSong {
+            video_id: "dQw4w9WgXcQ".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            thumbnail: Some("https://lh3.googleusercontent.com/x".into()),
+            ..Default::default()
+        };
+        let track = queued_track(&song);
+        assert!(track.path.is_empty());
+        assert_eq!(track.video_id.as_deref(), Some("dQw4w9WgXcQ"));
+        assert_eq!(track.art_url, song.thumbnail);
     }
 }
