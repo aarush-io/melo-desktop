@@ -1,0 +1,31 @@
+name: YouTube live check
+
+# YouTube changes without notice. This searches YouTube Music, downloads a song and decodes
+# it with Melo's engine, so a break shows up here before users notice it.
+on:
+  push:
+    branches: [milestone-3-youtube-music]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  probe:
+    name: Search, download and decode
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Probe YouTube Music
+        run: cargo run --locked -p melo-youtube --example probe -- "101 seedhe maut" "$RUNNER_TEMP/yt"

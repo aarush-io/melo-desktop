@@ -1,0 +1,26 @@
+[package]
+name = "melo-youtube"
+description = "YouTube Music for Melo Desktop: search, and fetching a song's audio for Melo's own player"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+melo-models.workspace = true
+# ring rather than aws-lc-rs: aws-lc carries the OpenSSL licence, which GPL-3.0 can't take.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip", "json"] }
+
+[dev-dependencies]
+melo-engine.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
