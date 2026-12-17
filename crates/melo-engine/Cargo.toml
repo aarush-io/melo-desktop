@@ -1,0 +1,26 @@
+[package]
+name = "melo-engine"
+description = "Melo's audio engine: decoding, two decks, gapless playback and output"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+symphonia = { version = "0.6", features = ["all-codecs", "all-formats"] }
+cpal = "0.18"
+rubato = "5"
+audioadapter-buffers = "5"
+ebur128 = "0.1"
+crossbeam-channel = "0.5"
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+crossbeam-channel = "0.5"
+hound = "3.5"
+tempfile.workspace = true
+
+[lints]
+workspace = true
