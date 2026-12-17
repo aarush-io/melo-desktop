@@ -60,8 +60,8 @@ Output lands in `target/release/bundle/` (or `target/<target>/release/bundle/`).
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Database (`melo.db`) | `%APPDATA%\io.github.aarush-io.melo` | `~/Library/Application Support/io.github.aarush-io.melo` | `~/.local/share/io.github.aarush-io.melo` |
-| Logs (`melo.*.log`, 7 days) | `%LOCALAPPDATA%\io.github.aarush-io.melo\logs` | `~/Library/Logs/io.github.aarush-io.melo` | `~/.local/share/io.github.aarush-io.melo/logs` |
+| Database (`melo.db`) | `%APPDATA%\in.melo` | `~/Library/Application Support/in.melo` | `~/.local/share/in.melo` |
+| Logs (`melo.*.log`, 7 days) | `%LOCALAPPDATA%\in.melo\logs` | `~/Library/Logs/in.melo` | `~/.local/share/in.melo/logs` |
 
 Set `MELO_LOG` (same syntax as `RUST_LOG`, for example `MELO_LOG=debug`) for more detail.
 
