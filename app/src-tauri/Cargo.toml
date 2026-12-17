@@ -13,11 +13,15 @@ default-run = "melo-desktop"
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
+melo-engine.workspace = true
 melo-library.workspace = true
 melo-models.workspace = true
+melo-player.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.13", features = [] }
+souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
+tauri = { version = "2.13", features = ["tray-icon"] }
+tauri-plugin-dialog = "2.9"
 thiserror.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true

@@ -1,0 +1,268 @@
+//! Player tests run a real engine against WAV files, with a thread standing in for the device.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use super::*;
+
+const RATE: u32 = 48_000;
+/// Each test track lasts this many frames (a quarter of a second).
+const FRAMES: u64 = 12_000;
+
+fn write_track(dir: &Path, id: i64) -> Track {
+    let path = dir.join(format!("{id}.wav"));
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: RATE,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for i in 0..FRAMES {
+        let s = ((i as f32) * 0.05).sin() * 0.25;
+        w.write_sample(s).unwrap();
+        w.write_sample(s).unwrap();
+    }
+    w.finalize().unwrap();
+    track(id, &path)
+}
+
+fn track(id: i64, path: &Path) -> Track {
+    Track {
+        id,
+        path: path.display().to_string(),
+        title: format!("Track {id}"),
+        artist: "Tester".into(),
+        album: None,
+        album_id: None,
+        album_artist: None,
+        track_no: None,
+        disc_no: None,
+        year: None,
+        duration_ms: FRAMES * 1_000 / u64::from(RATE),
+        art: None,
+        gain_db: None,
+    }
+}
+
+struct Rig {
+    player: Player,
+    events: Arc<Mutex<Vec<PlayerEvent>>>,
+    frames: Arc<AtomicU64>,
+    stop: Arc<AtomicBool>,
+    device: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let events: Arc<Mutex<Vec<PlayerEvent>>> = Arc::default();
+        let sink = events.clone();
+        let (player, mut renderer) =
+            Player::new_manual(RATE, move |e| sink.lock().unwrap().push(e));
+        let frames = Arc::new(AtomicU64::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let device = {
+            let frames = frames.clone();
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                let mut block = vec![0.0f32; 256 * 2];
+                while !stop.load(Ordering::Relaxed) {
+                    let n = renderer.render_waiting(&mut block, 2, Duration::from_millis(5));
+                    frames.fetch_add(n as u64, Ordering::Relaxed);
+                    // Keep to about real time, as a device does; the engine reports what it
+                    // hears by looking every 50 ms.
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            })
+        };
+        Self {
+            player,
+            events,
+            frames,
+            stop,
+            device: Some(device),
+        }
+    }
+
+    /// Waits until the player's state matches, or fails after a few seconds.
+    fn wait_until(&self, what: &str, test: impl Fn(&PlayerState) -> bool) {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) {
+            if test(&self.player.state()) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("timed out waiting until {what}: {:?}", self.player.state());
+    }
+
+    /// Frames the device has played. The count is added after each block, so give the device
+    /// a moment to finish the one it is on.
+    fn frames_played(&self) -> u64 {
+        std::thread::sleep(Duration::from_millis(30));
+        self.frames.load(Ordering::Relaxed)
+    }
+
+    /// The tracks the player said it started, in order.
+    fn started(&self) -> Vec<i64> {
+        let mut out: Vec<i64> = Vec::new();
+        let mut last_key = None;
+        for event in self.events.lock().unwrap().iter() {
+            if let PlayerEvent::State(s) = event
+                && s.status == PlaybackStatus::Playing
+                && let Some(t) = &s.track
+            {
+                let key = (t.id, s.queue_index, s.position_ms == 0);
+                if last_key.map(|(id, i, _)| (id, i)) != Some((key.0, key.1)) {
+                    out.push(t.id);
+                }
+                last_key = Some(key);
+            }
+        }
+        out
+    }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(d) = self.device.take() {
+            let _ = d.join();
+        }
+    }
+}
+
+fn album(dir: &Path, ids: impl IntoIterator<Item = i64>) -> Vec<Track> {
+    ids.into_iter().map(|id| write_track(dir, id)).collect()
+}
+
+#[test]
+fn an_album_plays_through_without_gaps_and_stops() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.play_tracks(album(dir.path(), 1..=3), 0);
+    rig.wait_until("the album has played", |s| {
+        s.status == PlaybackStatus::Stopped
+    });
+    assert_eq!(rig.started(), [1, 2, 3]);
+    assert_eq!(rig.frames_played(), FRAMES * 3);
+    let heard: Vec<_> = rig.player.history().iter().map(|t| t.id).collect();
+    assert_eq!(heard, [3, 2, 1]);
+    assert_eq!(rig.player.state().queue_index, Some(2));
+}
+
+#[test]
+fn a_track_that_cannot_be_opened_is_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let mut tracks = album(dir.path(), [1, 3]);
+    tracks.insert(1, track(2, &dir.path().join("missing.flac")));
+    rig.player.play_tracks(tracks, 0);
+    rig.wait_until("the queue has played", |s| {
+        s.status == PlaybackStatus::Stopped
+    });
+    assert_eq!(rig.started(), [1, 3]);
+    assert_eq!(rig.frames_played(), FRAMES * 2);
+    assert!(rig.player.state().error.unwrap().contains("Track 2"));
+}
+
+#[test]
+fn a_missing_first_track_moves_straight_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let mut tracks = album(dir.path(), [2]);
+    tracks.insert(0, track(1, &dir.path().join("missing.mp3")));
+    rig.player.play_tracks(tracks, 0);
+    rig.wait_until("track 2 has played", |s| {
+        s.status == PlaybackStatus::Stopped
+    });
+    assert_eq!(rig.frames_played(), FRAMES);
+    let heard: Vec<_> = rig.player.history().iter().map(|t| t.id).collect();
+    assert_eq!(heard, [2]);
+}
+
+#[test]
+fn repeat_one_plays_the_track_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.set_repeat(Repeat::One);
+    rig.player.play_tracks(album(dir.path(), 1..=2), 0);
+    let start = Instant::now();
+    while rig.frames.load(Ordering::Relaxed) < FRAMES * 3 {
+        assert!(start.elapsed() < Duration::from_secs(5), "playback stalled");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let state = rig.player.state();
+    assert_eq!(state.track.unwrap().id, 1);
+    assert_eq!(state.status, PlaybackStatus::Playing);
+    rig.player.stop();
+    assert!(rig.player.history().iter().all(|t| t.id == 1));
+}
+
+#[test]
+fn repeat_all_goes_back_to_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.set_repeat(Repeat::All);
+    rig.player.play_tracks(album(dir.path(), 1..=2), 0);
+    rig.wait_until("the queue has come round again", |_| {
+        rig.frames.load(Ordering::Relaxed) >= FRAMES * 5
+    });
+    rig.player.stop();
+    let heard: Vec<_> = rig.player.history().iter().rev().map(|t| t.id).collect();
+    assert_eq!(&heard[..4], [1, 2, 1, 2]);
+}
+
+#[test]
+fn next_previous_and_pause() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.play_tracks(album(dir.path(), 1..=3), 0);
+    rig.player.pause();
+    assert_eq!(rig.player.state().status, PlaybackStatus::Paused);
+    rig.player.next();
+    let state = rig.player.state();
+    assert_eq!(state.track.unwrap().id, 2);
+    assert_eq!(
+        state.status,
+        PlaybackStatus::Paused,
+        "next keeps a paused player paused"
+    );
+    rig.player.previous();
+    assert_eq!(rig.player.state().track.unwrap().id, 1);
+    rig.player.jump(2);
+    assert_eq!(rig.player.state().status, PlaybackStatus::Playing);
+    rig.wait_until("the last track has played", |s| {
+        s.status == PlaybackStatus::Stopped
+    });
+    let heard: Vec<_> = rig.player.history().iter().map(|t| t.id).collect();
+    assert_eq!(heard[0], 3);
+}
+
+#[test]
+fn removing_the_current_track_plays_the_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.play_tracks(album(dir.path(), 1..=3), 0);
+    rig.player.pause();
+    rig.player.remove(0);
+    let state = rig.player.state();
+    assert_eq!(state.track.unwrap().id, 2);
+    assert_eq!(state.queue_len, 2);
+    assert_eq!(rig.player.queue().tracks.len(), 2);
+}
+
+#[test]
+fn tracks_queued_after_the_last_one_still_play() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let tracks = album(dir.path(), 1..=2);
+    rig.player.play_tracks(vec![tracks[0].clone()], 0);
+    rig.player.enqueue(vec![tracks[1].clone()]);
+    rig.wait_until("both have played", |s| s.status == PlaybackStatus::Stopped);
+    assert_eq!(rig.frames_played(), FRAMES * 2);
+    let heard: Vec<_> = rig.player.history().iter().map(|t| t.id).collect();
+    assert_eq!(heard, [2, 1]);
+}

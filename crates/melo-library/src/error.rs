@@ -14,8 +14,10 @@ pub enum Error {
     },
     #[error("could not encode a value: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("could not create the data folder: {0}")]
+    #[error("file error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("no such {0}")]
+    NotFound(&'static str),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

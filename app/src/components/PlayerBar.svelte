@@ -1,0 +1,318 @@
+<script lang="ts">
+  import { player } from "../lib/api";
+  import { duration } from "../lib/format";
+  import { playerStore } from "../lib/player.svelte";
+  import type { Repeat } from "../lib/types";
+  import Cover from "./Cover.svelte";
+  import Icon from "./Icon.svelte";
+
+  let { queueOpen, ontogglequeue }: { queueOpen: boolean; ontogglequeue: () => void } = $props();
+
+  const s = $derived(playerStore.state);
+  const track = $derived(s.track);
+  const length = $derived(track?.duration_ms ?? 0);
+  const playing = $derived(s.status === "playing");
+
+  let seekValue = $state(0);
+  $effect(() => {
+    if (!playerStore.seeking) seekValue = s.position_ms;
+  });
+
+  function startSeek() {
+    playerStore.seeking = true;
+  }
+
+  async function finishSeek() {
+    await player.seek(seekValue);
+    playerStore.state.position_ms = seekValue;
+    playerStore.seeking = false;
+  }
+
+  let volume = $state(1);
+  let lastVolume = 1;
+  $effect(() => {
+    volume = s.volume;
+  });
+
+  function toggleMute() {
+    if (volume > 0) {
+      lastVolume = volume;
+      void player.setVolume(0, true);
+    } else {
+      void player.setVolume(lastVolume || 1, true);
+    }
+  }
+
+  const nextRepeat: Record<Repeat, Repeat> = { off: "all", all: "one", one: "off" };
+  const repeatLabel: Record<Repeat, string> = {
+    off: "Repeat is off",
+    all: "Repeating the queue",
+    one: "Repeating this song",
+  };
+</script>
+
+<footer class="player" aria-label="Player">
+  <div class="now">
+    {#if track}
+      <Cover art={track.art} size={52} label={track.album ?? ""} />
+      <div class="meta">
+        <span class="title" title={track.title}>{track.title}</span>
+        <span class="artist" title={track.artist}>{track.artist}</span>
+      </div>
+    {:else}
+      <span class="muted">Nothing playing</span>
+    {/if}
+  </div>
+
+  <div class="centre">
+    <div class="buttons">
+      <button
+        class="icon small"
+        class:on={s.shuffle}
+        aria-pressed={s.shuffle}
+        title={s.shuffle ? "Shuffle is on" : "Shuffle is off"}
+        onclick={() => player.setShuffle(!s.shuffle)}><Icon name="shuffle" size={18} /></button
+      >
+      <button class="icon" title="Previous" disabled={!track} onclick={() => player.previous()}
+        ><Icon name="previous" /></button
+      >
+      <button
+        class="play"
+        title={playing ? "Pause" : "Play"}
+        disabled={s.queue_len === 0}
+        onclick={() => player.toggle()}><Icon name={playing ? "pause" : "play"} size={22} /></button
+      >
+      <button class="icon" title="Next" disabled={!track} onclick={() => player.next()}
+        ><Icon name="next" /></button
+      >
+      <button
+        class="icon small repeat"
+        class:on={s.repeat !== "off"}
+        aria-label={repeatLabel[s.repeat]}
+        title={repeatLabel[s.repeat]}
+        onclick={() => player.setRepeat(nextRepeat[s.repeat])}
+        ><Icon name="repeat" size={18} />{#if s.repeat === "one"}<span class="one">1</span>{/if}</button
+      >
+    </div>
+    <div class="seek">
+      <span class="time">{duration(seekValue)}</span>
+      <input
+        type="range"
+        min="0"
+        max={Math.max(length, 1)}
+        step="250"
+        bind:value={seekValue}
+        disabled={!track}
+        aria-label="Position"
+        style:--fill="{length ? (seekValue / length) * 100 : 0}%"
+        onpointerdown={startSeek}
+        onkeydown={startSeek}
+        onchange={finishSeek}
+      />
+      <span class="time">{duration(length)}</span>
+    </div>
+  </div>
+
+  <div class="side">
+    <button class="icon small" title={volume > 0 ? "Mute" : "Unmute"} onclick={toggleMute}
+      ><Icon name={volume > 0 ? "volume" : "muted"} size={18} /></button
+    >
+    <input
+      class="volume"
+      type="range"
+      min="0"
+      max="1"
+      step="0.01"
+      bind:value={volume}
+      aria-label="Volume"
+      style:--fill="{volume * 100}%"
+      oninput={() => player.setVolume(volume, false)}
+      onchange={() => player.setVolume(volume, true)}
+    />
+    <button
+      class="icon small"
+      class:on={queueOpen}
+      aria-pressed={queueOpen}
+      title="Queue"
+      onclick={ontogglequeue}><Icon name="queue" size={18} /></button
+    >
+  </div>
+</footer>
+
+<style>
+  .player {
+    grid-area: player;
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) minmax(320px, 2fr) minmax(180px, 1fr);
+    align-items: center;
+    gap: var(--space-5);
+    padding: 0 var(--space-5);
+    background: var(--surface-1);
+    border-top: 1px solid var(--border);
+  }
+
+  .now {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .title,
+  .artist {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .title {
+    font-weight: var(--weight-medium);
+  }
+
+  .artist,
+  .muted {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .centre {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .buttons {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  button {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-pill);
+  }
+
+  button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .icon.small {
+    width: 30px;
+    height: 30px;
+  }
+
+  .icon:not(:disabled):hover {
+    color: var(--text-primary);
+    background: var(--surface-2);
+  }
+
+  .icon.on {
+    color: var(--accent);
+  }
+
+  .repeat {
+    position: relative;
+  }
+
+  .one {
+    position: absolute;
+    right: 3px;
+    bottom: 2px;
+    font-size: 9px;
+    font-weight: var(--weight-bold);
+  }
+
+  .play {
+    width: 40px;
+    height: 40px;
+    background: var(--text-primary);
+    color: var(--surface-1);
+    transition: transform var(--duration-fast) var(--ease-standard);
+  }
+
+  .play:not(:disabled):hover {
+    transform: scale(1.06);
+  }
+
+  .seek {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .time {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    min-width: 40px;
+    text-align: center;
+  }
+
+  .side {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  input[type="range"] {
+    flex: 1;
+    appearance: none;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(
+      to right,
+      var(--text-secondary) var(--fill),
+      var(--surface-3) var(--fill)
+    );
+    cursor: pointer;
+  }
+
+  input[type="range"]:hover:not(:disabled) {
+    background: linear-gradient(to right, var(--accent) var(--fill), var(--surface-3) var(--fill));
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--text-primary);
+    opacity: 0;
+  }
+
+  input[type="range"]:hover::-webkit-slider-thumb,
+  input[type="range"]:focus-visible::-webkit-slider-thumb {
+    opacity: 1;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: none;
+    border-radius: 50%;
+    background: var(--text-primary);
+  }
+
+  .volume {
+    flex: 0 1 110px;
+  }
+</style>

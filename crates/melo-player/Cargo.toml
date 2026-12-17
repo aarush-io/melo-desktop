@@ -1,0 +1,22 @@
+[package]
+name = "melo-player"
+description = "Melo's player: the queue, shuffle and repeat, driving the audio engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+crossbeam-channel = "0.5"
+melo-engine.workspace = true
+melo-models.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+hound = "3.5"
+tempfile.workspace = true
+
+[lints]
+workspace = true
