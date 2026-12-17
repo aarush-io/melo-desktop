@@ -8,6 +8,8 @@
   import { defaultSettings, type Settings } from "./lib/types";
   import Library from "./screens/Library.svelte";
   import Placeholder from "./screens/Placeholder.svelte";
+  import Search from "./screens/Search.svelte";
+  import { searchStore } from "./lib/search.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
 
   type Screen = "home" | "search" | "library" | "settings";
@@ -20,6 +22,13 @@
   ];
 
   let screen = $state<Screen>("library");
+  /** Bumped to put the cursor in the search box. */
+  let searchFocus = $state(0);
+
+  function openSearch() {
+    screen = "search";
+    searchFocus++;
+  }
   let queueOpen = $state(false);
   let dismissedError = $state<string | null>(null);
   const playerError = $derived(
@@ -36,8 +45,8 @@
     getSettings()
       .then((s) => (settings = s))
       .catch((e) => (error = `Could not load settings: ${String(e)}`));
-    const disconnect = playerStore.connect();
-    return () => void disconnect.then((d) => d());
+    const disconnect = Promise.all([playerStore.connect(), searchStore.connect()]);
+    return () => void disconnect.then((ds) => ds.forEach((d) => d()));
   });
 
   // Whether the last thing the user did was point and click, as opposed to using the keyboard.
@@ -46,10 +55,21 @@
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Tab") pointing = false;
     const target = e.target as HTMLElement | null;
+    // Ctrl+F (Cmd+F on macOS) searches from anywhere.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      openSearch();
+      return;
+    }
     const typing =
       target?.closest("input, textarea, select, [contenteditable]") !== null &&
       (target as HTMLInputElement).type !== "range";
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      openSearch();
+      return;
+    }
     // A button reached with the keyboard keeps Space for itself; one that was just clicked
     // does not, so Space after clicking Play pauses.
     const keyboardButton = target instanceof HTMLButtonElement && !pointing;
@@ -83,7 +103,7 @@
         class="nav-item"
         class:active={screen === item.id}
         aria-current={screen === item.id ? "page" : undefined}
-        onclick={() => (screen = item.id)}
+        onclick={() => (item.id === "search" ? openSearch() : (screen = item.id))}
       >
         {item.label}
       </button>
@@ -104,6 +124,8 @@
       <SettingsScreen {settings} onchange={update} />
     {:else if screen === "library"}
       <Library />
+    {:else if screen === "search"}
+      <Search focus={searchFocus} />
     {:else}
       <Placeholder title={nav.find((n) => n.id === screen)?.label ?? ""} />
     {/if}

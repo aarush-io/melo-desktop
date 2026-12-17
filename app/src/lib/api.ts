@@ -12,6 +12,9 @@ import {
   type ScanProgress,
   type Settings,
   type Track,
+  type DownloadProgress,
+  type YouTubeAction,
+  type YouTubeSong,
 } from "./types";
 
 // Outside Tauri (plain `npm run dev` in a browser) the UI still runs, with
@@ -123,6 +126,23 @@ export function onPlayerQueue(handler: (q: QueueView) => void): Promise<Unlisten
 
 export function onPlayerPosition(handler: (ms: number) => void): Promise<UnlistenFn> {
   return isTauri() ? listen<number>("player://position", (e) => handler(e.payload)) : noop();
+}
+
+// YouTube Music. Outside Tauri there are no results.
+
+export async function youtubeSearch(query: string): Promise<YouTubeSong[]> {
+  return isTauri() ? invoke<YouTubeSong[]>("youtube_search", { query }) : [];
+}
+
+/** Downloads the song (or takes it from the cache) and plays or queues it. */
+export async function youtubePlay(song: YouTubeSong, action: YouTubeAction): Promise<void> {
+  if (isTauri()) await invoke("youtube_play", { song, action });
+}
+
+export function onYouTubeDownload(handler: (p: DownloadProgress) => void): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<DownloadProgress>("youtube://download", (e) => handler(e.payload))
+    : noop();
 }
 
 function noop(): Promise<UnlistenFn> {

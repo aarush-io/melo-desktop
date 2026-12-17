@@ -9,6 +9,8 @@ use tracing_appender::non_blocking::WorkerGuard;
 pub struct Paths {
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
+    /// Files Melo can download again, like YouTube songs.
+    pub cache_dir: PathBuf,
 }
 
 impl Paths {
@@ -16,6 +18,7 @@ impl Paths {
         Ok(Self {
             data_dir: app.path().app_data_dir()?,
             log_dir: app.path().app_log_dir()?,
+            cache_dir: app.path().app_cache_dir()?,
         })
     }
 
@@ -26,6 +29,11 @@ impl Paths {
     /// Cover images taken from music files, named by their content.
     pub fn art_dir(&self) -> PathBuf {
         self.data_dir.join("art")
+    }
+
+    /// Songs downloaded from YouTube, kept so they play again without the network.
+    pub fn youtube_dir(&self) -> PathBuf {
+        self.cache_dir.join("youtube")
     }
 }
 

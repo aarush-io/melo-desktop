@@ -113,3 +113,23 @@ export const emptyPlayerState: PlayerState = {
   queue_len: 0,
   error: null,
 };
+
+/** A song found on YouTube Music. */
+export interface YouTubeSong {
+  video_id: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  /** 0 when YouTube Music doesn't say. */
+  duration_ms: number;
+  thumbnail: string | null;
+  explicit: boolean;
+}
+
+export type YouTubeAction = "play" | "play_next" | "enqueue";
+
+export interface DownloadProgress {
+  video_id: string;
+  received: number;
+  total: number | null;
+}

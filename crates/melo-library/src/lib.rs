@@ -13,3 +13,4 @@ pub mod tags;
 
 pub use db::Database;
 pub use error::{Error, Result};
+pub use library::save_art;
