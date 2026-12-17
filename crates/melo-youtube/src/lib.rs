@@ -2,8 +2,9 @@
 //!
 //! Search uses YouTube Music's own web API. To play a song, Melo finds its audio stream
 //! ([`stream`], the one module that needs fixing when YouTube changes), downloads the audio
-//! to a cache folder and plays the file in its own engine. YouTube's player never runs, so
-//! there are no ads.
+//! to a cache folder and plays the file in its own engine. YouTube's player never plays
+//! anything, so there are no ads; at most two small functions from its script are run to
+//! unscramble an address (see `cipher.rs`).
 //!
 //! Every call blocks; run them off the UI thread.
 
@@ -345,6 +346,16 @@ impl YouTube {
                 failures.push((stream::TV.name, e));
             }
         }
+        // Age-restricted songs only play for a signed-in account that YouTube knows is old
+        // enough, so say how to get there.
+        let age_check = failures.iter().any(|(_, e)| {
+            matches!(e, Error::Unplayable(reason) if reason.to_lowercase().contains("confirm your age"))
+        });
+        if age_check && !self.signed_in() {
+            return Err(Error::Unplayable(
+                "YouTube only plays this song to signed-in adults. Sign in to YouTube Music in Settings to play it".into(),
+            ));
+        }
         // When every client gives the same refusal from YouTube, that refusal is the answer.
         let same_refusal = failures.first().is_some_and(|(_, first)| {
             matches!(first, Error::Unplayable(_) | Error::BotCheck)
@@ -432,6 +443,17 @@ impl YouTube {
             "YouTube audio downloaded"
         );
         Ok(info.loudness_db)
+    }
+
+    /// Gets YouTube's current player script ready for unscrambling, so the first song that
+    /// needs it doesn't wait for it. Quick unless YouTube shipped a new player since the last
+    /// time, when reading it takes several seconds.
+    pub fn prepare_unscrambling(&self) -> Result<()> {
+        let id = match self.web_config().player_id {
+            Some(id) => id,
+            None => self.player_id_from_embed()?,
+        };
+        self.cipher.player(&self.http, &id).map(|_| ())
     }
 
     /// Reads a player script (YouTube's current one when `player_id` is `None`) and solves

@@ -4,7 +4,7 @@
 //! here. Melo asks YouTube's player API for the song the way YouTube's own apps for some
 //! devices do. Those apps get plain stream addresses, with no scrambled signature to undo
 //! and no web player to run, and Melo downloads the audio and plays it in its own engine.
-//! Nothing of YouTube's player runs, so there are no ads.
+//! YouTube's player never plays anything, so there are no ads.
 //!
 //! When playback stops working, the usual fixes are, in order:
 //! 1. a client's `version` (and the matching `user_agent`) went too old: copy the current

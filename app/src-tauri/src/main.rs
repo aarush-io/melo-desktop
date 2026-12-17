@@ -59,6 +59,7 @@ fn main() {
             );
             app.manage(playback);
             youtube_session::restore(app.handle());
+            app.state::<youtube::YouTubeService>().prepare_in_background();
 
             if let Err(e) = tray::init(app.handle()) {
                 warn!(error = %e, "no tray icon");
