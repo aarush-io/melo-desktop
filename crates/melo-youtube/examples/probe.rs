@@ -1,4 +1,5 @@
-//! Searches YouTube Music, downloads the first song and decodes it with Melo's engine.
+//! Reads YouTube Music's pages, searches it, downloads the first song and decodes it with
+//! Melo's engine.
 //!
 //! `cargo run -p melo-youtube --example probe -- "101 seedhe maut" [out-dir]`
 //!
@@ -12,7 +13,10 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use melo_engine::Decoder;
-use melo_youtube::{Error, Quality, YouTube};
+use melo_models::{
+    YouTubeBrowse, YouTubeCard, YouTubeCardKind, YouTubeItem, YouTubePage, YouTubeSearchFilter,
+};
+use melo_youtube::{Error, MoreFrom, Quality, YouTube};
 
 fn main() -> ExitCode {
     tracing_subscriber::fmt()
@@ -26,6 +30,10 @@ fn main() -> ExitCode {
         .unwrap_or_else(|| std::env::temp_dir().join("melo-youtube-probe"));
 
     let yt = YouTube::new(out.clone(), u64::MAX);
+    if let Err(e) = pages(&yt, &query) {
+        eprintln!("{e}");
+        return ExitCode::FAILURE;
+    }
     let started = Instant::now();
     let songs = match yt.search(&query) {
         Ok(s) => s,
@@ -103,4 +111,138 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+fn songs_in(page: &YouTubePage) -> usize {
+    page.shelves
+        .iter()
+        .flat_map(|s| &s.items)
+        .filter(|i| matches!(i, YouTubeItem::Song(_)))
+        .count()
+}
+
+fn first_card(items: &[YouTubeItem], kind: YouTubeCardKind) -> Option<YouTubeCard> {
+    items.iter().find_map(|i| match i {
+        YouTubeItem::Card(c) if c.kind == kind => Some(c.clone()),
+        _ => None,
+    })
+}
+
+fn open(yt: &YouTube, what: &str, browse_id: &str) -> Result<YouTubePage, String> {
+    let started = Instant::now();
+    let page = yt
+        .browse(&YouTubeBrowse {
+            browse_id: browse_id.to_string(),
+            params: None,
+        })
+        .map_err(|e| format!("{what} page failed: {e}"))?;
+    println!(
+        "{what}: {:?} \"{}\", {} shelves, {} songs, more: {} in {:?}",
+        page.kind,
+        page.header.as_ref().map_or("", |h| h.title.as_str()),
+        page.shelves.len(),
+        songs_in(&page),
+        page.continuation.is_some() || page.shelves.iter().any(|s| s.continuation.is_some()),
+        started.elapsed()
+    );
+    if page.shelves.is_empty() {
+        return Err(format!("{what} page has no shelves"));
+    }
+    Ok(page)
+}
+
+/// Every kind of page Melo reads, so a change in their shape shows up here.
+fn pages(yt: &YouTube, query: &str) -> Result<(), String> {
+    let home = open(yt, "home", melo_youtube::HOME)?;
+    if home.chips.is_empty() {
+        println!("::warning::Home has no mood chips");
+    }
+    if let Some(token) = &home.continuation {
+        let more = yt
+            .more(MoreFrom::Browse, token)
+            .map_err(|e| format!("more of home failed: {e}"))?;
+        println!("home, more: {} shelves", more.shelves.len());
+    }
+    open(yt, "moods", melo_youtube::MOODS)?;
+
+    let all = yt
+        .search_filtered(query, None)
+        .map_err(|e| format!("search failed: {e}"))?;
+    println!("search, all: {} shelves", all.shelves.len());
+    if all.shelves.is_empty() {
+        return Err("search found nothing".into());
+    }
+    let mut found = Vec::new();
+    for filter in [
+        YouTubeSearchFilter::Songs,
+        YouTubeSearchFilter::Videos,
+        YouTubeSearchFilter::Albums,
+        YouTubeSearchFilter::Artists,
+        YouTubeSearchFilter::Playlists,
+    ] {
+        let results = yt
+            .search_filtered(query, Some(filter))
+            .map_err(|e| format!("{filter:?} search failed: {e}"))?;
+        println!(
+            "search, {filter:?}: {} results, more: {}",
+            results.items.len(),
+            results.continuation.is_some()
+        );
+        if results.items.is_empty() {
+            return Err(format!("{filter:?} search found nothing"));
+        }
+        if filter == YouTubeSearchFilter::Songs
+            && let Some(token) = &results.continuation
+        {
+            let more = yt
+                .more(MoreFrom::Search, token)
+                .map_err(|e| format!("more songs failed: {e}"))?;
+            println!("search, more songs: {} results", more.items.len());
+            if more.items.is_empty() {
+                return Err("the next page of songs was empty".into());
+            }
+        }
+        found.extend(results.items);
+    }
+
+    let suggestions = yt
+        .suggestions(&query[..query.len().min(6)])
+        .map_err(|e| format!("suggestions failed: {e}"))?;
+    println!("suggestions: {suggestions:?}");
+
+    let artist = first_card(&found, YouTubeCardKind::Artist).ok_or("no artist found")?;
+    open(yt, "artist", &artist.browse.browse_id)?;
+    let album = first_card(&found, YouTubeCardKind::Album).ok_or("no album found")?;
+    let album_page = open(yt, "album", &album.browse.browse_id)?;
+    if songs_in(&album_page) == 0 {
+        return Err("the album has no songs".into());
+    }
+    let playlist = first_card(&found, YouTubeCardKind::Playlist).ok_or("no playlist found")?;
+    let playlist_page = open(yt, "playlist", &playlist.browse.browse_id)?;
+    let token = playlist_page.continuation.clone().or_else(|| {
+        playlist_page
+            .shelves
+            .iter()
+            .find_map(|s| s.continuation.clone())
+    });
+    if let Some(token) = token {
+        let more = yt
+            .more(MoreFrom::Browse, &token)
+            .map_err(|e| format!("more of the playlist failed: {e}"))?;
+        let count = more.items.len() + more.shelves.iter().map(|s| s.items.len()).sum::<usize>();
+        println!("playlist, more: {count} songs");
+        if count == 0 {
+            return Err("the next part of the playlist was empty".into());
+        }
+    }
+    if let Some(id) = playlist_page.header.and_then(|h| h.play_playlist_id) {
+        let songs = yt
+            .playlist_songs(&id, 200)
+            .map_err(|e| format!("playlist songs failed: {e}"))?;
+        println!("playlist, songs to play: {}", songs.len());
+        if songs.is_empty() {
+            return Err("the playlist plays no songs".into());
+        }
+    }
+    Ok(())
 }

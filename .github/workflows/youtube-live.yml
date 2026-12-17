@@ -1,7 +1,8 @@
 name: YouTube live check
 
-# YouTube changes without notice. This searches YouTube Music, downloads a song and decodes
-# it with Melo's engine, so a break shows up here before users notice it.
+# YouTube changes without notice. This reads YouTube Music's home, artist, album and playlist
+# pages, searches it for each kind of result, then downloads a song and decodes it with Melo's
+# engine, so a break shows up here before users notice it.
 on:
   workflow_dispatch:
   schedule:
@@ -15,7 +16,7 @@ env:
 
 jobs:
   probe:
-    name: Search, download and decode
+    name: Pages, search, download and decode
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
