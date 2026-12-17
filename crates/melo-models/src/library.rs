@@ -10,8 +10,8 @@ pub struct Folder {
     pub track_count: i64,
 }
 
-/// One playable file.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// One playable file, or a YouTube Music song that is fetched when it's about to play.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Track {
     pub id: i64,
     pub path: String,
@@ -28,6 +28,12 @@ pub struct Track {
     pub art: Option<String>,
     /// Loudness correction to apply when normalization is on, in dB.
     pub gain_db: Option<f32>,
+    /// Set for a YouTube Music song; its audio is saved at `path` once fetched.
+    #[serde(default)]
+    pub video_id: Option<String>,
+    /// The cover's web address, shown until `art` is saved.
+    #[serde(default)]
+    pub art_url: Option<String>,
 }
 
 /// Tracks grouped by album title and album artist.

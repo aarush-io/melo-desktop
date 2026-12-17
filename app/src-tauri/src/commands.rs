@@ -2,7 +2,8 @@
 //! `app/src/lib/types.ts` in step with these types.
 
 use melo_models::{
-    Album, Folder, PlayerState, QueueView, Repeat, Settings, StreamQuality, Track, YouTubeSong,
+    Album, Folder, PlayerState, QueueView, Repeat, Settings, Track, YouTubeAccount, YouTubeBrowse,
+    YouTubeMore, YouTubePage, YouTubeSearchFilter, YouTubeSession, YouTubeSong,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -26,6 +27,8 @@ pub enum CommandError {
     YouTube(#[from] melo_youtube::Error),
     #[error("the request stopped unexpectedly")]
     Stopped,
+    #[error("could not open the window: {0}")]
+    Window(String),
 }
 
 impl Serialize for CommandError {
@@ -321,59 +324,190 @@ pub fn set_repeat(
 
 // YouTube Music
 
-#[tauri::command]
-pub async fn youtube_search(app: AppHandle, query: String) -> CommandResult<Vec<YouTubeSong>> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<YouTubeService>().search(query))
+/// Runs blocking YouTube work off the UI thread.
+async fn youtube<T: Send + 'static>(
+    app: AppHandle,
+    what: &'static str,
+    f: impl FnOnce(&YouTubeService) -> melo_youtube::Result<T> + Send + 'static,
+) -> CommandResult<T> {
+    tauri::async_runtime::spawn_blocking(move || f(&app.state::<YouTubeService>()))
         .await
         .map_err(|_| CommandError::Stopped)?
-        .inspect_err(|e| warn!(error = %e, "YouTube Music search failed"))
+        .inspect_err(|e| warn!(error = %e, "YouTube Music {what} failed"))
         .map_err(CommandError::from)
 }
 
-/// What to do with a YouTube song once it has downloaded.
+#[tauri::command]
+pub async fn youtube_search(
+    app: AppHandle,
+    query: String,
+    filter: Option<YouTubeSearchFilter>,
+) -> CommandResult<YouTubeMore> {
+    youtube(app, "search", move |s| s.yt.search_filtered(&query, filter)).await
+}
+
+#[tauri::command]
+pub async fn youtube_suggestions(app: AppHandle, input: String) -> CommandResult<Vec<String>> {
+    youtube(app, "suggestions", move |s| s.yt.suggestions(&input)).await
+}
+
+/// A page: home, a mood, an album, artist or playlist, or part of the library.
+#[tauri::command]
+pub async fn youtube_browse(app: AppHandle, page: YouTubeBrowse) -> CommandResult<YouTubePage> {
+    youtube(app, "page", move |s| s.yt.browse(&page)).await
+}
+
+/// Where a continuation token came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum YouTubeMoreFrom {
+    Search,
+    Browse,
+}
+
+/// The rest of a long list or page.
+#[tauri::command]
+pub async fn youtube_more(
+    app: AppHandle,
+    from: YouTubeMoreFrom,
+    token: String,
+) -> CommandResult<YouTubeMore> {
+    let from = match from {
+        YouTubeMoreFrom::Search => melo_youtube::MoreFrom::Search,
+        YouTubeMoreFrom::Browse => melo_youtube::MoreFrom::Browse,
+    };
+    youtube(app, "list", move |s| s.yt.more(from, &token)).await
+}
+
+/// What to do with YouTube songs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum YouTubeAction {
-    /// Replace the queue with it and play it.
+    /// Replace the queue with them and play.
     Play,
     PlayNext,
     Enqueue,
 }
 
-/// Downloads a YouTube song, or takes it from the cache, and plays or queues it. Resolves
-/// once the song is with the player.
+fn hand_to_player(app: &AppHandle, tracks: Vec<Track>, start: usize, action: YouTubeAction) {
+    if tracks.is_empty() {
+        return;
+    }
+    let player = &app.state::<Playback>().player;
+    let count = tracks.len();
+    match action {
+        YouTubeAction::Play => player.play_tracks(tracks, start.min(count - 1)),
+        YouTubeAction::PlayNext => player.play_next(tracks),
+        YouTubeAction::Enqueue => player.enqueue(tracks),
+    }
+    info!(count, ?action, "YouTube songs handed to the player");
+}
+
+/// Plays or queues YouTube songs. Each is fetched just before its turn, so this returns at
+/// once.
 #[tauri::command]
-pub async fn youtube_play(
+pub fn youtube_play(
     app: AppHandle,
-    song: YouTubeSong,
+    songs: Vec<YouTubeSong>,
+    start: Option<usize>,
     action: YouTubeAction,
 ) -> CommandResult<()> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let service = app.state::<YouTubeService>();
-        let play = (action == YouTubeAction::Play).then(|| service.begin_play());
-        let quality = app
-            .state::<AppState>()
-            .db
-            .lock()
-            .ok()
-            .and_then(|db| db.settings().ok())
-            .map_or(StreamQuality::High, |s| s.stream_quality);
-        let track = service
-            .track(&app, &song, quality)
-            .inspect_err(|e| warn!(video_id = %song.video_id, error = %e, "YouTube song failed"))?;
-        let player = &app.state::<Playback>().player;
-        match action {
-            // A newer pick replaces this one; the download stays cached.
-            YouTubeAction::Play if play.is_some_and(|p| !service.is_latest(p)) => {}
-            YouTubeAction::Play => player.play_tracks(vec![track], 0),
-            YouTubeAction::PlayNext => player.play_next(vec![track]),
-            YouTubeAction::Enqueue => player.enqueue(vec![track]),
-        }
-        info!(video_id = %song.video_id, ?action, "YouTube song handed to the player");
-        Ok(())
+    let tracks = songs
+        .iter()
+        .filter(|s| melo_youtube::is_video_id(&s.video_id))
+        .map(crate::youtube::queued_track)
+        .collect();
+    hand_to_player(&app, tracks, start.unwrap_or(0), action);
+    Ok(())
+}
+
+/// Most songs taken from one playlist or radio.
+const PLAYLIST_LIMIT: usize = 500;
+
+/// Plays or queues a whole album or playlist by its playlist id, as a play button gives it.
+/// `shuffle` starts from a random song with shuffle on.
+#[tauri::command]
+pub async fn youtube_play_playlist(
+    app: AppHandle,
+    playlist_id: String,
+    action: YouTubeAction,
+    shuffle: Option<bool>,
+) -> CommandResult<()> {
+    let handle = app.clone();
+    let songs = youtube(app, "playlist", move |s| {
+        s.yt.playlist_songs(&playlist_id, PLAYLIST_LIMIT)
+    })
+    .await?;
+    let tracks: Vec<Track> = songs.iter().map(crate::youtube::queued_track).collect();
+    let mut start = 0;
+    if shuffle == Some(true) && action == YouTubeAction::Play && !tracks.is_empty() {
+        let player = &handle.state::<Playback>().player;
+        player.set_shuffle(true);
+        start = random_index(tracks.len());
+    }
+    hand_to_player(&handle, tracks, start, action);
+    Ok(())
+}
+
+/// Starts a radio: the song, then songs like it, as YouTube Music picks them.
+#[tauri::command]
+pub async fn youtube_radio(app: AppHandle, song: YouTubeSong) -> CommandResult<()> {
+    let handle = app.clone();
+    let video_id = song.video_id.clone();
+    let (mut songs, _) = youtube(app, "radio", move |s| {
+        s.yt.queue(Some(&video_id), Some(&format!("RDAMVM{video_id}")))
+    })
+    .await?;
+    if !songs.iter().any(|s| s.video_id == song.video_id) {
+        songs.insert(0, song);
+    }
+    let tracks = songs.iter().map(crate::youtube::queued_track).collect();
+    hand_to_player(&handle, tracks, 0, YouTubeAction::Play);
+    Ok(())
+}
+
+fn random_index(len: usize) -> usize {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos() as usize);
+    nanos % len
+}
+
+/// Who is signed in to YouTube Music, if anyone.
+#[tauri::command]
+pub async fn youtube_session(app: AppHandle) -> CommandResult<YouTubeSession> {
+    youtube(app, "session", |s| Ok(crate::youtube_session::session(s))).await
+}
+
+/// Opens Google's sign-in page in its own window.
+#[tauri::command]
+pub fn youtube_sign_in(app: AppHandle) -> CommandResult<()> {
+    crate::youtube_session::open_sign_in(&app).map_err(|e| CommandError::Window(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn youtube_sign_out(app: AppHandle) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::youtube_session::sign_out(&app))
+        .await
+        .map_err(|_| CommandError::Stopped)
+}
+
+/// The accounts the session can switch between, such as brand accounts.
+#[tauri::command]
+pub async fn youtube_accounts(app: AppHandle) -> CommandResult<Vec<YouTubeAccount>> {
+    youtube(app, "accounts", |s| s.yt.accounts()).await
+}
+
+#[tauri::command]
+pub async fn youtube_use_account(
+    app: AppHandle,
+    account: YouTubeAccount,
+) -> CommandResult<YouTubeSession> {
+    youtube(app, "account switch", move |s| {
+        crate::youtube_session::use_account(s, &account);
+        Ok(crate::youtube_session::session(s))
     })
     .await
-    .map_err(|_| CommandError::Stopped)?
 }
 
 #[cfg(test)]

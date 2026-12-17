@@ -3,6 +3,7 @@
   import Cover from "../components/Cover.svelte";
   import Icon from "../components/Icon.svelte";
   import TrackList from "../components/TrackList.svelte";
+  import YouTubeLibrary from "../components/youtube/YouTubeLibrary.svelte";
   import {
     addLibraryFolder,
     albumTracks,
@@ -18,11 +19,12 @@
   import { albumLength } from "../lib/format";
   import type { Album, Folder, ScanProgress, Track } from "../lib/types";
 
-  type Tab = "albums" | "songs" | "folders";
+  type Tab = "albums" | "songs" | "folders" | "youtube";
   const tabs: { id: Tab; label: string }[] = [
     { id: "albums", label: "Albums" },
     { id: "songs", label: "Songs" },
     { id: "folders", label: "Folders" },
+    { id: "youtube", label: "YouTube Music" },
   ];
 
   let tab = $state<Tab>("albums");
@@ -151,7 +153,9 @@
       <p class="error" role="alert">{error}</p>
     {/if}
 
-    {#if loaded && folders.length === 0}
+    {#if tab === "youtube"}
+      <YouTubeLibrary />
+    {:else if loaded && folders.length === 0}
       <div class="empty">
         <Icon name="folder" size={40} />
         <h2>Add your music</h2>

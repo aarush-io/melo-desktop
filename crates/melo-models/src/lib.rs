@@ -11,4 +11,8 @@ pub mod youtube;
 pub use library::{Album, Folder, ScanProgress, Track};
 pub use player::{PlaybackStatus, PlayerState, QueueView, Repeat};
 pub use settings::{Settings, StreamQuality, Theme};
-pub use youtube::YouTubeSong;
+pub use youtube::{
+    YouTubeAccount, YouTubeBrowse, YouTubeCard, YouTubeCardKind, YouTubeHeader, YouTubeItem,
+    YouTubeLink, YouTubeMore, YouTubePage, YouTubePageKind, YouTubeSearchFilter, YouTubeSession,
+    YouTubeShelf, YouTubeShelfStyle, YouTubeSong,
+};

@@ -12,6 +12,7 @@ mod playback;
 mod state;
 mod tray;
 mod youtube;
+mod youtube_session;
 
 use tauri::{Manager, WindowEvent};
 use tracing::{error, info, warn};
@@ -34,6 +35,7 @@ fn main() {
             app.manage(youtube::YouTubeService::new(
                 paths.youtube_dir(),
                 art_dir.clone(),
+                &paths.data_dir,
             ));
             let state = state::AppState::open(paths, Some(guard)).inspect_err(|e| {
                 error!(error = %e, "could not open the database");
@@ -50,7 +52,13 @@ fn main() {
             // Pick up files added or changed while Melo was closed.
             library.scan_all();
             app.manage(library);
-            app.manage(playback::Playback::start(app.handle().clone(), &settings));
+            let playback = playback::Playback::start(app.handle().clone(), &settings);
+            playback.player.set_preparer(
+                app.state::<youtube::YouTubeService>()
+                    .preparer(app.handle().clone()),
+            );
+            app.manage(playback);
+            youtube_session::restore(app.handle());
 
             if let Err(e) = tray::init(app.handle()) {
                 warn!(error = %e, "no tray icon");
@@ -105,7 +113,17 @@ fn main() {
             commands::set_shuffle,
             commands::set_repeat,
             commands::youtube_search,
+            commands::youtube_suggestions,
+            commands::youtube_browse,
+            commands::youtube_more,
             commands::youtube_play,
+            commands::youtube_play_playlist,
+            commands::youtube_radio,
+            commands::youtube_session,
+            commands::youtube_sign_in,
+            commands::youtube_sign_out,
+            commands::youtube_accounts,
+            commands::youtube_use_account,
         ])
         .run(tauri::generate_context!());
 

@@ -1,0 +1,285 @@
+<script lang="ts">
+  import Icon from "../Icon.svelte";
+  import { duration } from "../../lib/format";
+  import { playerStore } from "../../lib/player.svelte";
+  import { youtube } from "../../lib/youtube.svelte";
+  import type { YouTubeSong } from "../../lib/types";
+
+  let {
+    song,
+    number = null,
+    showArt = true,
+    showAlbum = true,
+    onplay,
+  }: {
+    song: YouTubeSong;
+    /** Shown in place of the cover, as on an album. */
+    number?: number | null;
+    showArt?: boolean;
+    showAlbum?: boolean;
+    /** Plays the song with the rest of its list after it. */
+    onplay: () => void;
+  } = $props();
+
+  let failed = $state(false);
+  $effect.pre(() => {
+    void song.thumbnail;
+    failed = false;
+  });
+  const now = $derived(playerStore.state.track?.video_id === song.video_id);
+  const fetching = $derived(song.video_id in youtube.progress);
+  const progress = $derived(youtube.progress[song.video_id]);
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      onplay();
+    }
+  }
+</script>
+
+<div class="row" class:now>
+  <div
+    class="main"
+    role="button"
+    tabindex="0"
+    ondblclick={onplay}
+    {onkeydown}
+    title="Double-click to play"
+  >
+    {#if number != null}
+      <span class="number">{number}</span>
+    {:else if showArt}
+      <span class="thumb">
+        {#if song.thumbnail && !failed}
+          <img
+            src={song.thumbnail}
+            alt=""
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            onerror={() => (failed = true)}
+          />
+        {:else}
+          <Icon name="note" size={18} />
+        {/if}
+        {#if fetching}
+          <span class="thumb-busy">
+            {progress == null ? "…" : `${Math.round(progress * 100)}%`}
+          </span>
+        {/if}
+      </span>
+    {/if}
+    <span class="meta">
+      <span class="title">
+        {song.title}
+        {#if song.explicit}<span class="explicit" title="Explicit">E</span>{/if}
+      </span>
+      <span class="artist">
+        {#if song.artists.length > 0}
+          {#each song.artists as artist, i (i)}
+            {#if i > 0}<span>{i === song.artists.length - 1 ? " & " : ", "}</span>{/if}
+            {#if artist.browse_id}
+              <button
+                class="link"
+                tabindex="-1"
+                onclick={() => youtube.open({ browse_id: artist.browse_id!, params: null })}
+                >{artist.name}</button
+              >
+            {:else}
+              <span>{artist.name}</span>
+            {/if}
+          {/each}
+        {:else}
+          {song.artist}
+        {/if}
+      </span>
+    </span>
+    {#if showAlbum}
+      <span class="album">
+        {#if song.album && song.album_id}
+          <button
+            class="link"
+            tabindex="-1"
+            onclick={() => youtube.open({ browse_id: song.album_id!, params: null })}
+            >{song.album}</button
+          >
+        {:else}
+          {song.album ?? ""}
+        {/if}
+      </span>
+    {/if}
+    <span class="time">{song.duration_ms ? duration(song.duration_ms) : ""}</span>
+  </div>
+  <span class="actions">
+    <button title="Play" onclick={onplay}><Icon name="play" size={16} /></button>
+    <button title="Play next" onclick={() => youtube.play([song], "play_next")}
+      ><Icon name="playNext" size={18} /></button
+    >
+    <button title="Add to queue" onclick={() => youtube.play([song], "enqueue")}
+      ><Icon name="plus" size={18} /></button
+    >
+    <button title="Start a radio from this song" onclick={() => youtube.radio(song)}
+      ><Icon name="radio" size={18} /></button
+    >
+  </span>
+</div>
+
+<style>
+  .row {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-md);
+  }
+
+  .row:hover,
+  .row:focus-within {
+    background: var(--surface-2);
+  }
+
+  .row.now .title {
+    color: var(--accent);
+  }
+
+  button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .main {
+    cursor: default;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    min-width: 0;
+    text-align: left;
+  }
+
+  .number {
+    flex: none;
+    width: 28px;
+    text-align: right;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .thumb {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--surface-3);
+    color: var(--text-muted);
+  }
+
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .thumb-busy {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 55%);
+    color: #fff;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .meta {
+    flex: 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .title,
+  .artist,
+  .album {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .title {
+    font-weight: var(--weight-medium);
+  }
+
+  .explicit {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    margin-left: var(--space-1);
+    border-radius: 3px;
+    background: var(--surface-3);
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: var(--weight-bold);
+    vertical-align: 2px;
+  }
+
+  .artist,
+  .album,
+  .time {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .album {
+    flex: 1.4;
+    min-width: 0;
+  }
+
+  .main .link {
+    padding: 0;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  .main .link:hover {
+    text-decoration: underline;
+    color: var(--text-primary);
+  }
+
+  .time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .actions {
+    display: flex;
+    gap: var(--space-1);
+    padding-right: var(--space-2);
+    visibility: hidden;
+  }
+
+  .row:hover .actions,
+  .row:focus-within .actions {
+    visibility: visible;
+  }
+
+  .actions button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-pill);
+    color: var(--text-secondary);
+  }
+
+  .actions button:hover {
+    background: var(--surface-3);
+    color: var(--text-primary);
+  }
+</style>

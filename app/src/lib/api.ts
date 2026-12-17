@@ -13,7 +13,13 @@ import {
   type Settings,
   type Track,
   type DownloadProgress,
+  type YouTubeAccount,
   type YouTubeAction,
+  type YouTubeBrowse,
+  type YouTubeMore,
+  type YouTubePage,
+  type YouTubeSearchFilter,
+  type YouTubeSession,
   type YouTubeSong,
 } from "./types";
 
@@ -130,13 +136,80 @@ export function onPlayerPosition(handler: (ms: number) => void): Promise<Unliste
 
 // YouTube Music. Outside Tauri there are no results.
 
-export async function youtubeSearch(query: string): Promise<YouTubeSong[]> {
-  return isTauri() ? invoke<YouTubeSong[]>("youtube_search", { query }) : [];
+const emptyMore: YouTubeMore = { shelves: [], items: [], continuation: null };
+
+export async function youtubeSearch(
+  query: string,
+  filter: YouTubeSearchFilter | null,
+): Promise<YouTubeMore> {
+  return isTauri() ? invoke<YouTubeMore>("youtube_search", { query, filter }) : emptyMore;
 }
 
-/** Downloads the song (or takes it from the cache) and plays or queues it. */
-export async function youtubePlay(song: YouTubeSong, action: YouTubeAction): Promise<void> {
-  if (isTauri()) await invoke("youtube_play", { song, action });
+export async function youtubeSuggestions(input: string): Promise<string[]> {
+  return isTauri() ? invoke<string[]>("youtube_suggestions", { input }) : [];
+}
+
+export async function youtubeBrowse(page: YouTubeBrowse): Promise<YouTubePage> {
+  if (!isTauri()) return { kind: "other", header: null, chips: [], shelves: [], continuation: null };
+  return invoke<YouTubePage>("youtube_browse", { page });
+}
+
+/** The rest of a long list, from a token a search or a page gave. */
+export async function youtubeMore(from: "search" | "browse", token: string): Promise<YouTubeMore> {
+  return isTauri() ? invoke<YouTubeMore>("youtube_more", { from, token }) : emptyMore;
+}
+
+/** Plays or queues songs. Each is fetched just before its turn. */
+export async function youtubePlay(
+  songs: YouTubeSong[],
+  action: YouTubeAction,
+  start = 0,
+): Promise<void> {
+  if (isTauri()) await invoke("youtube_play", { songs, start, action });
+}
+
+/** Plays or queues a whole album or playlist. */
+export async function youtubePlayPlaylist(
+  playlistId: string,
+  action: YouTubeAction,
+  shuffle = false,
+): Promise<void> {
+  if (isTauri()) await invoke("youtube_play_playlist", { playlistId, action, shuffle });
+}
+
+/** Plays the song, then songs like it. */
+export async function youtubeRadio(song: YouTubeSong): Promise<void> {
+  if (isTauri()) await invoke("youtube_radio", { song });
+}
+
+export async function youtubeSession(): Promise<YouTubeSession> {
+  return isTauri()
+    ? invoke<YouTubeSession>("youtube_session")
+    : { signed_in: false, account: null };
+}
+
+/** Opens Google's sign-in page in its own window. */
+export async function youtubeSignIn(): Promise<void> {
+  if (isTauri()) await invoke("youtube_sign_in");
+}
+
+export async function youtubeSignOut(): Promise<void> {
+  if (isTauri()) await invoke("youtube_sign_out");
+}
+
+export async function youtubeAccounts(): Promise<YouTubeAccount[]> {
+  return isTauri() ? invoke<YouTubeAccount[]>("youtube_accounts") : [];
+}
+
+export async function youtubeUseAccount(account: YouTubeAccount): Promise<YouTubeSession> {
+  return isTauri()
+    ? invoke<YouTubeSession>("youtube_use_account", { account })
+    : { signed_in: false, account: null };
+}
+
+/** Sent when the sign-in window has finished signing in. */
+export function onYouTubeSession(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("youtube://session", () => handler()) : noop();
 }
 
 export function onYouTubeDownload(handler: (p: DownloadProgress) => void): Promise<UnlistenFn> {

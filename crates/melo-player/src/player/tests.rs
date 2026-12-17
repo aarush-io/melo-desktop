@@ -44,6 +44,7 @@ fn track(id: i64, path: &Path) -> Track {
         duration_ms: FRAMES * 1_000 / u64::from(RATE),
         art: None,
         gain_db: None,
+        ..Default::default()
     }
 }
 
@@ -265,4 +266,95 @@ fn tracks_queued_after_the_last_one_still_play() {
     assert_eq!(rig.frames_played(), FRAMES * 2);
     let heard: Vec<_> = rig.player.history().iter().map(|t| t.id).collect();
     assert_eq!(heard, [2, 1]);
+}
+
+/// Stands in for YouTube: a track with a video id and no file is written a moment after it
+/// is asked for, except id 2, which fails.
+struct FakeFetcher {
+    dir: std::path::PathBuf,
+    asked: Mutex<Vec<i64>>,
+}
+
+impl Preparer for FakeFetcher {
+    fn ready(&self, track: &Track) -> bool {
+        !track.path.is_empty()
+    }
+
+    fn prepare(&self, track: Track, done: Box<dyn FnOnce(Prepared) + Send>) {
+        self.asked.lock().unwrap().push(track.id);
+        let dir = self.dir.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            if track.id == 2 {
+                done(Err("not available".into()));
+            } else {
+                let ready = write_track(&dir, track.id);
+                done(Ok(Track {
+                    title: track.title,
+                    ..ready
+                }));
+            }
+        });
+    }
+}
+
+fn lazy(id: i64) -> Track {
+    Track {
+        id,
+        path: String::new(),
+        title: format!("Song {id}"),
+        video_id: Some(format!("video{id:06}")),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn tracks_are_fetched_before_they_play_and_failures_are_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let fetcher = Arc::new(FakeFetcher {
+        dir: dir.path().to_path_buf(),
+        asked: Mutex::default(),
+    });
+    rig.player.set_preparer(fetcher.clone());
+    rig.player.play_tracks(vec![lazy(1), lazy(2), lazy(3)], 0);
+    let state = rig.player.state();
+    assert!(state.loading, "the first song is being fetched");
+    assert_eq!(state.status, PlaybackStatus::Playing);
+    rig.wait_until("the queue has played", |s| {
+        s.status == PlaybackStatus::Stopped
+    });
+    assert_eq!(rig.started(), [1, 3]);
+    assert_eq!(rig.frames_played(), FRAMES * 2);
+    assert!(!rig.player.state().loading);
+    let queue = rig.player.queue();
+    assert!(
+        !queue.tracks[0].path.is_empty(),
+        "the fetched file replaces the stand-in"
+    );
+    assert_eq!(queue.tracks[0].title, "Song 1");
+    let mut asked = fetcher.asked.lock().unwrap().clone();
+    asked.sort_unstable();
+    assert_eq!(asked, [1, 2, 3], "each song is fetched once");
+}
+
+#[test]
+fn pausing_while_a_track_is_fetched_keeps_it_paused() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.set_preparer(Arc::new(FakeFetcher {
+        dir: dir.path().to_path_buf(),
+        asked: Mutex::default(),
+    }));
+    rig.player.play_tracks(vec![lazy(1)], 0);
+    rig.player.pause();
+    rig.wait_until("the song has been fetched", |s| !s.loading);
+    let state = rig.player.state();
+    assert_eq!(state.status, PlaybackStatus::Paused);
+    assert_eq!(rig.frames_played(), 0);
+    rig.player.play();
+    rig.wait_until("the song has played", |s| {
+        s.status == PlaybackStatus::Stopped
+    });
+    assert_eq!(rig.frames_played(), FRAMES);
 }

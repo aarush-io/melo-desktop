@@ -35,6 +35,7 @@ fn track_from_row(row: &Row<'_>) -> rusqlite::Result<Track> {
         duration_ms: row.get::<_, i64>(10)?.max(0) as u64,
         art: row.get(11)?,
         gain_db: normalization_gain_db(row.get(12)?, row.get(13)?, row.get(14)?),
+        ..Default::default()
     })
 }
 

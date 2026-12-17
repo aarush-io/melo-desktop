@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crossbeam_channel::{Receiver, unbounded};
+use crossbeam_channel::{Receiver, Sender, select, unbounded};
 use melo_engine::{Engine, EngineEvent, Renderer, TrackSource};
 use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, Track};
 use tracing::{debug, info, warn};
@@ -23,6 +23,27 @@ pub enum PlayerEvent {
 }
 
 type Sink = Arc<dyn Fn(PlayerEvent) + Send + Sync>;
+
+/// What a [`Preparer`] made of a track: one ready to play, or why it can't be.
+pub type Prepared = Result<Track, String>;
+
+/// Fetches tracks that aren't on disk yet, such as YouTube songs, just before they play.
+pub trait Preparer: Send + Sync {
+    /// Whether the track can be played as it is.
+    fn ready(&self, track: &Track) -> bool;
+
+    /// Starts fetching `track` and calls `done` when it is ready, from any thread. Must not
+    /// block, since the player is locked while it is called.
+    fn prepare(&self, track: Track, done: Box<dyn FnOnce(Prepared) + Send>);
+}
+
+/// A track waiting to be fetched before it plays.
+#[derive(Debug, Clone, Copy)]
+struct Pending {
+    key: i64,
+    start_ms: u64,
+    play: bool,
+}
 
 /// The player. Every method takes `&self`, so it can be shared between threads.
 ///
@@ -51,6 +72,12 @@ struct Inner {
     failed: HashSet<i64>,
     error: Option<String>,
     sink: Sink,
+    preparer: Option<Arc<dyn Preparer>>,
+    /// Entries being fetched now.
+    preparing: HashSet<i64>,
+    /// The current entry, when it waits to be fetched.
+    pending: Option<Pending>,
+    prepared_tx: Sender<(i64, Prepared)>,
 }
 
 impl Player {
@@ -79,6 +106,7 @@ impl Player {
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(1, |d| d.as_nanos() as u64);
+        let (prepared_tx, prepared_rx) = unbounded();
         let inner = Arc::new(Mutex::new(Inner {
             engine,
             queue: Queue::new(seed),
@@ -93,11 +121,15 @@ impl Player {
             failed: HashSet::new(),
             error: None,
             sink,
+            preparer: None,
+            preparing: HashSet::new(),
+            pending: None,
+            prepared_tx,
         }));
         let weak = Arc::downgrade(&inner);
         std::thread::Builder::new()
             .name("melo-player".into())
-            .spawn(move || run_events(weak, events))
+            .spawn(move || run_events(weak, events, prepared_rx))
             .expect("could not start the player thread");
         Self { inner }
     }
@@ -112,6 +144,11 @@ impl Player {
         let mut p = self.lock();
         p.error = None;
         p
+    }
+
+    /// Lets the queue hold tracks that are fetched just before they play.
+    pub fn set_preparer(&self, preparer: Arc<dyn Preparer>) {
+        self.lock().preparer = Some(preparer);
     }
 
     pub fn state(&self) -> PlayerState {
@@ -216,6 +253,11 @@ impl Player {
 
     pub fn pause(&self) {
         let mut p = self.lock();
+        if let Some(pending) = p.pending.as_mut() {
+            pending.play = false;
+            p.set_status(PlaybackStatus::Paused);
+            return;
+        }
         if p.status == PlaybackStatus::Playing {
             p.engine.pause();
             p.position_ms = p.engine.position_ms();
@@ -281,6 +323,9 @@ impl Player {
             p.position_ms = ms;
             p.emit_position();
         } else if p.queue.current().is_some() {
+            if let Some(pending) = p.pending.as_mut() {
+                pending.start_ms = ms;
+            }
             p.position_ms = ms;
             p.emit_position();
         }
@@ -344,6 +389,7 @@ impl Inner {
             queue_index: self.queue.index(),
             queue_len: self.queue.len(),
             error: self.error.clone(),
+            loading: self.pending.is_some(),
         }
     }
 
@@ -387,7 +433,33 @@ impl Inner {
             self.emit_state();
             return;
         };
+        if !self.is_ready(&entry) {
+            debug!(key = entry.key, "waiting for the track to be fetched");
+            self.stop_engine();
+            self.pending = Some(Pending {
+                key: entry.key,
+                start_ms,
+                play,
+            });
+            self.position_ms = start_ms;
+            self.status = if play {
+                PlaybackStatus::Playing
+            } else {
+                PlaybackStatus::Paused
+            };
+            self.prepare(&entry);
+            // Fetch what follows too, so it's ready when this one ends.
+            if let Some(i) = self.queue.index().and_then(|i| self.upcoming_after(i)) {
+                let upcoming = self.queue.entries()[i].clone();
+                if !self.is_ready(&upcoming) {
+                    self.prepare(&upcoming);
+                }
+            }
+            self.emit_state();
+            return;
+        }
         debug!(key = entry.key, start_ms, play, "load");
+        self.pending = None;
         self.engine.load(self.source(&entry), start_ms, play);
         self.engine.set_volume(self.volume);
         self.loaded = Some(entry.key);
@@ -406,6 +478,7 @@ impl Inner {
 
     fn stop_engine(&mut self) {
         self.engine.stop();
+        self.pending = None;
         self.loaded = None;
         self.decoding = None;
         self.started = false;
@@ -454,15 +527,91 @@ impl Inner {
         let Some(index) = self.queue.position_of(decoding) else {
             return;
         };
-        let want = self
+        let mut want = self
             .upcoming_after(index)
             .map(|i| self.queue.entries()[i].clone());
+        if let Some(entry) = want.as_ref().filter(|e| !self.is_ready(e)) {
+            // The engine gets it once it has been fetched.
+            self.prepare(&entry.clone());
+            want = None;
+        }
         let key = want.as_ref().map(|e| e.key);
         if key != self.next {
             debug!(after = decoding, ?key, "prepare next");
             self.engine
                 .set_next(decoding, want.as_ref().map(|e| self.source(e)));
             self.next = key;
+        }
+    }
+
+    fn is_ready(&self, entry: &Entry) -> bool {
+        self.preparer.as_ref().is_none_or(|p| p.ready(&entry.track))
+    }
+
+    /// Starts fetching an entry, unless that's already under way.
+    fn prepare(&mut self, entry: &Entry) {
+        let Some(preparer) = self.preparer.clone() else {
+            return;
+        };
+        if self.failed.contains(&entry.key) || !self.preparing.insert(entry.key) {
+            return;
+        }
+        let tx = self.prepared_tx.clone();
+        let key = entry.key;
+        preparer.prepare(
+            entry.track.clone(),
+            Box::new(move |result| {
+                let _ = tx.send((key, result));
+            }),
+        );
+    }
+
+    /// A fetch finished: play the track if it's the one waited for, or hand it to the engine
+    /// as the next one.
+    fn prepared(&mut self, key: i64, result: Prepared) {
+        self.preparing.remove(&key);
+        let waiting = self.pending.filter(|p| p.key == key);
+        match result {
+            Ok(track) => {
+                if !self.queue.replace_track(key, track) {
+                    return;
+                }
+                self.emit_queue();
+                match waiting {
+                    Some(p) => self.load_current(p.start_ms, p.play),
+                    None => {
+                        if self.next.is_none() {
+                            self.sync_next();
+                        }
+                        if self.queue.current().is_some_and(|e| e.key == key) {
+                            self.emit_state();
+                        }
+                    }
+                }
+            }
+            Err(message) => {
+                let Some(pos) = self.queue.position_of(key) else {
+                    return;
+                };
+                let title = self.queue.entries()[pos].track.title.clone();
+                warn!(%title, %message, "a track could not be fetched");
+                self.failed.insert(key);
+                if waiting.is_some() {
+                    self.error = Some(format!("Couldn't play {title}: {message}"));
+                    match self.upcoming() {
+                        Some(i) => {
+                            self.queue.jump(i);
+                            self.load_current(0, true);
+                        }
+                        None => {
+                            self.stop_engine();
+                            self.emit_state();
+                        }
+                    }
+                } else {
+                    self.sync_next();
+                }
+            }
         }
     }
 
@@ -558,13 +707,27 @@ impl Inner {
     }
 }
 
-fn run_events(inner: Weak<Mutex<Inner>>, events: Receiver<EngineEvent>) {
-    while let Ok(event) = events.recv() {
+fn run_events(
+    inner: Weak<Mutex<Inner>>,
+    events: Receiver<EngineEvent>,
+    prepared: Receiver<(i64, Prepared)>,
+) {
+    loop {
+        let message = select! {
+            recv(events) -> e => e.map(Ok),
+            recv(prepared) -> p => p.map(Err),
+        };
+        let Ok(message) = message else {
+            return;
+        };
         let Some(inner) = inner.upgrade() else {
             return;
         };
         let mut guard = inner.lock().unwrap_or_else(|e| e.into_inner());
-        guard.handle(event);
+        match message {
+            Ok(event) => guard.handle(event),
+            Err((key, result)) => guard.prepared(key, result),
+        }
     }
 }
 

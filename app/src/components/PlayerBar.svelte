@@ -54,7 +54,7 @@
 <footer class="player" aria-label="Player">
   <div class="now">
     {#if track}
-      <Cover art={track.art} size={52} label={track.album ?? ""} />
+      <Cover art={track.art} url={track.art_url} size={52} label={track.album ?? ""} />
       <div class="meta">
         <span class="title" title={track.title}>{track.title}</span>
         <span class="artist" title={track.artist}>{track.artist}</span>
@@ -78,9 +78,13 @@
       >
       <button
         class="play"
-        title={playing ? "Pause" : "Play"}
+        title={s.loading ? "Getting the song from YouTube Music" : playing ? "Pause" : "Play"}
         disabled={s.queue_len === 0}
-        onclick={() => player.toggle()}><Icon name={playing ? "pause" : "play"} size={22} /></button
+        onclick={() => player.toggle()}
+        >{#if s.loading}<span class="spinner loading" aria-label="Loading"></span>{:else}<Icon
+            name={playing ? "pause" : "play"}
+            size={22}
+          />{/if}</button
       >
       <button class="icon" title="Next" disabled={!track} onclick={() => player.next()}
         ><Icon name="next" /></button
@@ -314,5 +318,11 @@
 
   .volume {
     flex: 0 1 110px;
+  }
+  .loading {
+    width: 20px;
+    height: 20px;
+    border-color: color-mix(in srgb, var(--surface-1) 30%, transparent);
+    border-top-color: var(--surface-1);
   }
 </style>

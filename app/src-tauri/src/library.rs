@@ -75,7 +75,7 @@ fn art_file(art_dir: &Path, name: &str) -> Option<PathBuf> {
     let (stem, ext) = name.split_once('.')?;
     let stem_ok =
         !stem.is_empty() && stem.len() <= 64 && stem.bytes().all(|b| b.is_ascii_hexdigit());
-    let ext_ok = matches!(ext, "jpg" | "png" | "gif" | "bmp");
+    let ext_ok = matches!(ext, "jpg" | "png" | "gif" | "bmp" | "webp");
     (stem_ok && ext_ok).then(|| art_dir.join(name))
 }
 
@@ -91,6 +91,7 @@ pub fn serve_art(art_dir: &Path, path: &str) -> Response<Vec<u8>> {
                 Some("png") => "image/png",
                 Some("gif") => "image/gif",
                 Some("bmp") => "image/bmp",
+                Some("webp") => "image/webp",
                 _ => "image/jpeg",
             };
             Response::builder()

@@ -4,11 +4,20 @@
 
   let {
     art,
+    url = null,
     size = 48,
     label = "",
-  }: { art: string | null | undefined; size?: number | "fill"; label?: string } = $props();
+    round = false,
+  }: {
+    art: string | null | undefined;
+    /** A cover on the web, used when there is none in the cache. */
+    url?: string | null;
+    size?: number | "fill";
+    label?: string;
+    round?: boolean;
+  } = $props();
   const px = $derived(size === "fill" ? null : `${size}px`);
-  const src = $derived(artUrl(art));
+  const src = $derived(artUrl(art) ?? url);
   let failed = $state(false);
   $effect(() => {
     void src;
@@ -16,9 +25,16 @@
   });
 </script>
 
-<div class="cover" class:fill={size === "fill"} style:width={px} style:height={px}>
+<div class="cover" class:fill={size === "fill"} class:round style:width={px} style:height={px}>
   {#if src && !failed}
-    <img {src} alt={label} loading="lazy" decoding="async" onerror={() => (failed = true)} />
+    <img
+      {src}
+      alt={label}
+      loading="lazy"
+      decoding="async"
+      referrerpolicy="no-referrer"
+      onerror={() => (failed = true)}
+    />
   {:else}
     <Icon name="note" size={size === "fill" ? 40 : Math.max(16, size * 0.4)} />
   {/if}
@@ -35,10 +51,18 @@
     overflow: hidden;
   }
 
+  .round {
+    border-radius: 50%;
+  }
+
   .fill {
     width: 100%;
     aspect-ratio: 1;
     border-radius: var(--radius-md);
+  }
+
+  .fill.round {
+    border-radius: 50%;
   }
 
   img {

@@ -1,0 +1,108 @@
+// YouTube Music as the UI sees it: the signed-in account, songs being fetched, and the
+// pages the user has opened, kept outside the screens so they survive switching screens.
+
+import {
+  onYouTubeDownload,
+  onYouTubeSession,
+  youtubePlay,
+  youtubePlayPlaylist,
+  youtubeRadio,
+  youtubeSession,
+} from "./api";
+import type { YouTubeAction, YouTubeBrowse, YouTubeSession, YouTubeSong } from "./types";
+
+class YouTubeStore {
+  session = $state<YouTubeSession>({ signed_in: false, account: null });
+  /** Songs being downloaded, with how far along each is, 0 to 1, or null when unknown. */
+  progress = $state<Record<string, number | null>>({});
+  /** The last thing that went wrong, shown on whichever screen is open. */
+  error = $state<string | null>(null);
+  /** The pages opened from Home, Search or the Library, the last one showing. */
+  pages = $state<YouTubeBrowse[]>([]);
+  /** Bumped whenever the account changes, so screens can load again. */
+  accountChanges = $state(0);
+
+  async refreshSession() {
+    try {
+      const next = await youtubeSession();
+      const changed =
+        next.signed_in !== this.session.signed_in ||
+        next.account?.auth_user !== this.session.account?.auth_user ||
+        next.account?.page_id !== this.session.account?.page_id;
+      this.session = next;
+      if (changed) this.accountChanges++;
+    } catch (e) {
+      this.error = `Could not check your YouTube Music account: ${String(e)}`;
+    }
+  }
+
+  async connect(): Promise<() => void> {
+    const unlisten = await Promise.all([
+      onYouTubeSession(() => void this.refreshSession()),
+      onYouTubeDownload((p) => {
+        if (p.total != null && p.received >= p.total) {
+          delete this.progress[p.video_id];
+        } else {
+          this.progress[p.video_id] = p.total ? Math.min(1, p.received / p.total) : null;
+        }
+      }),
+    ]);
+    await this.refreshSession();
+    return () => unlisten.forEach((u) => u());
+  }
+
+  open(page: YouTubeBrowse) {
+    this.pages = [...this.pages, page];
+  }
+
+  back() {
+    this.pages = this.pages.slice(0, -1);
+  }
+
+  closePages() {
+    this.pages = [];
+  }
+
+  async play(songs: YouTubeSong[], action: YouTubeAction, start = 0) {
+    await this.attempt("play that", () => youtubePlay(songs, action, start));
+  }
+
+  async playPlaylist(playlistId: string, action: YouTubeAction, shuffle = false) {
+    await this.attempt("play that", () => youtubePlayPlaylist(playlistId, action, shuffle));
+  }
+
+  async radio(song: YouTubeSong) {
+    await this.attempt(`start a radio from “${song.title}”`, () => youtubeRadio(song));
+  }
+
+  private async attempt(what: string, run: () => Promise<void>) {
+    this.error = null;
+    try {
+      await run();
+    } catch (e) {
+      this.error = `Could not ${what}: ${String(e)}`;
+    }
+  }
+}
+
+export const youtube = new YouTubeStore();
+
+/** A song from a page or a search, without the list's own `type` tag. */
+export function plainSong(song: YouTubeSong & { type?: string }): YouTubeSong {
+  const { type: _type, ...rest } = song;
+  return rest;
+}
+
+const page = (browse_id: string) => ({ browse_id, params: null });
+
+/** YouTube Music's own pages that Melo links to. */
+export const pages = {
+  home: page("FEmusic_home"),
+  moods: page("FEmusic_moods_and_genres"),
+  playlists: page("FEmusic_liked_playlists"),
+  likedSongs: page("VLLM"),
+  songs: page("FEmusic_liked_videos"),
+  albums: page("FEmusic_liked_albums"),
+  artists: page("FEmusic_library_corpus_track_artists"),
+  history: page("FEmusic_history"),
+} satisfies Record<string, YouTubeBrowse>;

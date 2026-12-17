@@ -1,7 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getAppInfo } from "../lib/api";
-  import type { AppInfo, Settings, StreamQuality, Theme } from "../lib/types";
+  import {
+    getAppInfo,
+    youtubeAccounts,
+    youtubeSignIn,
+    youtubeSignOut,
+    youtubeUseAccount,
+  } from "../lib/api";
+  import { youtube } from "../lib/youtube.svelte";
+  import type { AppInfo, Settings, StreamQuality, Theme, YouTubeAccount } from "../lib/types";
 
   let { settings, onchange }: { settings: Settings; onchange: (next: Settings) => void } =
     $props();
@@ -33,6 +40,43 @@
     { key: "discord_presence", label: "Discord presence", hint: "Show what you're playing in Discord" },
   ];
 
+  let accounts = $state<YouTubeAccount[] | null>(null);
+  let accountBusy = $state(false);
+  let accountError = $state<string | null>(null);
+
+  async function accountStep(what: string, run: () => Promise<void>) {
+    accountBusy = true;
+    accountError = null;
+    try {
+      await run();
+    } catch (e) {
+      accountError = `Could not ${what}: ${String(e)}`;
+    } finally {
+      accountBusy = false;
+    }
+  }
+
+  const signIn = () => accountStep("open the sign-in window", youtubeSignIn);
+
+  const signOut = () =>
+    accountStep("sign out", async () => {
+      await youtubeSignOut();
+      accounts = null;
+      await youtube.refreshSession();
+    });
+
+  const showAccounts = () =>
+    accountStep("list your accounts", async () => {
+      accounts = await youtubeAccounts();
+    });
+
+  const useAccount = (account: YouTubeAccount) =>
+    accountStep("switch accounts", async () => {
+      await youtubeUseAccount(account);
+      accounts = null;
+      await youtube.refreshSession();
+    });
+
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
     onchange({ ...settings, [key]: value });
   }
@@ -57,6 +101,57 @@
       </div>
     </div>
   </div>
+
+  <h2>YouTube Music</h2>
+  <div class="group">
+    {#if youtube.session.signed_in}
+      {@const account = youtube.session.account}
+      <div class="row">
+        <span class="account">
+          {#if account?.photo}
+            <img src={account.photo} alt="" referrerpolicy="no-referrer" />
+          {/if}
+          <span>
+            {account?.name ?? "Signed in"}
+            {#if account?.handle}<small>{account.handle}</small>{/if}
+          </span>
+        </span>
+        <span class="buttons">
+          <button class="secondary" disabled={accountBusy} onclick={showAccounts}>Switch account</button>
+          <button class="secondary" disabled={accountBusy} onclick={signOut}>Sign out</button>
+        </span>
+      </div>
+      {#if accounts}
+        {#each accounts as a (`${a.auth_user}:${a.page_id ?? ""}`)}
+          <div class="row">
+            <span class="account">
+              {#if a.photo}<img src={a.photo} alt="" referrerpolicy="no-referrer" />{/if}
+              <span>
+                {a.name}
+                {#if a.handle}<small>{a.handle}</small>{/if}
+              </span>
+            </span>
+            {#if a.selected}
+              <span class="quiet">In use</span>
+            {:else}
+              <button class="secondary" disabled={accountBusy} onclick={() => useAccount(a)}>Use</button>
+            {/if}
+          </div>
+        {:else}
+          <div class="row"><span class="quiet">No other accounts on this sign-in.</span></div>
+        {/each}
+      {/if}
+    {:else}
+      <div class="row">
+        <span>
+          Not signed in
+          <small>Sign in to see your library and your own picks on Home</small>
+        </span>
+        <button class="primary" disabled={accountBusy} onclick={signIn}>Sign in</button>
+      </div>
+    {/if}
+  </div>
+  {#if accountError}<p class="error-box" role="alert">{accountError}</p>{/if}
 
   <h2>Playback</h2>
   <div class="group">
@@ -180,6 +275,29 @@
   .segmented button.selected {
     background: var(--accent);
     color: var(--on-accent);
+  }
+
+  .account {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .account img {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .buttons {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .error-box {
+    margin-top: var(--space-2);
   }
 
   .about {

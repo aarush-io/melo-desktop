@@ -62,6 +62,10 @@ export interface Track {
   /** File name in the cover cache. */
   art: string | null;
   gain_db: number | null;
+  /** Set for a YouTube song. Its file is fetched just before it plays. */
+  video_id?: string | null;
+  /** The cover on the web, shown until the song has been fetched. */
+  art_url?: string | null;
 }
 
 export interface Album {
@@ -95,6 +99,8 @@ export interface PlayerState {
   queue_index: number | null;
   queue_len: number;
   error: string | null;
+  /** The current song is being fetched before it can play. */
+  loading: boolean;
 }
 
 export interface QueueView {
@@ -112,18 +118,112 @@ export const emptyPlayerState: PlayerState = {
   queue_index: null,
   queue_len: 0,
   error: null,
+  loading: false,
 };
 
-/** A song found on YouTube Music. */
+/** A name that may link to a page, such as an artist credited on a song. */
+export interface YouTubeLink {
+  name: string;
+  browse_id: string | null;
+}
+
+/** Where a YouTube Music page lives. */
+export interface YouTubeBrowse {
+  browse_id: string;
+  params: string | null;
+}
+
+/** A song (or music video) found on YouTube Music. */
 export interface YouTubeSong {
   video_id: string;
   title: string;
   artist: string;
+  artists: YouTubeLink[];
   album: string | null;
+  album_id: string | null;
   /** 0 when YouTube Music doesn't say. */
   duration_ms: number;
   thumbnail: string | null;
   explicit: boolean;
+  set_video_id: string | null;
+}
+
+export type YouTubeCardKind = "album" | "artist" | "playlist" | "profile" | "category";
+
+/** An album, artist, playlist or mood shown as a tile or a row. */
+export interface YouTubeCard {
+  kind: YouTubeCardKind;
+  title: string;
+  subtitle: string | null;
+  thumbnail: string | null;
+  browse: YouTubeBrowse;
+  /** Plays it without opening it, when there is one. */
+  play_playlist_id: string | null;
+  explicit: boolean;
+  /** A mood's accent colour, as 0xAARRGGBB. */
+  color: number | null;
+}
+
+export type YouTubeItem = ({ type: "song" } & YouTubeSong) | ({ type: "card" } & YouTubeCard);
+
+export interface YouTubeShelf {
+  title: string | null;
+  strapline: string | null;
+  style: "list" | "carousel" | "grid";
+  items: YouTubeItem[];
+  more: YouTubeBrowse | null;
+  continuation: string | null;
+}
+
+export interface YouTubeHeader {
+  title: string;
+  subtitle: string | null;
+  second_subtitle: string | null;
+  description: string | null;
+  thumbnail: string | null;
+  artists: YouTubeLink[];
+  play_playlist_id: string | null;
+  radio_playlist_id: string | null;
+  shuffle_playlist_id: string | null;
+}
+
+export type YouTubePageKind =
+  | "album"
+  | "artist"
+  | "playlist"
+  | "home"
+  | "category"
+  | "library"
+  | "other";
+
+export interface YouTubePage {
+  kind: YouTubePageKind;
+  header: YouTubeHeader | null;
+  chips: YouTubeCard[];
+  shelves: YouTubeShelf[];
+  continuation: string | null;
+}
+
+export interface YouTubeMore {
+  shelves: YouTubeShelf[];
+  items: YouTubeItem[];
+  continuation: string | null;
+}
+
+export type YouTubeSearchFilter = "songs" | "videos" | "albums" | "artists" | "playlists";
+
+export interface YouTubeAccount {
+  name: string;
+  handle: string | null;
+  photo: string | null;
+  auth_user: number;
+  page_id: string | null;
+  selected: boolean;
+}
+
+export interface YouTubeSession {
+  signed_in: boolean;
+  account: YouTubeAccount | null;
 }
 
 export type YouTubeAction = "play" | "play_next" | "enqueue";
