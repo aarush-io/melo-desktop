@@ -27,7 +27,7 @@ fn main() {
     };
     engine.load(source(0), 0, true);
     if files.len() > 1 {
-        engine.set_next(Some(source(1)));
+        engine.set_next(0, Some(source(1)));
     }
 
     let spec = hound::WavSpec {
@@ -47,9 +47,9 @@ fn main() {
         total += frames;
         while let Ok(event) = rx.try_recv() {
             println!("{event:?}");
-            if let melo_engine::EngineEvent::TrackStarted { id } = event {
+            if let melo_engine::EngineEvent::NextTaken { id } = event {
                 let next = id as usize + 1;
-                engine.set_next((next < files.len()).then(|| source(next)));
+                engine.set_next(id, (next < files.len()).then(|| source(next)));
             }
         }
         if frames == 0 {

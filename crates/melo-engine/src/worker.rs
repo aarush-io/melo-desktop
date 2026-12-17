@@ -19,7 +19,10 @@ pub(crate) enum Cmd {
         track: TrackSource,
         start_ms: u64,
     },
-    SetNext(Option<TrackSource>),
+    SetNext {
+        after: i64,
+        track: Option<TrackSource>,
+    },
     Seek {
         epoch: u64,
         ms: u64,
@@ -129,8 +132,13 @@ impl Worker {
                 let seq = self.take_seq();
                 self.current = self.open(track, seq, start_ms);
             }
-            Cmd::SetNext(source) => {
-                self.next = source.and_then(|s| {
+            Cmd::SetNext { after, track } => {
+                // Only for the deck being decoded now; a late call about a track the worker
+                // already finished must not put that track's successor in again.
+                if self.current.as_ref().map(|d| d.source.id) != Some(after) {
+                    return;
+                }
+                self.next = track.and_then(|s| {
                     let seq = self.take_seq();
                     self.open(s, seq, 0)
                 });
@@ -286,7 +294,11 @@ impl Worker {
             let done = self.current.take().expect("current deck was checked above");
             self.previous = Some((done.seq, done.source.clone()));
             match self.next.take() {
-                Some(next) => self.current = Some(next),
+                Some(next) => {
+                    let id = next.source.id;
+                    self.current = Some(next);
+                    (self.events)(EngineEvent::NextTaken { id });
+                }
                 None => self.pending.push_back(Chunk {
                     epoch,
                     seq: done.seq,

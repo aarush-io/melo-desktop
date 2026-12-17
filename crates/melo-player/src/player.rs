@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crossbeam_channel::{Receiver, unbounded};
 use melo_engine::{Engine, EngineEvent, Renderer, TrackSource};
 use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, Track};
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::queue::{Entry, Queue};
 
@@ -43,7 +43,9 @@ struct Inner {
     loaded: Option<i64>,
     /// Whether the engine has started the loaded entry, as opposed to still opening it.
     started: bool,
-    /// The entry handed to the engine to follow the loaded one.
+    /// The entry the engine is decoding now, which runs a few seconds ahead of what you hear.
+    decoding: Option<i64>,
+    /// The entry handed to the engine to follow `decoding`.
     next: Option<i64>,
     /// Entries that failed to play, skipped until the queue is replaced.
     failed: HashSet<i64>,
@@ -86,6 +88,7 @@ impl Player {
             normalize: true,
             loaded: None,
             started: false,
+            decoding: None,
             next: None,
             failed: HashSet::new(),
             error: None,
@@ -271,6 +274,7 @@ impl Player {
     }
 
     pub fn seek(&self, ms: u64) {
+        debug!(ms, "seek");
         let mut p = self.lock();
         if p.loaded.is_some() {
             p.engine.seek(ms);
@@ -383,9 +387,11 @@ impl Inner {
             self.emit_state();
             return;
         };
+        debug!(key = entry.key, start_ms, play, "load");
         self.engine.load(self.source(&entry), start_ms, play);
         self.engine.set_volume(self.volume);
         self.loaded = Some(entry.key);
+        self.decoding = Some(entry.key);
         self.started = false;
         self.next = None;
         self.position_ms = start_ms;
@@ -401,6 +407,7 @@ impl Inner {
     fn stop_engine(&mut self) {
         self.engine.stop();
         self.loaded = None;
+        self.decoding = None;
         self.started = false;
         self.next = None;
         self.position_ms = 0;
@@ -409,7 +416,12 @@ impl Inner {
 
     /// The entry that should follow the current one, skipping any that failed.
     fn upcoming(&self) -> Option<usize> {
-        let mut i = self.queue.auto_next()?;
+        self.upcoming_after(self.queue.index()?)
+    }
+
+    /// The entry that should follow the one at `index`, skipping any that failed.
+    fn upcoming_after(&self, index: usize) -> Option<usize> {
+        let mut i = self.queue.auto_next_from(index)?;
         let mut tries = 0;
         while self
             .queue
@@ -432,15 +444,24 @@ impl Inner {
         Some(i)
     }
 
-    /// Hands the engine the entry that follows, if it changed.
+    /// Hands the engine the entry that follows the one it is decoding, if that changed.
     fn sync_next(&mut self) {
-        if self.loaded.is_none() {
+        let Some(decoding) = self.decoding else {
             return;
-        }
-        let want = self.upcoming().map(|i| self.queue.entries()[i].clone());
+        };
+        // If the entry being decoded was removed from the queue, it still plays out and the
+        // engine stops after it; Ended then picks up from the queue.
+        let Some(index) = self.queue.position_of(decoding) else {
+            return;
+        };
+        let want = self
+            .upcoming_after(index)
+            .map(|i| self.queue.entries()[i].clone());
         let key = want.as_ref().map(|e| e.key);
         if key != self.next {
-            self.engine.set_next(want.as_ref().map(|e| self.source(e)));
+            debug!(after = decoding, ?key, "prepare next");
+            self.engine
+                .set_next(decoding, want.as_ref().map(|e| self.source(e)));
             self.next = key;
         }
     }
@@ -452,6 +473,9 @@ impl Inner {
     }
 
     fn handle(&mut self, event: EngineEvent) {
+        if !matches!(event, EngineEvent::Position { .. }) {
+            debug!(?event, "engine event");
+        }
         match event {
             EngineEvent::TrackStarted { id } => {
                 let Some(pos) = self.queue.position_of(id) else {
@@ -460,14 +484,17 @@ impl Inner {
                 self.queue.jump(pos);
                 self.loaded = Some(id);
                 self.started = true;
-                self.next = None;
                 self.position_ms = 0;
                 self.queue.record_played();
                 if self.status == PlaybackStatus::Stopped {
                     self.status = PlaybackStatus::Playing;
                 }
-                self.sync_next();
                 self.emit_state();
+            }
+            EngineEvent::NextTaken { id } => {
+                self.decoding = Some(id);
+                self.next = None;
+                self.sync_next();
             }
             EngineEvent::Position { id, position_ms } => {
                 if self.loaded == Some(id) && self.status == PlaybackStatus::Playing {

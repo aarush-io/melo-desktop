@@ -60,6 +60,9 @@ pub struct TrackSource {
 pub enum EngineEvent {
     /// A track became audible, either from a load or by running on from the one before.
     TrackStarted { id: i64 },
+    /// The engine began decoding the prepared next track, ahead of when it is heard. This is
+    /// the moment to prepare the track after it.
+    NextTaken { id: i64 },
     /// The last loaded track finished and nothing was queued after it.
     Ended { id: i64 },
     /// A track could not be opened or stopped decoding early.
@@ -149,9 +152,13 @@ impl Engine {
         });
     }
 
-    /// Prepares the track that follows, so it starts the instant the current one ends.
-    pub fn set_next(&self, track: Option<TrackSource>) {
-        self.send(Cmd::SetNext(track));
+    /// Prepares the track that follows `after`, so it starts the instant `after` ends.
+    ///
+    /// The engine decodes a few seconds ahead of what you hear, so by the time this arrives it
+    /// may already have moved past `after`; then the call does nothing. Answer
+    /// [`EngineEvent::NextTaken`] with the track after that one.
+    pub fn set_next(&self, after: i64, track: Option<TrackSource>) {
+        self.send(Cmd::SetNext { after, track });
     }
 
     pub fn play(&self) {

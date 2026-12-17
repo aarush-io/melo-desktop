@@ -91,7 +91,7 @@ fn two_tracks_join_without_a_gap() {
 
     let (engine, mut renderer, events) = engine(RATE);
     engine.load(source(1, a), 0, true);
-    engine.set_next(Some(source(2, b)));
+    engine.set_next(1, Some(source(2, b)));
     let out = render_all(&mut renderer);
 
     assert_eq!(
@@ -108,6 +108,33 @@ fn two_tracks_join_without_a_gap() {
 }
 
 #[test]
+fn a_late_next_track_is_not_played_twice() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.wav");
+    let b = dir.path().join("b.wav");
+    let c = dir.path().join("c.wav");
+    write_tone(&a, RATE, 0, 4_800);
+    // Longer than the engine decodes ahead, so the worker is still on it when told what follows.
+    write_tone(&b, RATE, 4_800, 192_000);
+    write_tone(&c, RATE, 196_800, 4_800);
+
+    let (engine, mut renderer, events) = engine(RATE);
+    engine.load(source(1, a), 0, true);
+    engine.set_next(1, Some(source(2, b.clone())));
+    // Nothing is heard yet, but the worker decodes ahead and moves on to track 2 by itself.
+    assert!(wait_for(&events, |e| *e == EngineEvent::NextTaken { id: 2 }));
+    // A late call about track 1 is ignored; the one about track 2 is the answer.
+    engine.set_next(1, Some(source(2, b)));
+    engine.set_next(2, Some(source(3, c)));
+    let out = render_all(&mut renderer);
+
+    assert_eq!(out.len() / 2, 201_600, "each track once, back to back");
+    let step = largest_step(&out);
+    assert!(step < 0.02, "a join clicked: largest step {step}");
+    assert!(wait_for(&events, |e| *e == EngineEvent::Ended { id: 3 }));
+}
+
+#[test]
 fn tracks_at_another_rate_keep_their_length_and_join() {
     let dir = tempfile::tempdir().unwrap();
     let a = dir.path().join("a.wav");
@@ -117,7 +144,7 @@ fn tracks_at_another_rate_keep_their_length_and_join() {
 
     let (engine, mut renderer, _events) = engine(RATE);
     engine.load(source(1, a), 0, true);
-    engine.set_next(Some(source(2, b)));
+    engine.set_next(1, Some(source(2, b)));
     let out = render_all(&mut renderer);
 
     assert_eq!(out.len() / 2, 48_000 + 24_000);

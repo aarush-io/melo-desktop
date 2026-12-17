@@ -176,7 +176,11 @@ impl Queue {
 
     /// What plays when the current track ends by itself.
     pub fn auto_next(&self) -> Option<usize> {
-        let i = self.index?;
+        self.auto_next_from(self.index?)
+    }
+
+    /// What plays when the track at `i` ends by itself.
+    pub fn auto_next_from(&self, i: usize) -> Option<usize> {
         match self.repeat {
             Repeat::One => Some(i),
             _ if i + 1 < self.entries.len() => Some(i + 1),
