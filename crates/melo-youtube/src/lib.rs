@@ -225,17 +225,7 @@ impl YouTube {
             if songs.len() >= limit {
                 break;
             }
-            let root = self.with_client(|c| {
-                c.call(
-                    "next",
-                    "",
-                    serde_json::json!({
-                        "continuation": t,
-                        "enablePersistentPlaylistPanel": true,
-                        "isAudioOnly": true,
-                    }),
-                )
-            })?;
+            let root = self.with_client(|c| c.next_part(None, Some(playlist_id), Some(&t)))?;
             let (more, next) = parse::watch_queue(&root);
             let before = songs.len();
             songs.extend(more.into_iter().filter(|s| seen.insert(s.video_id.clone())));

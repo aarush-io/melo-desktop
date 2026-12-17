@@ -235,6 +235,28 @@ fn pages(yt: &YouTube, query: &str) -> Result<(), String> {
             return Err("the next part of the playlist was empty".into());
         }
     }
+    // A radio never ends, so more than its first part means the queue's next parts load.
+    let song = found
+        .iter()
+        .find_map(|i| match i {
+            YouTubeItem::Song(s) => Some(s.video_id.clone()),
+            YouTubeItem::Card(_) => None,
+        })
+        .ok_or("no song found")?;
+    let (first, _) = yt
+        .queue(Some(&song), Some(&format!("RDAMVM{song}")))
+        .map_err(|e| format!("radio failed: {e}"))?;
+    let radio = yt
+        .playlist_songs(&format!("RDAMVM{song}"), 100)
+        .map_err(|e| format!("radio songs failed: {e}"))?;
+    println!(
+        "radio: {} songs at first, {} in all",
+        first.len(),
+        radio.len()
+    );
+    if radio.len() <= first.len() {
+        return Err("the radio's next part didn't load".into());
+    }
     if let Some(id) = playlist_page.header.and_then(|h| h.play_playlist_id) {
         let songs = yt
             .playlist_songs(&id, 200)

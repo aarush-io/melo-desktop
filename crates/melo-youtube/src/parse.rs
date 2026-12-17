@@ -845,7 +845,14 @@ pub(crate) fn search_shelves(root: &Value) -> Vec<YouTubeShelf> {
             out.extend(top_result(top));
         }
     }
-    out.extend(shelves(contents));
+    let rest = shelves(contents);
+    let titled = !out.is_empty();
+    out.extend(rest.into_iter().map(|mut shelf| {
+        if titled && shelf.title.is_none() {
+            shelf.title = Some("More results".to_string());
+        }
+        shelf
+    }));
     out
 }
 
@@ -871,6 +878,28 @@ fn top_result(v: &Value) -> Option<YouTubeShelf> {
             explicit: explicit(&v["subtitleBadges"]),
             browse: b,
             color: None,
+        }));
+    }
+    // A song or video as the top result.
+    if items.is_empty()
+        && let Some(video_id) = endpoint["watchEndpoint"]["videoId"]
+            .as_str()
+            .or_else(|| v["onTap"]["watchEndpoint"]["videoId"].as_str())
+        && let Some(title) = text(&v["title"])
+    {
+        let mut details = SongDetails::default();
+        details.read(runs(&v["subtitle"]));
+        items.push(YouTubeItem::Song(YouTubeSong {
+            video_id: video_id.to_string(),
+            title,
+            artist: details.artist,
+            artists: details.artists,
+            album: details.album,
+            album_id: details.album_id,
+            duration_ms: details.duration_ms,
+            thumbnail: thumbnail(&v["thumbnail"]),
+            explicit: explicit(&v["subtitleBadges"]),
+            set_video_id: None,
         }));
     }
     let mut songs = self::items(&v["contents"]);

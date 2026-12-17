@@ -253,6 +253,29 @@ fn search_everything() {
 }
 
 #[test]
+fn a_song_as_the_top_result() {
+    let root = serde_json::json!({"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+        {"musicCardShelfRenderer": {
+            "title": {"runs": [{"text": "101", "navigationEndpoint": {"watchEndpoint": {"videoId": "IUFPs3j341k"}}}]},
+            "subtitle": {"runs": [
+                {"text": "Video"}, {"text": " • "},
+                {"text": "Seedhe Maut", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCL0-89BZ7NWvJfmwDunDJ-A", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}},
+                {"text": " • "}, {"text": "12M views"}, {"text": " • "}, {"text": "3:18"}
+            ]},
+            "onTap": {"watchEndpoint": {"videoId": "IUFPs3j341k"}}
+        }}
+    ]}}}}]}}});
+    let shelves = search_shelves(&root);
+    let YouTubeItem::Song(song) = &shelves[0].items[0] else {
+        panic!("the top result should be the song");
+    };
+    assert_eq!(song.video_id, "IUFPs3j341k");
+    assert_eq!(song.title, "101");
+    assert_eq!(song.artist, "Seedhe Maut");
+    assert_eq!(song.duration_ms, 198_000);
+}
+
+#[test]
 fn radio_queue() {
     let (songs, next) = watch_queue(&fixture("next"));
     assert_eq!(songs[0].title, "101");

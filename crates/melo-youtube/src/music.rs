@@ -229,6 +229,17 @@ impl Client<'_> {
 
     /// The queue YouTube Music would play: a radio from a song, or a whole playlist.
     pub fn next(&self, video_id: Option<&str>, playlist_id: Option<&str>) -> Result<Value> {
+        self.next_part(video_id, playlist_id, None)
+    }
+
+    /// The next part of a queue. The queue keeps its first request's song and playlist, with
+    /// the token in the address.
+    pub fn next_part(
+        &self,
+        video_id: Option<&str>,
+        playlist_id: Option<&str>,
+        token: Option<&str>,
+    ) -> Result<Value> {
         let mut body = json!({
             "enablePersistentPlaylistPanel": true,
             "isAudioOnly": true,
@@ -240,7 +251,11 @@ impl Client<'_> {
         if let Some(p) = playlist_id {
             body["playlistId"] = json!(p);
         }
-        self.call("next", "", body)
+        let query = token.map_or_else(String::new, |t| {
+            let encoded = encode(t);
+            format!("&ctoken={encoded}&continuation={encoded}&type=next")
+        });
+        self.call("next", &query, body)
     }
 
     pub fn suggestions(&self, input: &str) -> Result<Value> {
