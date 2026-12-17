@@ -39,6 +39,8 @@ pub(crate) fn filter_params(filter: YouTubeSearchFilter) -> &'static [&'static s
 pub(crate) struct WebConfig {
     pub version: String,
     pub visitor_data: Option<String>,
+    /// The id of YouTube's current player script, for unscrambling stream addresses.
+    pub player_id: Option<String>,
 }
 
 impl WebConfig {
@@ -46,6 +48,7 @@ impl WebConfig {
         Self {
             version: FALLBACK_VERSION.into(),
             visitor_data: None,
+            player_id: None,
         }
     }
 
@@ -65,6 +68,8 @@ impl WebConfig {
             version: config_value(page, "INNERTUBE_CLIENT_VERSION")
                 .unwrap_or_else(|| FALLBACK_VERSION.into()),
             visitor_data: config_value(page, "VISITOR_DATA"),
+            player_id: config_value(page, "PLAYER_JS_URL")
+                .and_then(|url| crate::cipher::player_id_in(&url.replace("\\/", "/"))),
         }
     }
 }
@@ -131,7 +136,12 @@ impl Auth {
     /// The `Authorization` header YouTube Music's web app sends: a hash of the time, the
     /// SAPISID cookie and the origin.
     pub fn authorization(&self, now_secs: u64) -> String {
-        let hex = sha1_hex(&format!("{now_secs} {} {ORIGIN}", self.sapisid));
+        self.authorization_for(ORIGIN, now_secs)
+    }
+
+    /// The same header for requests from another of YouTube's sites, such as www.
+    pub fn authorization_for(&self, origin: &str, now_secs: u64) -> String {
+        let hex = sha1_hex(&format!("{now_secs} {} {origin}", self.sapisid));
         format!("SAPISIDHASH {now_secs}_{hex}")
     }
 }
@@ -290,10 +300,11 @@ mod tests {
 
     #[test]
     fn reads_the_config_from_the_page() {
-        let page = r#"<script>ytcfg.set({"INNERTUBE_CLIENT_VERSION":"1.20261201.03.00","VISITOR_DATA":"Cgt4eXo%3D","X":""});</script>"#;
+        let page = r#"<script>ytcfg.set({"INNERTUBE_CLIENT_VERSION":"1.20261201.03.00","VISITOR_DATA":"Cgt4eXo%3D","PLAYER_JS_URL":"\/s\/player\/6742b2b9\/player_ias.vflset\/en_US\/base.js","X":""});</script>"#;
         let config = WebConfig::from_page(page);
         assert_eq!(config.version, "1.20261201.03.00");
         assert_eq!(config.visitor_data.as_deref(), Some("Cgt4eXo%3D"));
+        assert_eq!(config.player_id.as_deref(), Some("6742b2b9"));
         assert_eq!(
             WebConfig::from_page("consent page").version,
             FALLBACK_VERSION

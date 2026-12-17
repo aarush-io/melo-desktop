@@ -12,6 +12,11 @@
 //! 2. a client stopped returning plain stream addresses: move it down [`CLIENTS`] or
 //!    drop it, and add one that still does;
 //! 3. the response changed shape: [`parse_player`] is the only place that reads it.
+//!
+//! Songs those clients refuse, such as age-restricted ones for a signed-in account, are
+//! asked for again as YouTube's TV app, [`TV`], whose stream addresses are scrambled and are
+//! undone with YouTube's own player script (see `cipher.rs`). When that breaks, the usual
+//! fixes are a newer TV `version` (yt-dlp's client list tracks it) or a newer solver in `js/`.
 
 use serde_json::{Value, json};
 
@@ -19,6 +24,30 @@ use crate::http::Http;
 use crate::{Error, Result};
 
 const PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+const WWW: &str = "https://www.youtube.com";
+
+/// A signed-in session, for clients that take one.
+pub(crate) struct Session<'a> {
+    pub auth: &'a crate::Auth,
+    pub now_secs: u64,
+}
+
+impl Session<'_> {
+    fn headers(&self) -> Vec<(&'static str, String)> {
+        let mut headers = vec![
+            ("Cookie", self.auth.cookies.clone()),
+            (
+                "Authorization",
+                self.auth.authorization_for(WWW, self.now_secs),
+            ),
+            ("X-Goog-AuthUser", self.auth.auth_user.to_string()),
+        ];
+        if let Some(page_id) = &self.auth.page_id {
+            headers.push(("X-Goog-PageId", page_id.clone()));
+        }
+        headers
+    }
+}
 
 /// One of YouTube's own apps, as Melo presents itself when asking for a stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +101,29 @@ pub const CLIENTS: &[Client] = &[
     },
 ];
 
+/// YouTube's app for TVs. It answers for songs the other clients refuse, and takes a
+/// signed-in session, but its addresses have to be unscrambled with the player script.
+pub const TV: Client = Client {
+    name: "TVHTML5",
+    id: "7",
+    version: "7.20260707.07.00",
+    user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
+    os_name: None,
+    os_version: None,
+    device_make: None,
+    device_model: None,
+    android_sdk: None,
+};
+
+/// A scrambled signature that has to be undone before the address works.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Scrambled {
+    /// The scrambled signature.
+    pub s: String,
+    /// The name of the query parameter the undone signature goes in.
+    pub sp: String,
+}
+
 /// An audio-only stream YouTube offered.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioFormat {
@@ -84,6 +136,8 @@ pub struct AudioFormat {
     pub drc: bool,
     /// False for a dubbed or described extra language track.
     pub default_track: bool,
+    /// Set when `url` only works once a scrambled signature is undone and added to it.
+    pub scrambled: Option<Scrambled>,
 }
 
 impl AudioFormat {
@@ -121,6 +175,19 @@ pub(crate) fn fetch_player(
     video_id: &str,
     visitor_data: Option<&str>,
 ) -> Result<PlayerInfo> {
+    fetch_player_as(http, client, video_id, visitor_data, None, None)
+}
+
+/// Asks the player API about `video_id` as `client`, naming the player script's signature
+/// timestamp `sts` and signing in with `session` when given.
+pub(crate) fn fetch_player_as(
+    http: &Http,
+    client: &Client,
+    video_id: &str,
+    visitor_data: Option<&str>,
+    sts: Option<u32>,
+    session: Option<&Session<'_>>,
+) -> Result<PlayerInfo> {
     let mut c = json!({
         "clientName": client.name,
         "clientVersion": client.version,
@@ -144,20 +211,39 @@ pub(crate) fn fetch_player(
     if let Some(sdk) = client.android_sdk {
         c["androidSdkVersion"] = json!(sdk);
     }
-    let body = json!({
+    let mut body = json!({
         "context": { "client": c },
         "videoId": video_id,
         "contentCheckOk": true,
         "racyCheckOk": true,
     });
+    if let Some(sts) = sts {
+        body["playbackContext"] = json!({
+            "contentPlaybackContext": {
+                "html5Preference": "HTML5_PREF_WANTS",
+                "signatureTimestamp": sts,
+            }
+        });
+    }
     let mut headers = vec![
         ("User-Agent", client.user_agent),
         ("X-YouTube-Client-Name", client.id),
         ("X-YouTube-Client-Version", client.version),
-        ("Origin", "https://www.youtube.com"),
+        ("Origin", WWW),
+        ("X-Origin", WWW),
     ];
     if let Some(v) = visitor_data {
         headers.push(("X-Goog-Visitor-Id", v));
+    }
+    let signed;
+    match session {
+        Some(session) => {
+            signed = session.headers();
+            for (k, v) in &signed {
+                headers.push((k, v.as_str()));
+            }
+        }
+        None => headers.push(("Cookie", crate::music::CONSENT_COOKIE)),
     }
     let root = http.post_json(PLAYER_URL, &headers, &body)?;
     parse_player(&root)
@@ -203,18 +289,122 @@ fn parse_format(f: &Value) -> Option<AudioFormat> {
     if !mime_type.starts_with("audio/") {
         return None;
     }
-    // A `signatureCipher` instead of a `url` means a scrambled address that only YouTube's
-    // web player can undo; Melo leaves those alone.
-    let url = f["url"].as_str()?;
+    // A `signatureCipher` instead of a `url` means a scrambled address, which only works
+    // once the signature in it is undone with the player script.
+    let (url, scrambled) = match f["url"].as_str() {
+        Some(url) => (url.to_string(), None),
+        None => {
+            let cipher = f["signatureCipher"].as_str()?;
+            let field = |name: &str| {
+                cipher
+                    .split('&')
+                    .filter_map(|pair| pair.split_once('='))
+                    .find(|(k, _)| *k == name)
+                    .map(|(_, v)| decode(v))
+            };
+            let scrambled = Scrambled {
+                s: field("s")?,
+                sp: field("sp").unwrap_or_else(|| "signature".into()),
+            };
+            (field("url")?, Some(scrambled))
+        }
+    };
     Some(AudioFormat {
         itag: f["itag"].as_u64()? as u32,
-        url: url.to_string(),
+        url,
         mime_type: mime_type.to_string(),
         bitrate: f["bitrate"].as_u64().unwrap_or(0),
         content_length: number(&f["contentLength"]),
         drc: f["isDrc"].as_bool().unwrap_or(false),
         default_track: f["audioTrack"]["audioIsDefault"].as_bool().unwrap_or(true),
+        scrambled,
     })
+}
+
+/// What a stream address needs solved before it works: its `n` number, and the signature
+/// when it is scrambled.
+pub(crate) fn challenges(format: &AudioFormat) -> (Option<String>, Option<String>) {
+    (
+        query_value(&format.url, "n"),
+        format.scrambled.as_ref().map(|s| s.s.clone()),
+    )
+}
+
+/// The address with the solved `n` in place and the undone signature added.
+pub(crate) fn unscrambled_url(
+    format: &AudioFormat,
+    n: Option<&str>,
+    sig: Option<&str>,
+) -> Result<String> {
+    let mut url = format.url.clone();
+    if let Some(n) = n {
+        url = with_query_value(&url, "n", n);
+    }
+    if let Some(scrambled) = &format.scrambled {
+        let sig = sig.ok_or_else(|| Error::Parse("the signature was not undone".into()))?;
+        url = with_query_value(&url, &scrambled.sp, sig);
+    }
+    Ok(url)
+}
+
+/// The decoded value of `key` in `url`'s query.
+fn query_value(url: &str, key: &str) -> Option<String> {
+    let (_, query) = url.split_once('?')?;
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| decode(v))
+}
+
+/// `url` with `key` set to `value`, replacing it if it is already there.
+fn with_query_value(url: &str, key: &str, value: &str) -> String {
+    let (base, query) = url.split_once('?').unwrap_or((url, ""));
+    let mut pairs: Vec<String> = query
+        .split('&')
+        .filter(|pair| !pair.is_empty() && pair.split('=').next() != Some(key))
+        .map(str::to_string)
+        .collect();
+    pairs.push(format!("{key}={}", encode(value)));
+    format!("{base}?{}", pairs.join("&"))
+}
+
+/// Undoes form encoding: `%XX` and `+` for a space.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
+                match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                    Some(b) => {
+                        out.push(b);
+                        i += 3;
+                        continue;
+                    }
+                    None => out.push(b'%'),
+                }
+            }
+            b'+' => out.push(b' '),
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// YouTube sends large numbers as strings.
@@ -266,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_audio_formats_and_skips_video_and_scrambled_ones() {
+    fn reads_audio_formats_and_skips_video() {
         let mut ciphered = format(251, "audio/webm; codecs=\"opus\"", 140_000);
         ciphered.as_object_mut().unwrap().remove("url");
         ciphered["signatureCipher"] = json!("s=abc&url=x");
@@ -276,8 +466,13 @@ mod tests {
             ciphered,
         ]))
         .unwrap();
-        assert_eq!(info.formats.len(), 1);
+        assert_eq!(info.formats.len(), 2);
         assert_eq!(info.formats[0].itag, 140);
+        assert_eq!(info.formats[0].scrambled, None);
+        let scrambled = info.formats[1].scrambled.as_ref().unwrap();
+        assert_eq!(scrambled.s, "abc");
+        assert_eq!(scrambled.sp, "signature");
+        assert_eq!(info.formats[1].url, "x");
         assert_eq!(info.formats[0].content_length, Some(4_000_000));
         assert_eq!(info.loudness_db, Some(3.5));
         assert_eq!(info.duration_ms, Some(221_000));
@@ -327,6 +522,34 @@ mod tests {
         let info = parse_player(&response(vec![drc, dub, original])).unwrap();
         let chosen = choose(&info.formats, Quality::High).unwrap();
         assert_eq!(chosen.bitrate, 130_000);
+    }
+
+    #[test]
+    fn scrambled_addresses_are_put_back_together() {
+        let mut f = format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000);
+        f.as_object_mut().unwrap().remove("url");
+        f["signatureCipher"] = json!(
+            "s=AB%3DCD%2B&sp=sig&url=https%3A%2F%2Fr1.googlevideo.com%2Fvideoplayback%3Fitag%3D140%26n%3DnN_1%26lsig%3Dx"
+        );
+        let info = parse_player(&response(vec![f])).unwrap();
+        let format = &info.formats[0];
+        assert_eq!(
+            challenges(format),
+            (Some("nN_1".into()), Some("AB=CD+".into()))
+        );
+        let url = unscrambled_url(format, Some("solved-n"), Some("s/ig=")).unwrap();
+        assert_eq!(
+            url,
+            "https://r1.googlevideo.com/videoplayback?itag=140&lsig=x&n=solved-n&sig=s%2Fig%3D"
+        );
+        assert!(unscrambled_url(format, Some("n"), None).is_err());
+    }
+
+    #[test]
+    fn decoding_leaves_broken_escapes_alone() {
+        assert_eq!(decode("a%2"), "a%2");
+        assert_eq!(decode("a%zz+b"), "a%zz b");
+        assert_eq!(decode("%E2%9C%93"), "\u{2713}");
     }
 
     #[test]
