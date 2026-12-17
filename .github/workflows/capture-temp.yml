@@ -1,0 +1,34 @@
+name: Capture (temporary)
+on:
+  push:
+    branches: [capture-scratch]
+permissions:
+  contents: read
+jobs:
+  shot:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev xvfb xdotool imagemagick pulseaudio dbus-x11
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - working-directory: app
+        run: |
+          npm ci
+          npx tauri build --no-bundle
+      - run: |
+          bash .github/scratch/shot.sh "$PWD/target/release/melo" "$RUNNER_TEMP/shot" "dedication to my ex lloyd lyric video"
+          echo "=====APP LOG"
+          grep -v "^\s*$" "$RUNNER_TEMP/shot/app.log" | tail -80
+          for f in "$RUNNER_TEMP"/shot/*.png; do
+            echo "=====BEGIN $(basename "$f")"
+            base64 -w 0 "$f"; echo
+            echo "=====END $(basename "$f")"
+          done
