@@ -17,6 +17,7 @@ melo-engine.workspace = true
 melo-library.workspace = true
 melo-models.workspace = true
 melo-player.workspace = true
+melo-youtube.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }

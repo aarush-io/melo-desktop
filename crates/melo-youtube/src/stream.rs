@@ -172,6 +172,9 @@ pub fn parse_player(root: &Value) -> Result<PlayerInfo> {
             .as_str()
             .or_else(|| status["messages"][0].as_str())
             .unwrap_or(state);
+        if reason.contains("not a bot") {
+            return Err(Error::BotCheck);
+        }
         return Err(Error::Unplayable(reason.to_string()));
     }
     let streaming = &root["streamingData"];
@@ -281,15 +284,19 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_carries_youtubes_reason() {
+    fn refusals_carry_youtubes_reason() {
         let root = json!({
             "playabilityStatus": {
                 "status": "LOGIN_REQUIRED",
                 "reason": "Sign in to confirm you're not a bot",
             }
         });
+        assert!(matches!(parse_player(&root), Err(Error::BotCheck)));
+        let root = json!({
+            "playabilityStatus": { "status": "ERROR", "reason": "This video is unavailable" }
+        });
         match parse_player(&root) {
-            Err(Error::Unplayable(reason)) => assert!(reason.contains("not a bot")),
+            Err(Error::Unplayable(reason)) => assert_eq!(reason, "This video is unavailable"),
             other => panic!("expected a refusal, got {other:?}"),
         }
     }

@@ -2,7 +2,9 @@
 //!
 //! `cargo run -p melo-youtube --example probe -- "101 seedhe maut" [out-dir]`
 //!
-//! Used by the YouTube live check in CI, since YouTube changes without notice.
+//! Used by the YouTube live check in CI, since YouTube changes without notice. YouTube asks
+//! servers such as CI runners to sign in before it hands out audio, so that refusal is reported
+//! as a warning there rather than a failure; search and parsing are still checked.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -10,7 +12,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use melo_engine::Decoder;
-use melo_youtube::{Quality, YouTube};
+use melo_youtube::{Error, Quality, YouTube};
 
 fn main() -> ExitCode {
     tracing_subscriber::fmt()
@@ -49,6 +51,10 @@ fn main() -> ExitCode {
         &AtomicBool::new(false),
     ) {
         Ok(a) => a,
+        Err(Error::BotCheck) => {
+            println!("::warning::YouTube asked this network to sign in, so audio wasn't checked");
+            return ExitCode::SUCCESS;
+        }
         Err(e) => {
             eprintln!("audio failed: {e}");
             return ExitCode::FAILURE;

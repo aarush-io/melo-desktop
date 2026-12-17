@@ -137,13 +137,15 @@ impl YouTube {
                 }
             }
         }
-        // When every client gives YouTube's own reason, that reason is the answer.
-        if let Some((_, Error::Unplayable(first))) = failures.first()
-            && failures
-                .iter()
-                .all(|(_, e)| matches!(e, Error::Unplayable(r) if r == first))
-        {
-            return Err(Error::Unplayable(first.clone()));
+        // When every client gives the same refusal from YouTube, that refusal is the answer.
+        let same_refusal = failures.first().is_some_and(|(_, first)| {
+            matches!(first, Error::Unplayable(_) | Error::BotCheck)
+                && failures
+                    .iter()
+                    .all(|(_, e)| e.to_string() == first.to_string())
+        });
+        if same_refusal {
+            return Err(failures.swap_remove(0).1);
         }
         let summary = failures
             .iter()

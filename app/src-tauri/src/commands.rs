@@ -1,14 +1,17 @@
 //! IPC commands the web UI can call. Keep the TypeScript mirrors in
 //! `app/src/lib/types.ts` in step with these types.
 
-use melo_models::{Album, Folder, PlayerState, QueueView, Repeat, Settings, Track};
-use serde::Serialize;
+use melo_models::{
+    Album, Folder, PlayerState, QueueView, Repeat, Settings, StreamQuality, Track, YouTubeSong,
+};
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
 use tracing::{info, warn};
 
 use crate::library::LibraryService;
 use crate::playback::Playback;
 use crate::state::AppState;
+use crate::youtube::YouTubeService;
 
 /// An error the UI can show. Serialized as a plain message.
 #[derive(Debug, thiserror::Error)]
@@ -19,6 +22,10 @@ pub enum CommandError {
     Poisoned,
     #[error("that album or track is no longer in the library")]
     Gone,
+    #[error(transparent)]
+    YouTube(#[from] melo_youtube::Error),
+    #[error("the request stopped unexpectedly")]
+    Stopped,
 }
 
 impl Serialize for CommandError {
@@ -312,6 +319,63 @@ pub fn set_repeat(
     update_settings(&state, |s| s.repeat = repeat)
 }
 
+// YouTube Music
+
+#[tauri::command]
+pub async fn youtube_search(app: AppHandle, query: String) -> CommandResult<Vec<YouTubeSong>> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<YouTubeService>().search(query))
+        .await
+        .map_err(|_| CommandError::Stopped)?
+        .inspect_err(|e| warn!(error = %e, "YouTube Music search failed"))
+        .map_err(CommandError::from)
+}
+
+/// What to do with a YouTube song once it has downloaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum YouTubeAction {
+    /// Replace the queue with it and play it.
+    Play,
+    PlayNext,
+    Enqueue,
+}
+
+/// Downloads a YouTube song, or takes it from the cache, and plays or queues it. Resolves
+/// once the song is with the player.
+#[tauri::command]
+pub async fn youtube_play(
+    app: AppHandle,
+    song: YouTubeSong,
+    action: YouTubeAction,
+) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let service = app.state::<YouTubeService>();
+        let play = (action == YouTubeAction::Play).then(|| service.begin_play());
+        let quality = app
+            .state::<AppState>()
+            .db
+            .lock()
+            .ok()
+            .and_then(|db| db.settings().ok())
+            .map_or(StreamQuality::High, |s| s.stream_quality);
+        let track = service
+            .track(&app, &song, quality)
+            .inspect_err(|e| warn!(video_id = %song.video_id, error = %e, "YouTube song failed"))?;
+        let player = &app.state::<Playback>().player;
+        match action {
+            // A newer pick replaces this one; the download stays cached.
+            YouTubeAction::Play if play.is_some_and(|p| !service.is_latest(p)) => {}
+            YouTubeAction::Play => player.play_tracks(vec![track], 0),
+            YouTubeAction::PlayNext => player.play_next(vec![track]),
+            YouTubeAction::Enqueue => player.enqueue(vec![track]),
+        }
+        info!(video_id = %song.video_id, ?action, "YouTube song handed to the player");
+        Ok(())
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -334,6 +398,7 @@ mod tests {
         let paths = Paths {
             data_dir: dir.join("data"),
             log_dir: dir.join("logs"),
+            cache_dir: dir.join("cache"),
         };
         app.manage(AppState::open(paths, None).unwrap());
         app

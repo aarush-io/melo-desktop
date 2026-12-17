@@ -11,6 +11,7 @@ mod media_controls;
 mod playback;
 mod state;
 mod tray;
+mod youtube;
 
 use tauri::{Manager, WindowEvent};
 use tracing::{error, info, warn};
@@ -30,6 +31,10 @@ fn main() {
 
             let db_path = paths.database();
             let art_dir = paths.art_dir();
+            app.manage(youtube::YouTubeService::new(
+                paths.youtube_dir(),
+                art_dir.clone(),
+            ));
             let state = state::AppState::open(paths, Some(guard)).inspect_err(|e| {
                 error!(error = %e, "could not open the database");
             })?;
@@ -99,6 +104,8 @@ fn main() {
             commands::set_volume,
             commands::set_shuffle,
             commands::set_repeat,
+            commands::youtube_search,
+            commands::youtube_play,
         ])
         .run(tauri::generate_context!());
 

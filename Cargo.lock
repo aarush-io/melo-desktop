@@ -2164,6 +2164,7 @@ dependencies = [
  "melo-library",
  "melo-models",
  "melo-player",
+ "melo-youtube",
  "serde",
  "serde_json",
  "souvlaki",

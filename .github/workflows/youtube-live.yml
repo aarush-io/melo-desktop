@@ -3,8 +3,6 @@ name: YouTube live check
 # YouTube changes without notice. This searches YouTube Music, downloads a song and decodes
 # it with Melo's engine, so a break shows up here before users notice it.
 on:
-  push:
-    branches: [milestone-3-youtube-music]
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1"

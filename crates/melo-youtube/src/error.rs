@@ -11,6 +11,11 @@ pub enum Error {
     /// YouTube said no for this song, with its own reason.
     #[error("{0}")]
     Unplayable(String),
+    /// YouTube's check for automated traffic, which it applies to VPNs and servers.
+    #[error(
+        "YouTube wants this network to sign in before it plays songs. It does this for VPNs and servers; try again without a VPN"
+    )]
+    BotCheck,
     /// None of the ways Melo knows gave a playable stream. Usually means YouTube changed
     /// something and `stream.rs` needs an update.
     #[error("YouTube didn't offer a stream Melo can play ({0})")]

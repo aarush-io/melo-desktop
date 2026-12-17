@@ -340,7 +340,7 @@ fn file_stamp(path: &Path) -> (i64, i64) {
 }
 
 /// Saves a cover once, named by its content, and returns its file name.
-fn save_art(art_dir: &Path, data: &[u8], ext: &str) -> Option<String> {
+pub fn save_art(art_dir: &Path, data: &[u8], ext: &str) -> Option<String> {
     let hash = Sha256::digest(data);
     let hex: String = hash[..16].iter().map(|b| format!("{b:02x}")).collect();
     let name = format!("{hex}.{ext}");
