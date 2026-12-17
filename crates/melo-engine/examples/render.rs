@@ -20,7 +20,11 @@ fn main() {
         let _ = tx.send(e);
     });
 
-    let source = |i: usize| TrackSource { id: i as i64, path: files[i].clone(), gain_db: 0.0 };
+    let source = |i: usize| TrackSource {
+        id: i as i64,
+        path: files[i].clone(),
+        gain_db: 0.0,
+    };
     engine.load(source(0), 0, true);
     if files.len() > 1 {
         engine.set_next(Some(source(1)));

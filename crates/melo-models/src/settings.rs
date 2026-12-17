@@ -44,6 +44,10 @@ pub struct Settings {
     pub discord_presence: bool,
     /// UI language as a BCP 47 tag, or `None` to follow the system.
     pub language: Option<String>,
+    /// Player volume, 0 to 100, kept between runs.
+    pub volume: u8,
+    pub shuffle: bool,
+    pub repeat: crate::player::Repeat,
 }
 
 impl Default for Settings {
@@ -56,6 +60,9 @@ impl Default for Settings {
             close_to_tray: false,
             discord_presence: false,
             language: None,
+            volume: 100,
+            shuffle: false,
+            repeat: crate::player::Repeat::Off,
         }
     }
 }

@@ -2,12 +2,14 @@
 //!
 //! One SQLite file holds everything the app keeps between runs. Schema changes
 //! are plain SQL files in `migrations/`, applied in order when the database
-//! opens. Later milestones add the library, downloads and backups here.
+//! opens. The local music library lives here too.
 
 mod db;
 mod error;
+mod library;
 mod migrations;
 mod settings;
+pub mod tags;
 
 pub use db::Database;
 pub use error::{Error, Result};

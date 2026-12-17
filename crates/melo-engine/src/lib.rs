@@ -25,7 +25,7 @@ use std::time::Duration;
 use crossbeam_channel::{Sender, bounded, unbounded};
 
 pub use decode::Decoder;
-pub use loudness::{Loudness, analyze_loudness, normalization_gain_db};
+pub use loudness::{Loudness, analyze_loudness};
 pub use render::Renderer;
 
 use shared::Shared;
