@@ -48,7 +48,7 @@ pub fn init(app: &AppHandle) {
 
     #[cfg(windows)]
     let hwnd = match app.get_webview_window("main").map(|w| w.hwnd()) {
-        Some(Ok(hwnd)) => Some(hwnd.0 as *mut std::ffi::c_void),
+        Some(Ok(hwnd)) => Some(hwnd.0),
         _ => {
             warn!("no window handle, so media keys are off");
             return;
