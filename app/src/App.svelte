@@ -40,14 +40,22 @@
     return () => void disconnect.then((d) => d());
   });
 
+  // Whether the last thing the user did was point and click, as opposed to using the keyboard.
+  let pointing = false;
+
   function onkeydown(e: KeyboardEvent) {
+    if (e.key === "Tab") pointing = false;
     const target = e.target as HTMLElement | null;
     const typing =
       target?.closest("input, textarea, select, [contenteditable]") !== null &&
       (target as HTMLInputElement).type !== "range";
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === "Space" && !(target instanceof HTMLButtonElement)) {
+    // A button reached with the keyboard keeps Space for itself; one that was just clicked
+    // does not, so Space after clicking Play pauses.
+    const keyboardButton = target instanceof HTMLButtonElement && !pointing;
+    if (e.code === "Space" && !keyboardButton) {
       e.preventDefault();
+      if (target instanceof HTMLButtonElement) target.blur();
       void player.toggle();
     }
   }
@@ -65,7 +73,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpointerdown={() => (pointing = true)} />
 
 <div class="shell" class:with-queue={queueOpen}>
   <nav class="sidebar" aria-label="Main">

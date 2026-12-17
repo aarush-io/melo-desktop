@@ -10,6 +10,8 @@ export function duration(ms: number): string {
 /** "12 songs, 48 min" */
 export function albumLength(tracks: number, ms: number): string {
   const songs = `${tracks} ${tracks === 1 ? "song" : "songs"}`;
+  if (ms <= 0) return songs;
+  if (ms < 60000) return `${songs}, ${Math.max(1, Math.round(ms / 1000))} sec`;
   const minutes = Math.round(ms / 60000);
   if (minutes >= 60) {
     const h = Math.floor(minutes / 60);

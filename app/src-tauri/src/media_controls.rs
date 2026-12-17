@@ -26,8 +26,26 @@ thread_local! {
     static CONTROLS: RefCell<Option<MediaControls>> = const { RefCell::new(None) };
 }
 
+/// Whether a D-Bus session bus is there to publish MPRIS on. Without one the controls' own
+/// thread would fail as soon as it starts.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn session_bus_available() -> bool {
+    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|a| !a.is_empty()) {
+        return true;
+    }
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .is_some_and(|dir| dir.join("bus").exists())
+}
+
 /// Sets up the controls. Call on the main thread once the window exists.
 pub fn init(app: &AppHandle) {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if !session_bus_available() {
+        warn!("no D-Bus session bus, so media keys and the now-playing panel are off");
+        return;
+    }
+
     #[cfg(windows)]
     let hwnd = match app.get_webview_window("main").map(|w| w.hwnd()) {
         Some(Ok(hwnd)) => Some(hwnd.0 as *mut std::ffi::c_void),
