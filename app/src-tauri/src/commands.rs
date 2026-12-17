@@ -40,15 +40,20 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
 pub fn save_settings<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, AppState>,
-    settings: Settings,
+    mut settings: Settings,
 ) -> CommandResult<Settings> {
+    if let Some(playback) = app.try_state::<Playback>() {
+        // The player bar saves these as they change; the settings screen's copy may be older.
+        let now = playback.player.state();
+        settings.volume = (now.volume * 100.0).round() as u8;
+        settings.shuffle = now.shuffle;
+        settings.repeat = now.repeat;
+        playback.player.set_normalize(settings.normalize_volume);
+    }
     let mut db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
     db.save_settings(&settings)
         .inspect_err(|e| warn!(error = %e, "saving settings failed"))?;
     info!(theme = ?settings.theme, "settings saved");
-    if let Some(playback) = app.try_state::<Playback>() {
-        playback.player.set_normalize(settings.normalize_volume);
-    }
     Ok(db.settings()?)
 }
 

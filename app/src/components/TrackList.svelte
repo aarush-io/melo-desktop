@@ -1,0 +1,158 @@
+<script lang="ts">
+  import { player } from "../lib/api";
+  import { duration } from "../lib/format";
+  import { playerStore } from "../lib/player.svelte";
+  import type { Track } from "../lib/types";
+  import Cover from "./Cover.svelte";
+  import Icon from "./Icon.svelte";
+
+  let {
+    tracks,
+    showArt = true,
+    showAlbum = true,
+    numbered = false,
+    onplay,
+  }: {
+    tracks: Track[];
+    showArt?: boolean;
+    showAlbum?: boolean;
+    numbered?: boolean;
+    /** Plays the list from `index`. */
+    onplay: (index: number) => void;
+  } = $props();
+
+  const nowId = $derived(playerStore.state.track?.id ?? null);
+</script>
+
+<div class="list">
+  {#each tracks as track, i (track.id)}
+    <div class="row" class:now={track.id === nowId}>
+      <button class="main" ondblclick={() => onplay(i)} title="Double-click to play">
+        {#if numbered}
+          <span class="no">{track.track_no ?? i + 1}</span>
+        {/if}
+        {#if showArt}
+          <Cover art={track.art} size={40} />
+        {/if}
+        <span class="meta">
+          <span class="title">{track.title}</span>
+          <span class="artist">{track.artist}</span>
+        </span>
+        {#if showAlbum}
+          <span class="album">{track.album ?? ""}</span>
+        {/if}
+        <span class="time">{duration(track.duration_ms)}</span>
+      </button>
+      <span class="actions">
+        <button title="Play" onclick={() => onplay(i)}><Icon name="play" size={16} /></button>
+        <button title="Play next" onclick={() => player.playNext([track.id])}
+          ><Icon name="playNext" size={18} /></button
+        >
+        <button title="Add to queue" onclick={() => player.enqueue([track.id])}
+          ><Icon name="plus" size={18} /></button
+        >
+      </span>
+    </div>
+  {/each}
+</div>
+
+<style>
+  .row {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-md);
+  }
+
+  .row:hover {
+    background: var(--surface-2);
+  }
+
+  .row.now .title {
+    color: var(--accent);
+  }
+
+  button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    min-width: 0;
+    text-align: left;
+  }
+
+  .no {
+    width: 24px;
+    text-align: right;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .meta {
+    flex: 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .title,
+  .artist,
+  .album {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .title {
+    font-weight: var(--weight-medium);
+  }
+
+  .artist,
+  .album,
+  .time {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .album {
+    flex: 1.4;
+    min-width: 0;
+  }
+
+  .time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .actions {
+    display: flex;
+    gap: var(--space-1);
+    padding-right: var(--space-2);
+    visibility: hidden;
+  }
+
+  .row:hover .actions,
+  .actions:focus-within {
+    visibility: visible;
+  }
+
+  .actions button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-pill);
+    color: var(--text-secondary);
+  }
+
+  .actions button:hover {
+    background: var(--surface-3);
+    color: var(--text-primary);
+  }
+</style>
