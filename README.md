@@ -17,23 +17,50 @@ app/              Svelte 5 + TypeScript UI, built with Vite
 
 All logic lives in the `crates/` workspace, which never imports Tauri. The shell only turns UI calls into core calls and core events into UI updates. More crates (`melo-engine`, `melo-youtube`, `melo-spotify`, `melo-analysis`, `melo-os`, `melo-net`) arrive with the milestones that need them.
 
-## Getting started
+## Run in dev mode
 
-You need Rust (stable, 1.92 or newer), Node.js 22 and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. On Debian or Ubuntu:
+Dev mode keeps one Melo window open and updates it as the code changes, so you set things up once and then just edit, save and look.
+
+### One-time setup
+
+1. Install [Rust](https://rustup.rs) (stable, 1.92 or newer) and [Node.js](https://nodejs.org) 22.
+2. Install the system libraries Tauri needs. The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) page has the full list for each system.
+   - **Windows:** Microsoft C++ Build Tools with "Desktop development with C++". WebView2 already comes with Windows 10 and 11.
+   - **macOS:** the Xcode command line tools, with `xcode-select --install`.
+   - **Debian or Ubuntu:**
+
+     ```sh
+     sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev build-essential
+     ```
+
+   - **Other Linux:** the packages on the Tauri page, plus the ALSA headers for audio (`alsa-lib-devel` on Fedora, `alsa-lib` on Arch).
+3. Get the code and install the UI packages:
+
+   ```sh
+   git clone https://github.com/aarush-io/melo-desktop.git
+   cd melo-desktop/app
+   npm ci
+   ```
+
+### Start it
+
+From the `app` folder:
 
 ```sh
-sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev build-essential
+npm run tauri dev
 ```
 
-Then:
+This starts the Vite dev server on port 1420, compiles the Rust side and opens the window. The first start compiles every crate and takes a few minutes; later starts only rebuild what changed. Stop it with Ctrl+C in the terminal.
 
-```sh
-cd app
-npm ci
-npm run tauri dev      # run the app with live reload
-```
+Dev mode uses the same data folders as an installed Melo (see [Where Melo keeps its files](#where-melo-keeps-its-files)), so your settings, library and sign-in carry over.
 
-`npm run dev` alone serves the UI in a browser, with settings kept in memory, which is handy for styling work.
+### What updates by itself
+
+- **UI changes** (`app/src/`): show up in the open window as soon as you save, without a restart.
+- **Rust changes** (`app/src-tauri/` or any crate in `crates/`): Tauri rebuilds and restarts the app by itself. Playback stops on the restart; your data stays.
+- **New changes from GitHub:** run `git pull` in the `melo-desktop` folder while dev mode is running, and the app picks them up the same way. If the pull changed `app/package.json` or `app/package-lock.json`, stop dev mode, run `npm ci` and start it again.
+
+`npm run dev` alone serves only the UI in a browser, with settings kept in memory, which is handy for styling work.
 
 ## Checks
 
