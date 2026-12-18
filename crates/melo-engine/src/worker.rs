@@ -192,6 +192,12 @@ impl Worker {
                 return None;
             }
         };
+        if let Some(duration_ms) = decoder.duration_ms() {
+            (self.events)(EngineEvent::Duration {
+                id: source.id,
+                duration_ms,
+            });
+        }
         let in_rate = decoder.sample_rate();
         let out_rate = self.out_rate();
         let mut out_frame = 0;

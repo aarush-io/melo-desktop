@@ -140,12 +140,21 @@ fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track)
             );
         }
     };
-    let audio = yt
-        .audio(&video_id, quality, &progress, &AtomicBool::new(false))
-        .map_err(|e| {
-            warn!(%video_id, error = %e, "YouTube song failed");
-            e.to_string()
-        })?;
+    let audio = yt.audio(&video_id, quality, &progress, &AtomicBool::new(false));
+    // The throttled updates above can drop the last one, which would leave the percentage on
+    // the song's cover for good. Say plainly that the download is over, whether it worked or not.
+    let _ = app.emit(
+        "youtube://download",
+        Progress {
+            video_id: &video_id,
+            received: 1,
+            total: Some(1),
+        },
+    );
+    let audio = audio.map_err(|e| {
+        warn!(%video_id, error = %e, "YouTube song failed");
+        e.to_string()
+    })?;
     info!(%video_id, "YouTube song ready");
     let art = track
         .art

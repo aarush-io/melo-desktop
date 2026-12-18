@@ -81,6 +81,18 @@ impl Queue {
         }
     }
 
+    /// Fills in the length of the track at `key` when it had none. Returns whether anything
+    /// changed.
+    pub fn set_duration(&mut self, key: i64, duration_ms: u64) -> bool {
+        match self.entries.iter_mut().find(|e| e.key == key) {
+            Some(entry) if entry.track.duration_ms == 0 && duration_ms > 0 => {
+                entry.track.duration_ms = duration_ms;
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn position_of(&self, key: i64) -> Option<usize> {
         self.entries.iter().position(|e| e.key == key)
     }
@@ -426,5 +438,18 @@ mod tests {
         q.record_played();
         let heard: Vec<_> = q.history().map(|t| t.id).collect();
         assert_eq!(heard, [3, 1]);
+    }
+
+    #[test]
+    fn a_missing_length_is_filled_in_but_a_known_one_is_kept() {
+        let mut q = Queue::new(1);
+        let mut unknown = track(1);
+        unknown.duration_ms = 0;
+        q.set(vec![unknown, track(2)], 0);
+        let (first, second) = (q.entries()[0].key, q.entries()[1].key);
+        assert!(q.set_duration(first, 180_000));
+        assert_eq!(q.entries()[0].track.duration_ms, 180_000);
+        assert!(!q.set_duration(second, 5_000));
+        assert_eq!(q.entries()[1].track.duration_ms, 1_000);
     }
 }

@@ -4,7 +4,7 @@ use std::fs::File;
 use std::path::Path;
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
-use symphonia::core::errors::Error as SymphoniaError;
+use symphonia::core::errors::{Error as SymphoniaError, SeekErrorKind};
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
@@ -27,6 +27,8 @@ pub struct Decoder {
     stereo: Vec<f32>,
     /// Frames to drop from the next blocks, to land exactly where a seek asked.
     skip_frames: u64,
+    /// Set when a seek landed past the end of the file, so the track simply ends.
+    past_end: bool,
 }
 
 impl Decoder {
@@ -72,6 +74,7 @@ impl Decoder {
             raw: Vec::new(),
             stereo: Vec::new(),
             skip_frames: 0,
+            past_end: false,
         })
     }
 
@@ -87,6 +90,9 @@ impl Decoder {
 
     /// Decodes the next packet and returns its frames as interleaved stereo, or `None` at the end.
     pub fn next_block(&mut self) -> Result<Option<&[f32]>, Error> {
+        if self.past_end {
+            return Ok(None);
+        }
         loop {
             let packet = match self.format.next_packet() {
                 Ok(Some(packet)) => packet,
@@ -138,16 +144,22 @@ impl Decoder {
     /// Moves to `ms` from the start and returns the frame it landed on.
     pub fn seek(&mut self, ms: u64) -> Result<u64, Error> {
         let target_frame = ms * u64::from(self.sample_rate) / 1000;
-        let seeked = self
-            .format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Time {
-                    time: Time::from_millis_u64(ms),
-                    track_id: Some(self.track_id),
-                },
-            )
-            .map_err(decode_error)?;
+        let seeked = match self.format.seek(
+            SeekMode::Accurate,
+            SeekTo::Time {
+                time: Time::from_millis_u64(ms),
+                track_id: Some(self.track_id),
+            },
+        ) {
+            Ok(seeked) => seeked,
+            // Asking for a moment after the last one is not a broken file: the song is over.
+            Err(SymphoniaError::SeekError(SeekErrorKind::OutOfRange)) => {
+                self.past_end = true;
+                return Ok(target_frame);
+            }
+            Err(e) => return Err(decode_error(e)),
+        };
+        self.past_end = false;
         self.decoder.reset();
         let actual_frame = self.ts_to_frame(seeked.actual_ts);
         self.skip_frames = target_frame.saturating_sub(actual_frame);

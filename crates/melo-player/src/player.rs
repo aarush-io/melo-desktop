@@ -640,6 +640,12 @@ impl Inner {
                 }
                 self.emit_state();
             }
+            EngineEvent::Duration { id, duration_ms } => {
+                if self.queue.set_duration(id, duration_ms) {
+                    self.emit_queue();
+                    self.emit_state();
+                }
+            }
             EngineEvent::NextTaken { id } => {
                 self.decoding = Some(id);
                 self.next = None;

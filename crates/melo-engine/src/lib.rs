@@ -60,6 +60,9 @@ pub struct TrackSource {
 pub enum EngineEvent {
     /// A track became audible, either from a load or by running on from the one before.
     TrackStarted { id: i64 },
+    /// The file says how long a track is. Sent when the track is opened, so songs that arrived
+    /// without a length (YouTube mixes and some search results) can show one.
+    Duration { id: i64, duration_ms: u64 },
     /// The engine began decoding the prepared next track, ahead of when it is heard. This is
     /// the moment to prepare the track after it.
     NextTaken { id: i64 },

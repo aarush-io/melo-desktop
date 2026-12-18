@@ -113,13 +113,19 @@ fn seek_by(player: &Player, direction: SeekDirection, by: Duration) {
 
 /// Shows the player's state in the OS. Safe to call from any thread.
 pub fn update(app: &AppHandle, state: &PlayerState) {
-    let cover_url = state
-        .track
-        .as_ref()
-        .and_then(|t| t.art.as_deref())
-        .and_then(|art| app.try_state::<LibraryService>()?.art_path(art))
-        .and_then(|path| Url::from_file_path(path).ok())
-        .map(String::from);
+    // A web address works everywhere, so songs from YouTube use theirs. Windows turns down
+    // `file://` addresses, so a local cover is only offered as a last resort.
+    let cover_url = state.track.as_ref().and_then(|t| {
+        t.art_url
+            .clone()
+            .filter(|u| u.starts_with("https://"))
+            .or_else(|| {
+                let path = app
+                    .try_state::<LibraryService>()?
+                    .art_path(t.art.as_deref()?)?;
+                Url::from_file_path(path).ok().map(String::from)
+            })
+    });
     let state = state.clone();
     let result = app.run_on_main_thread(move || {
         CONTROLS.with(|c| {
@@ -133,17 +139,22 @@ pub fn update(app: &AppHandle, state: &PlayerState) {
                 PlaybackStatus::Paused => MediaPlayback::Paused { progress },
                 PlaybackStatus::Stopped => MediaPlayback::Stopped,
             };
-            let metadata = match &state.track {
+            let metadata = |cover_url| match &state.track {
                 Some(t) => MediaMetadata {
                     title: Some(&t.title),
                     artist: Some(&t.artist),
                     album: t.album.as_deref(),
-                    cover_url: cover_url.as_deref(),
+                    cover_url,
                     duration: Some(Duration::from_millis(t.duration_ms)),
                 },
                 None => MediaMetadata::default(),
             };
-            if let Err(e) = controls.set_metadata(metadata) {
+            // If the OS refuses the cover, still show the title and artist.
+            if controls
+                .set_metadata(metadata(cover_url.as_deref()))
+                .is_err()
+                && let Err(e) = controls.set_metadata(metadata(None))
+            {
                 warn!(error = ?e, "could not update the now-playing info");
             }
             if let Err(e) = controls.set_playback(playback) {

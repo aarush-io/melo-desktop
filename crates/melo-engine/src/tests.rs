@@ -171,6 +171,43 @@ fn seek_starts_at_the_right_place() {
 }
 
 #[test]
+fn a_track_reports_how_long_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.wav");
+    write_tone(&a, RATE, 0, RATE as u64 * 2);
+
+    let (engine, _renderer, events) = engine(RATE);
+    engine.load(source(7, a), 0, false);
+    assert!(wait_for(&events, |e| *e
+        == EngineEvent::Duration {
+            id: 7,
+            duration_ms: 2000
+        }));
+}
+
+#[test]
+fn seeking_past_the_end_just_ends_the_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.wav");
+    write_tone(&a, RATE, 0, RATE as u64);
+
+    let (engine, mut renderer, events) = engine(RATE);
+    engine.load(source(1, a), 0, false);
+    engine.seek(60_000);
+    std::thread::sleep(Duration::from_millis(100));
+    engine.play();
+    let _ = render_all(&mut renderer);
+    assert!(wait_for(&events, |e| *e == EngineEvent::Ended { id: 1 }));
+    assert!(
+        !events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, EngineEvent::TrackFailed { .. }))
+    );
+}
+
+#[test]
 fn pause_outputs_silence_and_keeps_the_place() {
     let dir = tempfile::tempdir().unwrap();
     let a = dir.path().join("a.wav");
