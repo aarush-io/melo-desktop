@@ -32,6 +32,11 @@ unsafe_code = "deny"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+# QuickJS reads YouTube's 3 MB player script to undo scrambled stream addresses. Built
+# without optimisation that takes over half a minute, so it is optimised in debug builds too.
+[profile.dev.package.rquickjs-sys]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

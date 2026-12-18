@@ -1,5 +1,5 @@
-//! Reads YouTube Music's pages, searches it, downloads the first song and decodes it with
-//! Melo's engine.
+//! Reads YouTube Music's pages, checks the solver for scrambled stream addresses, searches,
+//! downloads the first song and decodes it with Melo's engine.
 //!
 //! `cargo run -p melo-youtube --example probe -- "101 seedhe maut" [out-dir]`
 //!
@@ -31,6 +31,10 @@ fn main() -> ExitCode {
 
     let yt = YouTube::new(out.clone(), u64::MAX);
     if let Err(e) = pages(&yt, &query) {
+        eprintln!("{e}");
+        return ExitCode::FAILURE;
+    }
+    if let Err(e) = locked(&yt, &query) {
         eprintln!("{e}");
         return ExitCode::FAILURE;
     }
@@ -152,6 +156,124 @@ fn open(yt: &YouTube, what: &str, browse_id: &str) -> Result<YouTubePage, String
 }
 
 /// Every kind of page Melo reads, so a change in their shape shows up here.
+/// yt-dlp's known answers for one player script, from its solver's tests: the `tcl` variant
+/// of player 3661b2b3.
+const KNOWN_PLAYER: &str = "3661b2b3";
+const KNOWN_N: (&str, &str) = ("rYKKd90cGmViBQaX", "40yTxc5suauj");
+const KNOWN_SIG: (&str, &str) = (
+    "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F606162636465666768696A",
+    "2E0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D002F3031326A3435363738393A3B3C3D3E3F694142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F6061626364656667",
+);
+
+/// The path for songs the plain clients refuse: the solver gives yt-dlp's known answers for an
+/// old player, works with YouTube's current one, and the TV app's unscrambled address
+/// downloads.
+fn locked(yt: &YouTube, query: &str) -> Result<(), String> {
+    let sig_in = from_hex(KNOWN_SIG.0);
+    let known = yt
+        .check_unscrambling(Some(KNOWN_PLAYER), KNOWN_N.0, &sig_in)
+        .map_err(|e| format!("solver, known player: {e}"))?;
+    println!(
+        "solver, known player {} (sts {}): {:.1}s",
+        known.player_id, known.sts, known.seconds
+    );
+    if known.n.as_deref() != Some(KNOWN_N.1) {
+        return Err(format!(
+            "solver, known player: n gave {:?}, expected {:?}",
+            known.n, KNOWN_N.1
+        ));
+    }
+    if known.sig.as_deref().map(to_hex).as_deref() != Some(KNOWN_SIG.1) {
+        return Err("solver, known player: the signature came out wrong".into());
+    }
+
+    let current = yt
+        .check_unscrambling(None, KNOWN_N.0, &sig_in)
+        .map_err(|e| format!("solver, current player: {e}"))?;
+    println!(
+        "solver, current player {} (sts {}): {:.1}s, n {:?}",
+        current.player_id, current.sts, current.seconds, current.n
+    );
+    if current
+        .n
+        .as_deref()
+        .is_none_or(|n| n.is_empty() || n == KNOWN_N.0)
+    {
+        return Err(format!("solver, current player: n gave {:?}", current.n));
+    }
+    if current
+        .sig
+        .as_deref()
+        .is_none_or(|s| s.is_empty() || s == sig_in)
+    {
+        return Err("solver, current player: the signature didn't change".into());
+    }
+    // Asked again, the prepared player comes from disk and memory, so it should be quick.
+    let again = yt
+        .check_unscrambling(None, KNOWN_N.0, &sig_in)
+        .map_err(|e| format!("solver, again: {e}"))?;
+    println!("solver, current player again: {:.1}s", again.seconds);
+
+    let song = yt
+        .search(query)
+        .map_err(|e| format!("search for the TV check: {e}"))?
+        .into_iter()
+        .next()
+        .ok_or("no song for the TV check")?;
+    let started = Instant::now();
+    match yt.check_tv_audio(&song.video_id) {
+        Ok(path) => {
+            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            println!("TV app: {size} bytes in {:?}", started.elapsed());
+            if size < 100_000 {
+                return Err(format!("TV app: only {size} bytes"));
+            }
+            decode(&path).map_err(|e| format!("TV app: {e}"))?;
+        }
+        Err(e @ (Error::BotCheck | Error::Unplayable(_))) => {
+            println!(
+                "::warning::The TV app refused this network ({e}), so its download wasn't checked"
+            );
+        }
+        Err(e) => return Err(format!("TV app: {e}")),
+    }
+    Ok(())
+}
+
+/// Decodes a whole file with Melo's engine and checks it isn't silent.
+fn decode(path: &std::path::Path) -> Result<(), String> {
+    let mut decoder = Decoder::open(path).map_err(|e| format!("decode failed: {e}"))?;
+    let rate = decoder.sample_rate();
+    let mut frames = 0u64;
+    let mut peak = 0f32;
+    while let Some(block) = decoder
+        .next_block()
+        .map_err(|e| format!("decode failed after {frames} frames: {e}"))?
+    {
+        frames += block.len() as u64 / 2;
+        peak = block.iter().fold(peak, |p, s| p.max(s.abs()));
+    }
+    println!(
+        "  decoded: {:.1} s at {rate} Hz, peak {peak:.3}",
+        frames as f64 / f64::from(rate)
+    );
+    if peak < 0.01 {
+        return Err("the audio is silent".into());
+    }
+    Ok(())
+}
+
+fn from_hex(hex: &str) -> String {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap() as char)
+        .collect()
+}
+
+fn to_hex(text: &str) -> String {
+    text.chars().map(|c| format!("{:02X}", c as u32)).collect()
+}
+
 fn pages(yt: &YouTube, query: &str) -> Result<(), String> {
     let home = open(yt, "home", melo_youtube::HOME)?;
     if home.chips.is_empty() {

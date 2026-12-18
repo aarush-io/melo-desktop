@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 melo-models.workspace = true
 # ring rather than aws-lc-rs: aws-lc carries the OpenSSL licence, which GPL-3.0 can't take.
+# QuickJS, for the solver that undoes scrambled stream addresses (src/cipher.rs).
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde_json.workspace = true
 sha1 = "0.10"

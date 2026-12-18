@@ -44,6 +44,23 @@ impl YouTubeService {
         }
     }
 
+    /// Reads YouTube's current player script in the background a little after start, so a
+    /// song that needs its address unscrambled doesn't wait for it.
+    pub fn prepare_in_background(&self) {
+        let yt = self.yt.clone();
+        let spawned = std::thread::Builder::new()
+            .name("youtube-player-script".into())
+            .spawn(move || {
+                std::thread::sleep(Duration::from_secs(20));
+                if let Err(e) = yt.prepare_unscrambling() {
+                    warn!(error = %e, "could not get YouTube's player script ready");
+                }
+            });
+        if let Err(e) = spawned {
+            warn!(error = %e, "could not start reading YouTube's player script");
+        }
+    }
+
     /// The hook the player uses to fetch YouTube songs as their turn comes.
     pub fn preparer(&self, app: AppHandle) -> Arc<dyn Preparer> {
         Arc::new(Fetcher {

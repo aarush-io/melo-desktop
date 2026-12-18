@@ -2,11 +2,13 @@
 //!
 //! Search uses YouTube Music's own web API. To play a song, Melo finds its audio stream
 //! ([`stream`], the one module that needs fixing when YouTube changes), downloads the audio
-//! to a cache folder and plays the file in its own engine. YouTube's player never runs, so
-//! there are no ads.
+//! to a cache folder and plays the file in its own engine. YouTube's player never plays
+//! anything, so there are no ads; at most two small functions from its script are run to
+//! unscramble an address (see `cipher.rs`).
 //!
 //! Every call blocks; run them off the UI thread.
 
+mod cipher;
 mod download;
 mod error;
 mod http;
@@ -64,8 +66,20 @@ pub struct Audio {
     pub loudness_db: Option<f32>,
 }
 
+/// What a check of the stream-address solver found: see [`YouTube::check_unscrambling`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct SolverCheck {
+    pub player_id: String,
+    pub sts: u32,
+    pub n: Option<String>,
+    pub sig: Option<String>,
+    /// How long reading the player script and solving took.
+    pub seconds: f32,
+}
+
 pub struct YouTube {
     http: Http,
+    cipher: cipher::Cipher,
     web: Mutex<Option<WebConfig>>,
     auth: Mutex<Option<Auth>>,
     audio_dir: PathBuf,
@@ -78,6 +92,7 @@ impl YouTube {
     pub fn new(audio_dir: PathBuf, cache_limit: u64) -> Self {
         Self {
             http: Http::new(),
+            cipher: cipher::Cipher::new(audio_dir.join("player")),
             web: Mutex::new(None),
             auth: Mutex::new(None),
             audio_dir,
@@ -274,7 +289,8 @@ impl YouTube {
         let mut failures = Vec::new();
         for client in stream::CLIENTS {
             let attempt = stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
-                .and_then(|info| {
+                .and_then(|mut info| {
+                    info.formats.retain(|f| f.scrambled.is_none());
                     let format = stream::choose(&info.formats, quality).ok_or_else(|| {
                         Error::NoStream(format!("{} offered no AAC audio", client.name))
                     })?;
@@ -312,6 +328,34 @@ impl YouTube {
                 }
             }
         }
+        // The TV app answers for songs the others refuse, such as age-restricted ones for a
+        // signed-in account, but its addresses have to be unscrambled first.
+        match self.tv_audio(video_id, quality, &path, progress, cancel) {
+            Ok(loudness_db) => {
+                if let Some(db) = loudness_db {
+                    let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
+                }
+                self.trim_cache(&path);
+                return Ok(Audio { path, loudness_db });
+            }
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(e) => {
+                warn!(video_id, client = stream::TV.name, error = %e, "no stream from the TV app");
+                // A refusal that only the signed-in TV app gives, such as "sign in to confirm
+                // your age", is the most useful answer when the others only refused too.
+                failures.push((stream::TV.name, e));
+            }
+        }
+        // Age-restricted songs only play for a signed-in account that YouTube knows is old
+        // enough, so say how to get there.
+        let age_check = failures.iter().any(|(_, e)| {
+            matches!(e, Error::Unplayable(reason) if reason.to_lowercase().contains("confirm your age"))
+        });
+        if age_check && !self.signed_in() {
+            return Err(Error::Unplayable(
+                "YouTube only plays this song to signed-in adults. Sign in to YouTube Music in Settings to play it".into(),
+            ));
+        }
         // When every client gives the same refusal from YouTube, that refusal is the answer.
         let same_refusal = failures.first().is_some_and(|(_, first)| {
             matches!(first, Error::Unplayable(_) | Error::BotCheck)
@@ -328,6 +372,146 @@ impl YouTube {
             .collect::<Vec<_>>()
             .join("; ");
         Err(Error::NoStream(summary))
+    }
+
+    /// The song's audio through YouTube's TV app, signed in when there is a session.
+    fn tv_audio(
+        &self,
+        video_id: &str,
+        quality: Quality,
+        path: &Path,
+        progress: &dyn Fn(u64, Option<u64>),
+        cancel: &AtomicBool,
+    ) -> Result<Option<f32>> {
+        let config = self.web_config();
+        let player_id = match config.player_id {
+            Some(id) => id,
+            None => self.player_id_from_embed()?,
+        };
+        let player = self.cipher.player(&self.http, &player_id)?;
+        let auth = self.auth();
+        let session = auth.as_ref().map(|auth| stream::Session {
+            auth,
+            now_secs: SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+        });
+        let info = stream::fetch_player_as(
+            &self.http,
+            &stream::TV,
+            video_id,
+            config.visitor_data.as_deref(),
+            Some(player.sts),
+            session.as_ref(),
+        )?;
+        let format = stream::choose(&info.formats, quality)
+            .ok_or_else(|| Error::NoStream("the TV app offered no AAC audio".into()))?;
+        let (n, sig) = stream::challenges(format);
+        let n_list: Vec<&str> = n.as_deref().into_iter().collect();
+        let sig_list: Vec<&str> = sig.as_deref().into_iter().collect();
+        let solved = player.solve(&n_list, &sig_list)?;
+        let solved_n = match &n {
+            Some(n) => Some(solved.n(n).ok_or_else(|| {
+                Error::Parse("the solver gave no answer for the n number".into())
+            })?),
+            None => None,
+        };
+        let solved_sig = sig.as_deref().and_then(|s| solved.sig(s));
+        let url = stream::unscrambled_url(format, solved_n, solved_sig)?;
+        let headers = [
+            ("User-Agent", stream::TV.user_agent),
+            ("Origin", "https://www.youtube.com"),
+            ("Referer", "https://www.youtube.com/"),
+        ];
+        let bytes = download::download(
+            &self.http,
+            &url,
+            &headers,
+            format.content_length,
+            path,
+            progress,
+            cancel,
+        )?;
+        info!(
+            video_id,
+            client = stream::TV.name,
+            player = %player.id,
+            itag = format.itag,
+            bytes,
+            signed_in = session.is_some(),
+            "YouTube audio downloaded"
+        );
+        Ok(info.loudness_db)
+    }
+
+    /// Gets YouTube's current player script ready for unscrambling, so the first song that
+    /// needs it doesn't wait for it. Quick unless YouTube shipped a new player since the last
+    /// time, when reading it takes several seconds.
+    pub fn prepare_unscrambling(&self) -> Result<()> {
+        let id = match self.web_config().player_id {
+            Some(id) => id,
+            None => self.player_id_from_embed()?,
+        };
+        self.cipher.player(&self.http, &id).map(|_| ())
+    }
+
+    /// Reads a player script (YouTube's current one when `player_id` is `None`) and solves
+    /// an `n` number and a signature with it. For the live check.
+    pub fn check_unscrambling(
+        &self,
+        player_id: Option<&str>,
+        n: &str,
+        sig: &str,
+    ) -> Result<SolverCheck> {
+        let started = std::time::Instant::now();
+        let id = match player_id {
+            Some(id) => id.to_string(),
+            None => match self.web_config().player_id {
+                Some(id) => id,
+                None => self.player_id_from_embed()?,
+            },
+        };
+        let player = self.cipher.player(&self.http, &id)?;
+        let solved = player.solve(&[n], &[sig])?;
+        Ok(SolverCheck {
+            player_id: player.id.clone(),
+            sts: player.sts,
+            n: solved.n(n).map(str::to_string),
+            sig: solved.sig(sig).map(str::to_string),
+            seconds: started.elapsed().as_secs_f32(),
+        })
+    }
+
+    /// Downloads the song through the TV app alone, into a file of its own, and returns its
+    /// path. For the live check, so the unscrambled path is tried even when the plain one
+    /// works.
+    pub fn check_tv_audio(&self, video_id: &str) -> Result<PathBuf> {
+        if !is_video_id(video_id) {
+            return Err(Error::Parse(format!(
+                "{video_id:?} is not a YouTube video id"
+            )));
+        }
+        fs::create_dir_all(&self.audio_dir)?;
+        let path = self.audio_dir.join(format!("{video_id}.tv.mp4"));
+        self.tv_audio(
+            video_id,
+            Quality::Normal,
+            &path,
+            &|_, _| {},
+            &AtomicBool::new(false),
+        )?;
+        Ok(path)
+    }
+
+    /// The current player script's id from YouTube's embed loader, for when the YouTube Music
+    /// page couldn't be read.
+    fn player_id_from_embed(&self) -> Result<String> {
+        let text = self
+            .http
+            .get_text("https://www.youtube.com/iframe_api", &[])?;
+        cipher::player_id_in(&text.replace("\\/", "/"))
+            .ok_or_else(|| Error::Parse("could not find YouTube's player script".into()))
     }
 
     /// Downloads a cover image.
