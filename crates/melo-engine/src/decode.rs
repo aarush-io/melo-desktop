@@ -13,6 +13,9 @@ use symphonia::core::units::{Time, TimeBase, Timestamp};
 
 use crate::Error;
 
+/// How far to step back when a seek inside the file's claimed length is refused.
+const SEEK_BACKOFF_MS: u64 = 1_000;
+
 /// Decodes one audio file, one packet at a time.
 pub struct Decoder {
     format: Box<dyn FormatReader>,
@@ -142,22 +145,34 @@ impl Decoder {
     }
 
     /// Moves to `ms` from the start and returns the frame it landed on.
+    ///
+    /// A target after the end of the song just ends it. If the file claims to be longer than
+    /// the point it will let us seek to, step back until a seek works, so the rest of the song
+    /// is not thrown away because of a wrong length.
     pub fn seek(&mut self, ms: u64) -> Result<u64, Error> {
         let target_frame = ms * u64::from(self.sample_rate) / 1000;
-        let seeked = match self.format.seek(
-            SeekMode::Accurate,
-            SeekTo::Time {
-                time: Time::from_millis_u64(ms),
-                track_id: Some(self.track_id),
-            },
-        ) {
-            Ok(seeked) => seeked,
-            // Asking for a moment after the last one is not a broken file: the song is over.
-            Err(SymphoniaError::SeekError(SeekErrorKind::OutOfRange)) => {
-                self.past_end = true;
-                return Ok(target_frame);
+        let mut at = ms;
+        let seeked = loop {
+            let tried = self.format.seek(
+                SeekMode::Accurate,
+                SeekTo::Time {
+                    time: Time::from_millis_u64(at),
+                    track_id: Some(self.track_id),
+                },
+            );
+            match tried {
+                Ok(seeked) => break seeked,
+                Err(SymphoniaError::SeekError(SeekErrorKind::OutOfRange)) => {
+                    let inside = self.duration_ms().is_some_and(|d| at < d);
+                    if inside && at >= SEEK_BACKOFF_MS {
+                        at -= SEEK_BACKOFF_MS;
+                    } else {
+                        self.past_end = true;
+                        return Ok(target_frame);
+                    }
+                }
+                Err(e) => return Err(decode_error(e)),
             }
-            Err(e) => return Err(decode_error(e)),
         };
         self.past_end = false;
         self.decoder.reset();

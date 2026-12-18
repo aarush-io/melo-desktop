@@ -113,8 +113,7 @@ fn seek_by(player: &Player, direction: SeekDirection, by: Duration) {
 
 /// Shows the player's state in the OS. Safe to call from any thread.
 pub fn update(app: &AppHandle, state: &PlayerState) {
-    // A web address works everywhere, so songs from YouTube use theirs. Windows turns down
-    // `file://` addresses, so a local cover is only offered as a last resort.
+    // A web address works everywhere, so songs from YouTube use theirs. Other covers are files.
     let cover_url = state.track.as_ref().and_then(|t| {
         t.art_url
             .clone()
@@ -123,7 +122,7 @@ pub fn update(app: &AppHandle, state: &PlayerState) {
                 let path = app
                     .try_state::<LibraryService>()?
                     .art_path(t.art.as_deref()?)?;
-                Url::from_file_path(path).ok().map(String::from)
+                file_cover(&path)
             })
     });
     let state = state.clone();
@@ -164,5 +163,16 @@ pub fn update(app: &AppHandle, state: &PlayerState) {
     });
     if let Err(e) = result {
         warn!(error = %e, "could not reach the main thread");
+    }
+}
+
+/// The address of a cover file in the form each system's media panel accepts. Windows wants
+/// the plain path after `file://`, with backslashes and no escaping; the rest want a proper
+/// file URL.
+fn file_cover(path: &std::path::Path) -> Option<String> {
+    if cfg!(windows) {
+        Some(format!("file://{}", path.to_str()?))
+    } else {
+        Url::from_file_path(path).ok().map(String::from)
     }
 }
