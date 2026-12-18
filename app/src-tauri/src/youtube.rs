@@ -155,7 +155,7 @@ fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track)
         warn!(%video_id, error = %e, "YouTube song failed");
         e.to_string()
     })?;
-    info!(%video_id, "YouTube song ready");
+    info!(%video_id, itag = ?audio.itag, "YouTube song ready");
     let art = track
         .art
         .clone()

@@ -62,6 +62,9 @@ const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Audio {
     pub path: PathBuf,
+    /// YouTube's number for the format, when known. Copies cached by older versions of Melo
+    /// don't say.
+    pub itag: Option<u32>,
     /// How much louder than YouTube's reference level the song is, in dB.
     pub loudness_db: Option<f32>,
 }
@@ -262,6 +265,11 @@ impl YouTube {
     }
 
     /// The song's audio, downloaded now or taken from the cache.
+    ///
+    /// Each copy in the cache is named after its video and its format (`{video}.{itag}.m4a`),
+    /// with what it was fetched for beside it. A copy fetched for a lower quality setting, or
+    /// before Melo could pick a better format, is fetched again; until that works, for
+    /// instance offline, the copy at hand is played.
     pub fn audio(
         &self,
         video_id: &str,
@@ -275,16 +283,46 @@ impl YouTube {
             )));
         }
         fs::create_dir_all(&self.audio_dir)?;
-        let path = self.audio_dir.join(format!("{video_id}.m4a"));
-        let meta_path = path.with_extension("json");
-        if path.is_file() {
-            touch(&path);
-            return Ok(Audio {
-                loudness_db: read_loudness(&meta_path),
-                path,
-            });
+        let cached = cached(&self.audio_dir, video_id);
+        if let Some(copy) = &cached
+            && copy.meta.enough(quality)
+        {
+            touch(&copy.path);
+            return Ok(copy.audio());
         }
+        match self.fetch_audio(video_id, quality, progress, cancel) {
+            Ok(audio) => {
+                if let Some(old) = cached
+                    && old.path != audio.path
+                {
+                    // A copy that is playing right now can't be deleted on Windows; trimming
+                    // gets it later.
+                    remove_copy(&old.path);
+                }
+                self.trim_cache(&audio.path);
+                Ok(audio)
+            }
+            Err(Error::Cancelled) => Err(Error::Cancelled),
+            Err(e) => match cached {
+                Some(copy) => {
+                    warn!(video_id, error = %e, "no better copy of this song; playing the one in the cache");
+                    touch(&copy.path);
+                    Ok(copy.audio())
+                }
+                None => Err(e),
+            },
+        }
+    }
 
+    /// Asks YouTube for the song and downloads the chosen format, unless that very format is
+    /// already in the cache.
+    fn fetch_audio(
+        &self,
+        video_id: &str,
+        quality: Quality,
+        progress: &dyn Fn(u64, Option<u64>),
+        cancel: &AtomicBool,
+    ) -> Result<Audio> {
         let visitor = self.web_config().visitor_data;
         let mut failures = Vec::new();
         for client in stream::CLIENTS {
@@ -294,16 +332,21 @@ impl YouTube {
                     let format = stream::choose(&info.formats, quality).ok_or_else(|| {
                         Error::NoStream(format!("{} offered no AAC audio", client.name))
                     })?;
+                    let path = copy_path(&self.audio_dir, video_id, format);
                     let headers = [("User-Agent", client.user_agent)];
-                    let bytes = download::download(
-                        &self.http,
-                        &format.url,
-                        &headers,
-                        format.content_length,
-                        &path,
-                        progress,
-                        cancel,
-                    )?;
+                    let bytes = if path.is_file() {
+                        0
+                    } else {
+                        download::download(
+                            &self.http,
+                            &format.url,
+                            &headers,
+                            format.content_length,
+                            &path,
+                            progress,
+                            cancel,
+                        )?
+                    };
                     info!(
                         video_id,
                         client = client.name,
@@ -311,16 +354,10 @@ impl YouTube {
                         bytes,
                         "YouTube audio downloaded"
                     );
-                    Ok(info.loudness_db)
+                    Ok(save_copy(path, format.itag, info.loudness_db, quality))
                 });
             match attempt {
-                Ok(loudness_db) => {
-                    if let Some(db) = loudness_db {
-                        let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
-                    }
-                    self.trim_cache(&path);
-                    return Ok(Audio { path, loudness_db });
-                }
+                Ok(audio) => return Ok(audio),
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(e) => {
                     warn!(video_id, client = client.name, error = %e, "no stream from this client");
@@ -330,14 +367,8 @@ impl YouTube {
         }
         // The TV app answers for songs the others refuse, such as age-restricted ones for a
         // signed-in account, but its addresses have to be unscrambled first.
-        match self.tv_audio(video_id, quality, &path, progress, cancel) {
-            Ok(loudness_db) => {
-                if let Some(db) = loudness_db {
-                    let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
-                }
-                self.trim_cache(&path);
-                return Ok(Audio { path, loudness_db });
-            }
+        match self.tv_audio(video_id, quality, progress, cancel) {
+            Ok(audio) => return Ok(audio),
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => {
                 warn!(video_id, client = stream::TV.name, error = %e, "no stream from the TV app");
@@ -379,10 +410,9 @@ impl YouTube {
         &self,
         video_id: &str,
         quality: Quality,
-        path: &Path,
         progress: &dyn Fn(u64, Option<u64>),
         cancel: &AtomicBool,
-    ) -> Result<Option<f32>> {
+    ) -> Result<Audio> {
         let config = self.web_config();
         let player_id = match config.player_id {
             Some(id) => id,
@@ -407,6 +437,7 @@ impl YouTube {
         )?;
         let format = stream::choose(&info.formats, quality)
             .ok_or_else(|| Error::NoStream("the TV app offered no AAC audio".into()))?;
+        let path = copy_path(&self.audio_dir, video_id, format);
         let (n, sig) = stream::challenges(format);
         let n_list: Vec<&str> = n.as_deref().into_iter().collect();
         let sig_list: Vec<&str> = sig.as_deref().into_iter().collect();
@@ -424,15 +455,19 @@ impl YouTube {
             ("Origin", "https://www.youtube.com"),
             ("Referer", "https://www.youtube.com/"),
         ];
-        let bytes = download::download(
-            &self.http,
-            &url,
-            &headers,
-            format.content_length,
-            path,
-            progress,
-            cancel,
-        )?;
+        let bytes = if path.is_file() {
+            0
+        } else {
+            download::download(
+                &self.http,
+                &url,
+                &headers,
+                format.content_length,
+                &path,
+                progress,
+                cancel,
+            )?
+        };
         info!(
             video_id,
             client = stream::TV.name,
@@ -442,7 +477,7 @@ impl YouTube {
             signed_in = session.is_some(),
             "YouTube audio downloaded"
         );
-        Ok(info.loudness_db)
+        Ok(save_copy(path, format.itag, info.loudness_db, quality))
     }
 
     /// Gets YouTube's current player script ready for unscrambling, so the first song that
@@ -563,7 +598,7 @@ impl YouTube {
         };
         let mut files: Vec<(SystemTime, u64, PathBuf)> = dir
             .filter_map(|e| e.ok())
-            .filter(|e| e.path().extension().is_some_and(|x| x == "m4a"))
+            .filter(|e| is_song_file(&e.path()))
             .filter_map(|e| {
                 let meta = e.metadata().ok()?;
                 Some((meta.modified().ok()?, meta.len(), e.path()))
@@ -622,17 +657,142 @@ pub fn is_video_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// A copy of a song in the cache.
+#[derive(Debug)]
+struct CachedCopy {
+    path: PathBuf,
+    itag: Option<u32>,
+    meta: Meta,
+}
+
+impl CachedCopy {
+    fn audio(&self) -> Audio {
+        Audio {
+            path: self.path.clone(),
+            itag: self.itag,
+            loudness_db: self.meta.loudness_db,
+        }
+    }
+}
+
+/// What is kept beside a cached copy, in `{video}.{itag}.json`.
+#[derive(Debug, Default, PartialEq)]
+struct Meta {
+    loudness_db: Option<f32>,
+    /// The quality setting the copy was fetched for. Unknown for copies older Melo made.
+    quality: Option<Quality>,
+    /// [`stream::CHOICE_VERSION`] when the copy was fetched.
+    choice_version: u32,
+}
+
+impl Meta {
+    fn read(path: &Path) -> Self {
+        let Some(value) = fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        else {
+            return Self::default();
+        };
+        Self {
+            loudness_db: value["loudness_db"].as_f64().map(|v| v as f32),
+            quality: match value["quality"].as_str() {
+                Some("low") => Some(Quality::Low),
+                Some("normal") => Some(Quality::Normal),
+                Some("high") => Some(Quality::High),
+                _ => None,
+            },
+            choice_version: value["choice_version"].as_u64().unwrap_or(0) as u32,
+        }
+    }
+
+    fn write(&self, path: &Path) {
+        let quality = self.quality.map(|q| match q {
+            Quality::Low => "low",
+            Quality::Normal => "normal",
+            Quality::High => "high",
+        });
+        let value = serde_json::json!({
+            "loudness_db": self.loudness_db,
+            "quality": quality,
+            "choice_version": self.choice_version,
+        });
+        let _ = fs::write(path, value.to_string());
+    }
+
+    /// Whether the copy is as good as asking YouTube again would give.
+    fn enough(&self, quality: Quality) -> bool {
+        self.choice_version == stream::CHOICE_VERSION && self.quality.is_some_and(|q| q >= quality)
+    }
+}
+
+/// Where a song in a given format is cached.
+fn copy_path(dir: &Path, video_id: &str, format: &stream::AudioFormat) -> PathBuf {
+    dir.join(format!(
+        "{video_id}.{}.{}",
+        format.itag,
+        stream::extension(format)
+    ))
+}
+
+/// Notes what a fresh copy was fetched for and hands it to the player.
+fn save_copy(path: PathBuf, itag: u32, loudness_db: Option<f32>, quality: Quality) -> Audio {
+    Meta {
+        loudness_db,
+        quality: Some(quality),
+        choice_version: stream::CHOICE_VERSION,
+    }
+    .write(&path.with_extension("json"));
+    Audio {
+        path,
+        itag: Some(itag),
+        loudness_db,
+    }
+}
+
+/// Song files in the cache, as opposed to notes and unfinished downloads.
+fn is_song_file(path: &Path) -> bool {
+    path.extension().is_some_and(|x| x == "m4a" || x == "webm")
+}
+
+/// The best copy of `video_id` in the cache: one that is good enough for the highest
+/// setting, then the newest. Older Melo named copies `{video}.m4a`; those are found too.
+fn cached(dir: &Path, video_id: &str) -> Option<CachedCopy> {
+    let prefix = format!("{video_id}.");
+    fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|path| is_song_file(path))
+        .filter_map(|path| {
+            let name = path.file_name()?.to_str()?;
+            let rest = name.strip_prefix(&prefix)?;
+            let itag = match rest.split_once('.') {
+                Some((itag, _)) => Some(itag.parse::<u32>().ok()?),
+                None => None,
+            };
+            let modified = fs::metadata(&path).and_then(|m| m.modified()).ok();
+            let meta = Meta::read(&path.with_extension("json"));
+            Some((modified, CachedCopy { path, itag, meta }))
+        })
+        .max_by_key(|(modified, copy)| {
+            let current = copy.meta.choice_version == stream::CHOICE_VERSION;
+            (current.then_some(copy.meta.quality).flatten(), *modified)
+        })
+        .map(|(_, copy)| copy)
+}
+
+/// Deletes a cached copy and its notes.
+fn remove_copy(path: &Path) {
+    if fs::remove_file(path).is_ok() {
+        let _ = fs::remove_file(path.with_extension("json"));
+    }
+}
+
 /// Marks a cached song as just played, so trimming keeps it.
 fn touch(path: &Path) {
     if let Ok(file) = fs::File::options().append(true).open(path) {
         let _ = file.set_modified(SystemTime::now());
     }
-}
-
-fn read_loudness(meta: &Path) -> Option<f32> {
-    let text = fs::read_to_string(meta).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    value["loudness_db"].as_f64().map(|v| v as f32)
 }
 
 #[cfg(test)]
@@ -649,26 +809,136 @@ mod tests {
         assert!(!is_video_id("short"));
     }
 
+    /// Puts a copy in the cache as if it had been fetched for `quality`.
+    fn cache(dir: &Path, name: &str, quality: Option<Quality>, version: u32) -> PathBuf {
+        let path = dir.join(name);
+        fs::write(&path, b"audio").unwrap();
+        Meta {
+            loudness_db: Some(-2.5),
+            quality,
+            choice_version: version,
+        }
+        .write(&path.with_extension("json"));
+        path
+    }
+
     #[test]
     fn a_cached_song_is_used_without_the_network() {
         let dir = tempfile::tempdir().unwrap();
         let yt = YouTube::new(dir.path().to_path_buf(), u64::MAX);
-        fs::write(dir.path().join("dQw4w9WgXcQ.m4a"), b"audio").unwrap();
-        fs::write(
-            dir.path().join("dQw4w9WgXcQ.json"),
-            "{\"loudness_db\":-2.5}",
-        )
-        .unwrap();
+        let path = cache(
+            dir.path(),
+            "dQw4w9WgXcQ.251.webm",
+            Some(Quality::High),
+            stream::CHOICE_VERSION,
+        );
         let audio = yt
             .audio(
                 "dQw4w9WgXcQ",
-                Quality::High,
+                Quality::Normal,
                 &|_, _| {},
                 &AtomicBool::new(false),
             )
             .unwrap();
-        assert_eq!(audio.path, dir.path().join("dQw4w9WgXcQ.m4a"));
+        assert_eq!(audio.path, path);
+        assert_eq!(audio.itag, Some(251));
         assert_eq!(audio.loudness_db, Some(-2.5));
+    }
+
+    #[test]
+    fn notes_beside_a_copy_survive_a_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dQw4w9WgXcQ.140.json");
+        let meta = Meta {
+            loudness_db: Some(1.5),
+            quality: Some(Quality::Normal),
+            choice_version: 3,
+        };
+        meta.write(&path);
+        assert_eq!(Meta::read(&path), meta);
+        // Notes from older Melo only had the loudness.
+        fs::write(&path, "{\"loudness_db\":-4.0}").unwrap();
+        assert_eq!(
+            Meta::read(&path),
+            Meta {
+                loudness_db: Some(-4.0),
+                ..Meta::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_copy_is_only_enough_for_the_setting_it_was_fetched_for_or_lower() {
+        let fetched = |quality, choice_version| Meta {
+            loudness_db: None,
+            quality: Some(quality),
+            choice_version,
+        };
+        let now = stream::CHOICE_VERSION;
+        assert!(fetched(Quality::High, now).enough(Quality::High));
+        assert!(fetched(Quality::High, now).enough(Quality::Low));
+        assert!(fetched(Quality::Normal, now).enough(Quality::Normal));
+        assert!(!fetched(Quality::Normal, now).enough(Quality::High));
+        assert!(!fetched(Quality::Low, now).enough(Quality::Normal));
+        // Melo has learnt a better format since, so it is worth asking again.
+        assert!(!fetched(Quality::High, now - 1).enough(Quality::High));
+        // Copies from older Melo say nothing, so they get one upgrade.
+        assert!(!Meta::default().enough(Quality::Low));
+    }
+
+    #[test]
+    fn the_best_copy_of_a_song_is_found_by_its_video_and_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = stream::CHOICE_VERSION;
+        assert!(cached(dir.path(), "dQw4w9WgXcQ").is_none());
+
+        // A copy from older Melo is found, and its format is unknown.
+        let old = cache(dir.path(), "dQw4w9WgXcQ.m4a", None, 0);
+        let copy = cached(dir.path(), "dQw4w9WgXcQ").unwrap();
+        assert_eq!((copy.path, copy.itag), (old, None));
+
+        let low = cache(dir.path(), "dQw4w9WgXcQ.139.m4a", Some(Quality::Low), now);
+        assert_eq!(cached(dir.path(), "dQw4w9WgXcQ").unwrap().path, low);
+        let high = cache(dir.path(), "dQw4w9WgXcQ.251.webm", Some(Quality::High), now);
+        let copy = cached(dir.path(), "dQw4w9WgXcQ").unwrap();
+        assert_eq!((copy.path, copy.itag), (high, Some(251)));
+
+        // Other songs, unfinished downloads and stray files are not copies of this one.
+        cache(dir.path(), "aaaaaaaaaaa.141.m4a", Some(Quality::High), now);
+        fs::write(dir.path().join("bbbbbbbbbbb.140.part"), b"half").unwrap();
+        fs::write(dir.path().join("bbbbbbbbbbb.x.m4a"), b"odd").unwrap();
+        assert!(cached(dir.path(), "bbbbbbbbbbb").is_none());
+    }
+
+    #[test]
+    fn a_new_copy_is_named_after_its_format() {
+        let dir = Path::new("/cache");
+        let format = |itag, mime: &str| stream::AudioFormat {
+            itag,
+            url: String::new(),
+            mime_type: mime.into(),
+            bitrate: 0,
+            content_length: None,
+            drc: false,
+            default_track: true,
+            scrambled: None,
+        };
+        assert_eq!(
+            copy_path(
+                dir,
+                "dQw4w9WgXcQ",
+                &format(140, "audio/mp4; codecs=\"mp4a.40.2\"")
+            ),
+            dir.join("dQw4w9WgXcQ.140.m4a")
+        );
+        assert_eq!(
+            copy_path(
+                dir,
+                "dQw4w9WgXcQ",
+                &format(251, "audio/webm; codecs=\"opus\"")
+            ),
+            dir.join("dQw4w9WgXcQ.251.webm")
+        );
     }
 
     #[test]
@@ -676,8 +946,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let yt = YouTube::new(dir.path().to_path_buf(), 10);
         let now = SystemTime::now();
-        for (i, name) in ["old", "mid", "new"].iter().enumerate() {
-            let path = dir.path().join(format!("{name}.m4a"));
+        // Opus copies count towards the limit as much as AAC ones.
+        for (i, name) in ["old.m4a", "mid.webm", "new.m4a"].iter().enumerate() {
+            let path = dir.path().join(name);
             fs::write(&path, [0u8; 6]).unwrap();
             let file = fs::File::options().append(true).open(&path).unwrap();
             file.set_modified(now - Duration::from_secs(100 - i as u64 * 10))
@@ -687,7 +958,7 @@ mod tests {
         yt.trim_cache(&dir.path().join("new.m4a"));
         assert!(!dir.path().join("old.m4a").exists());
         assert!(!dir.path().join("old.json").exists());
-        assert!(!dir.path().join("mid.m4a").exists());
+        assert!(!dir.path().join("mid.webm").exists());
         assert!(dir.path().join("new.m4a").exists());
     }
 }

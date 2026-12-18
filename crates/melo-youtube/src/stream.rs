@@ -157,8 +157,8 @@ pub struct PlayerInfo {
     pub duration_ms: Option<u64>,
 }
 
-/// How good a stream to pick.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How good a stream to pick. Ordered from worst to best.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Quality {
     /// About 48 kbps.
     Low,
@@ -410,6 +410,19 @@ fn encode(text: &str) -> String {
 /// YouTube sends large numbers as strings.
 fn number(v: &Value) -> Option<u64> {
     v.as_u64().or_else(|| v.as_str()?.parse().ok())
+}
+
+/// Bumped whenever [`choose`] learns to pick formats it could not before, so songs cached
+/// with an older choice are fetched once more, at the better quality.
+pub(crate) const CHOICE_VERSION: u32 = 1;
+
+/// The file extension for a stream's container.
+pub(crate) fn extension(format: &AudioFormat) -> &'static str {
+    if format.mime_type.starts_with("audio/webm") {
+        "webm"
+    } else {
+        "m4a"
+    }
 }
 
 /// Picks the stream to play from what YouTube offered.
