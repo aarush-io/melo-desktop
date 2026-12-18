@@ -481,7 +481,7 @@ pub async fn youtube_session(app: AppHandle) -> CommandResult<YouTubeSession> {
 
 /// Opens Google's sign-in page in its own window.
 #[tauri::command]
-pub fn youtube_sign_in(app: AppHandle) -> CommandResult<()> {
+pub async fn youtube_sign_in(app: AppHandle) -> CommandResult<()> {
     crate::youtube_session::open_sign_in(&app).map_err(|e| CommandError::Window(e.to_string()))
 }
 

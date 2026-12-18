@@ -22,11 +22,10 @@ use crate::youtube::YouTubeService;
 const SIGN_IN_WINDOW: &str = "youtube-sign-in";
 const REFRESH_WINDOW: &str = "youtube-refresh";
 const MUSIC_URL: &str = "https://music.youtube.com/";
-const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F";
+const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
 /// Google turns away sign-ins from pages it thinks are embedded in an app, so the window says
 /// it is a desktop browser.
-const BROWSER_USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
+const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36 Edg/138.0.0.0";
 const KEYCHAIN_SERVICE: &str = "Melo Desktop";
 const KEYCHAIN_ENTRY: &str = "YouTube Music session key";
 /// Marks the session file's format.
