@@ -150,7 +150,6 @@ impl Decoder {
     /// the point it will let us seek to, step back until a seek works, so the rest of the song
     /// is not thrown away because of a wrong length.
     pub fn seek(&mut self, ms: u64) -> Result<u64, Error> {
-        let target_frame = ms * u64::from(self.sample_rate) / 1000;
         let mut at = ms;
         let seeked = loop {
             let tried = self.format.seek(
@@ -163,12 +162,12 @@ impl Decoder {
             match tried {
                 Ok(seeked) => break seeked,
                 Err(SymphoniaError::SeekError(SeekErrorKind::OutOfRange)) => {
-                    let inside = self.duration_ms().is_some_and(|d| at < d);
-                    if inside && at >= SEEK_BACKOFF_MS {
-                        at -= SEEK_BACKOFF_MS;
-                    } else {
-                        self.past_end = true;
-                        return Ok(target_frame);
+                    match back_off(at, self.duration_ms()) {
+                        Some(earlier) => at = earlier,
+                        None => {
+                            self.past_end = true;
+                            return Ok(self.ms_to_frame(ms));
+                        }
                     }
                 }
                 Err(e) => return Err(decode_error(e)),
@@ -176,9 +175,15 @@ impl Decoder {
         };
         self.past_end = false;
         self.decoder.reset();
+        // Land where the seek worked, which is earlier than asked for after a back-off.
+        let target_frame = self.ms_to_frame(at);
         let actual_frame = self.ts_to_frame(seeked.actual_ts);
         self.skip_frames = target_frame.saturating_sub(actual_frame);
         Ok(target_frame.max(actual_frame))
+    }
+
+    fn ms_to_frame(&self, ms: u64) -> u64 {
+        ms * u64::from(self.sample_rate) / 1000
     }
 
     fn ts_to_frame(&self, ts: Timestamp) -> u64 {
@@ -214,6 +219,14 @@ fn decode_error(e: SymphoniaError) -> Error {
     }
 }
 
+/// Where to try next after the file refused a seek to `at` as out of range. A point inside the
+/// length the file claims steps back a little, down to the very start; anything else is past
+/// the end, and `None` says so.
+fn back_off(at: u64, duration_ms: Option<u64>) -> Option<u64> {
+    let inside = duration_ms.is_some_and(|d| at < d);
+    (inside && at > 0).then_some(at.saturating_sub(SEEK_BACKOFF_MS))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,5 +243,33 @@ mod tests {
         let mut out = Vec::new();
         to_stereo(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 6, &mut out);
         assert_eq!(out, vec![1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_refused_seek_inside_the_length_steps_back() {
+        assert_eq!(back_off(30_000, Some(214_000)), Some(29_000));
+        assert_eq!(back_off(400, Some(214_000)), Some(0));
+    }
+
+    #[test]
+    fn a_refused_seek_past_the_end_gives_up() {
+        assert_eq!(back_off(214_000, Some(214_000)), None);
+        assert_eq!(back_off(300_000, Some(214_000)), None);
+        // Without a length there is no way to tell, so the track ends.
+        assert_eq!(back_off(30_000, None), None);
+        // Nothing earlier than the start to try.
+        assert_eq!(back_off(0, Some(214_000)), None);
+    }
+
+    #[test]
+    fn stepping_back_always_stops() {
+        let mut at = 5_500;
+        let mut tries = 0;
+        while let Some(earlier) = back_off(at, Some(214_000)) {
+            assert!(earlier < at);
+            at = earlier;
+            tries += 1;
+        }
+        assert_eq!((at, tries), (0, 6));
     }
 }
