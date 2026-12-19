@@ -149,3 +149,34 @@ mod tests {
         assert!(!is_audio_file(Path::new("noext")));
     }
 }
+
+/// Lyrics kept with a local song: an `.lrc` file of the same name beside it, else the
+/// lyrics tag inside the file. The text may be LRC with timings or plain words.
+pub fn read_lyrics(path: &Path) -> Option<String> {
+    let lrc = path.with_extension("lrc");
+    if let Ok(text) = std::fs::read_to_string(&lrc)
+        && !text.trim().is_empty()
+    {
+        return Some(text);
+    }
+    let file = lofty::read_from_path(path).ok()?;
+    file.tags()
+        .iter()
+        .find_map(|t| t.get_string(ItemKey::Lyrics).map(str::to_owned))
+        .filter(|s| !s.trim().is_empty())
+}
+
+#[cfg(test)]
+mod lyrics_tests {
+    use super::*;
+
+    #[test]
+    fn an_lrc_file_beside_the_song_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        let song = dir.path().join("song.flac");
+        std::fs::write(&song, b"not really flac").unwrap();
+        assert_eq!(read_lyrics(&song), None);
+        std::fs::write(dir.path().join("song.lrc"), "[00:01.00]Hi").unwrap();
+        assert_eq!(read_lyrics(&song).as_deref(), Some("[00:01.00]Hi"));
+    }
+}

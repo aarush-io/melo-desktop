@@ -5,21 +5,37 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod crash;
+mod discord;
 mod library;
+mod links;
 mod logging;
+mod lyrics;
 mod media_controls;
 mod playback;
 mod state;
+mod stats;
 mod tray;
+mod updates;
 mod youtube;
 mod youtube_session;
 
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
 use tracing::{error, info, warn};
 
 fn main() {
-    let result = tauri::Builder::default()
+    let app = tauri::Builder::default()
+        // First, so a second launch hands over its link and quits before doing anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            info!("Melo was started again; showing the open window");
+            links::show_main(app);
+            // On Windows and Linux a clicked link arrives as an argument of the new launch.
+            links::open(app, argv.into_iter().filter(|a| a.starts_with("melo://")));
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(library::ART_SCHEME, |ctx, request| {
             let app = ctx.app_handle();
             let art_dir = app.state::<state::AppState>().paths.art_dir();
@@ -32,6 +48,8 @@ fn main() {
 
             let db_path = paths.database();
             let art_dir = paths.art_dir();
+            app.manage(lyrics::LyricsService::new());
+            app.manage(updates::Updates::default());
             app.manage(youtube::YouTubeService::new(
                 paths.youtube_dir(),
                 art_dir.clone(),
@@ -47,6 +65,7 @@ fn main() {
                 .settings()
                 .unwrap_or_default();
             app.manage(state);
+            app.manage(discord::Discord::start(settings.discord_presence));
 
             let library = library::LibraryService::start(app.handle().clone(), db_path, art_dir);
             // Pick up files added or changed while Melo was closed.
@@ -65,6 +84,21 @@ fn main() {
                 warn!(error = %e, "no tray icon");
             }
             media_controls::init(app.handle());
+            stats::start(app.handle().clone());
+            updates::check_in_background(app.handle().clone());
+
+            // Links clicked while Melo runs, and the one it was started with.
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                links::open(&handle, event.urls().into_iter().map(|u| u.to_string()));
+            });
+            #[cfg(any(windows, target_os = "linux"))]
+            if let Err(e) = app.deep_link().register_all() {
+                warn!(error = %e, "could not register melo:// links");
+            }
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                links::open(app.handle(), urls.into_iter().map(|u| u.to_string()));
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -113,6 +147,15 @@ fn main() {
             commands::set_volume,
             commands::set_shuffle,
             commands::set_repeat,
+            commands::set_sleep_timer,
+            commands::lyrics,
+            commands::cover_colour,
+            commands::crash_report,
+            commands::dismiss_crash,
+            commands::export_logs,
+            commands::check_update,
+            commands::install_update,
+            commands::youtube_play_id,
             commands::youtube_search,
             commands::youtube_suggestions,
             commands::youtube_browse,
@@ -126,11 +169,18 @@ fn main() {
             commands::youtube_accounts,
             commands::youtube_use_account,
         ])
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
-    if let Err(e) = result {
-        error!(error = %e, "Melo stopped with an error");
-        eprintln!("Melo stopped with an error: {e}");
-        std::process::exit(1);
+    match app {
+        Ok(app) => app.run(|app, event| {
+            if let RunEvent::Exit = event {
+                stats::leave(app);
+            }
+        }),
+        Err(e) => {
+            error!(error = %e, "Melo stopped with an error");
+            eprintln!("Melo stopped with an error: {e}");
+            std::process::exit(1);
+        }
     }
 }

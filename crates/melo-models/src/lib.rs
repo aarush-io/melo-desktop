@@ -4,12 +4,16 @@
 //! other crate (and the Tauri shell) can depend on it freely.
 
 pub mod library;
+pub mod link;
+pub mod lyrics;
 pub mod player;
 pub mod settings;
 pub mod youtube;
 
 pub use library::{Album, Folder, ScanProgress, Track};
-pub use player::{PlaybackStatus, PlayerState, QueueView, Repeat};
+pub use link::MeloLink;
+pub use lyrics::{LyricLine, LyricWord, Lyrics, LyricsSource};
+pub use player::{PlaybackStatus, PlayerState, QueueView, Repeat, SleepTimer};
 pub use settings::{Settings, StreamQuality, Theme};
 pub use youtube::{
     YouTubeAccount, YouTubeBrowse, YouTubeCard, YouTubeCardKind, YouTubeHeader, YouTubeItem,

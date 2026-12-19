@@ -80,16 +80,6 @@ button.secondary:disabled {
   color: var(--text-primary);
 }
 
-.error-box {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, #e5484d 15%, transparent);
-}
-
 .quiet {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -124,4 +114,325 @@ button.secondary:disabled {
 .link:hover {
   text-decoration: underline;
   color: var(--text-primary);
+}
+
+/* ---------------------------------------------------------------------------------------
+ * Screens. Every screen and page uses these, so titles, spacing and headers match.
+ */
+
+.screen-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.screen-stack > p {
+  margin: 0;
+}
+
+.screen-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.screen-head h1 {
+  flex: 1;
+  font-size: var(--text-2xl);
+}
+
+.section-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: var(--space-5) 0 var(--space-2);
+}
+
+/* Album, artist and playlist headers, from any source. */
+.detail-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-5);
+}
+
+.detail-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.detail-info h1 {
+  font-size: var(--text-2xl);
+}
+
+.detail-info p {
+  margin: 0;
+}
+
+.kind-label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.detail-by {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+
+.detail-sub {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* Tiles in a grid: albums, playlists and artists. */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--space-5) var(--space-4);
+}
+
+/* An empty screen that says what to do. */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-7) auto;
+  max-width: 420px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.empty-state h2 {
+  color: var(--text-primary);
+  font-size: var(--text-xl);
+}
+
+.empty-state p {
+  margin: 0;
+}
+
+/* Grouped rows, as on the Settings screen. */
+.card-group {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  margin: 0;
+}
+
+.card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.card-row:last-child {
+  border-bottom: none;
+}
+
+.card-row small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------------------------------------------------------------------------------------
+ * Controls.
+ */
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.icon-button.on {
+  color: var(--accent);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.text-button {
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.text-button:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+select,
+input[type="text"],
+input[type="search"],
+input[type="url"],
+input[type="number"] {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------------------------------------------------------------------------------------
+ * Notices: errors, and news such as an update.
+ */
+
+.error-box,
+.notice-box {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+}
+
+.error-box {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+}
+
+.notice-box {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.error-box .grow,
+.notice-box .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------------------------------
+ * Side panels beside the content: the queue and lyrics.
+ */
+
+.side-panel {
+  grid-area: panel;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-1);
+  border-left: 1px solid var(--border);
+}
+
+.side-panel > header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3) var(--space-3) var(--space-4);
+}
+
+.side-panel > header h2 {
+  font-size: var(--text-lg);
+}
+
+.side-panel > header .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.side-panel .panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.side-panel .panel-empty {
+  padding: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---------------------------------------------------------------------------------------
+ * Menus that open from a button.
+ */
+
+.menu {
+  position: absolute;
+  z-index: 20;
+  min-width: 200px;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-1), 0 12px 32px rgb(0 0 0 / 20%);
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--surface-2);
+}
+
+.menu button.selected {
+  color: var(--accent);
+}
+
+.menu hr {
+  margin: var(--space-1) 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.menu .menu-label {
+  padding: var(--space-1) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }

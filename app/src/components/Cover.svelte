@@ -36,7 +36,7 @@
       onerror={() => (failed = true)}
     />
   {:else}
-    <Icon name="note" size={size === "fill" ? 40 : Math.max(16, size * 0.4)} />
+    <Icon name={round ? "user" : "note"} size={size === "fill" ? 40 : Math.max(16, size * 0.4)} />
   {/if}
 </div>
 

@@ -2,8 +2,8 @@
 //! `app/src/lib/types.ts` in step with these types.
 
 use melo_models::{
-    Album, Folder, PlayerState, QueueView, Repeat, Settings, Track, YouTubeAccount, YouTubeBrowse,
-    YouTubeMore, YouTubePage, YouTubeSearchFilter, YouTubeSession, YouTubeSong,
+    Album, Folder, Lyrics, PlayerState, QueueView, Repeat, Settings, Track, YouTubeAccount,
+    YouTubeBrowse, YouTubeMore, YouTubePage, YouTubeSearchFilter, YouTubeSession, YouTubeSong,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -29,6 +29,8 @@ pub enum CommandError {
     Stopped,
     #[error("could not open the window: {0}")]
     Window(String),
+    #[error("{0}")]
+    Message(String),
 }
 
 impl Serialize for CommandError {
@@ -59,6 +61,9 @@ pub fn save_settings<R: Runtime>(
         settings.shuffle = now.shuffle;
         settings.repeat = now.repeat;
         playback.player.set_normalize(settings.normalize_volume);
+    }
+    if let Some(discord) = app.try_state::<crate::discord::Discord>() {
+        discord.set_enabled(settings.discord_presence);
     }
     let mut db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
     db.save_settings(&settings)
@@ -322,6 +327,186 @@ pub fn set_repeat(
     update_settings(&state, |s| s.repeat = repeat)
 }
 
+/// Starts a sleep timer: pause after `minutes`, or with `end_of_track` stop when the song
+/// ends. Neither cancels it.
+#[tauri::command]
+pub fn set_sleep_timer(playback: State<'_, Playback>, minutes: Option<u32>, end_of_track: bool) {
+    use melo_player::SleepRequest;
+    let request = if end_of_track {
+        Some(SleepRequest::EndOfTrack)
+    } else {
+        minutes
+            .filter(|m| *m > 0)
+            .map(|m| SleepRequest::After(std::time::Duration::from_secs(u64::from(m) * 60)))
+    };
+    info!(?request, "sleep timer");
+    playback.player.set_sleep_timer(request);
+}
+
+// Lyrics and covers
+
+/// Lyrics for a song, from the first source that has them. `None` when none do.
+#[tauri::command]
+pub async fn lyrics(app: AppHandle, track: Track) -> CommandResult<Option<Lyrics>> {
+    tauri::async_runtime::spawn_blocking(move || crate::lyrics::find(&app, &track))
+        .await
+        .map_err(|_| CommandError::Stopped)
+}
+
+/// The colour that stands for a cover in the art cache, as `#rrggbb`.
+#[tauri::command]
+pub async fn cover_colour(app: AppHandle, art: String) -> CommandResult<Option<String>> {
+    // Only plain names from the art cache; never a path.
+    if art.is_empty() || !art.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+        return Ok(None);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        if let Ok(Some(hex)) = state
+            .db
+            .lock()
+            .map_err(|_| CommandError::Poisoned)?
+            .cached::<String>("colour", &art, i64::MAX)
+        {
+            return Ok(Some(hex));
+        }
+        let Some([r, g, b]) = melo_library::cover_colour(&state.paths.art_dir().join(&art)) else {
+            return Ok(None);
+        };
+        let hex = format!("#{r:02x}{g:02x}{b:02x}");
+        let _ = state
+            .db
+            .lock()
+            .map_err(|_| CommandError::Poisoned)?
+            .put_cached("colour", &art, &hex);
+        Ok(Some(hex))
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+}
+
+// Crash reports, logs and updates
+
+/// The newest crash report since the user last dismissed one.
+#[tauri::command]
+pub fn crash_report(state: State<'_, AppState>) -> CommandResult<Option<crate::crash::CrashInfo>> {
+    let seen = state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .cached::<u64>("app", "crash_seen", i64::MAX)?
+        .unwrap_or(0);
+    Ok(crate::crash::last_crash(&state.paths.log_dir, seen))
+}
+
+#[tauri::command]
+pub fn dismiss_crash(state: State<'_, AppState>, at: u64) -> CommandResult<()> {
+    state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .put_cached("app", "crash_seen", &at)?;
+    Ok(())
+}
+
+/// Asks where to save, then zips the logs, crash reports and a description of this computer.
+/// Returns where it was saved, or `None` if the user cancelled.
+#[tauri::command]
+pub async fn export_logs(app: AppHandle) -> CommandResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let day = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() / 86_400);
+    let picked = {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .set_title("Save Melo's logs")
+                .set_file_name(format!("melo-logs-{day}.zip"))
+                .add_filter("Zip archive", &["zip"])
+                .blocking_save_file()
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let report = about_this_computer(&app);
+    let log_dir = app.state::<AppState>().paths.log_dir.clone();
+    let out = path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::crash::write_bundle(&out, &log_dir, &report)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+    .map_err(|e| CommandError::Message(format!("could not save the logs: {e}")))?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// What a bug report needs to know about this computer and this copy of Melo. Nothing
+/// about the account or the music.
+fn about_this_computer(app: &AppHandle) -> String {
+    let state = app.state::<AppState>();
+    let settings = serde_json::to_string_pretty(&state.settings()).unwrap_or_default();
+    let schema = state
+        .db
+        .lock()
+        .ok()
+        .and_then(|db| db.schema_version().ok())
+        .unwrap_or(0);
+    let player = app.try_state::<Playback>().map(|p| p.player.state());
+    format!(
+        "Melo {version}\nSystem: {os} {arch} ({family})\nDatabase schema: {schema}\n\
+         Player: {status}\nYouTube Music signed in: {signed_in}\n\nSettings:\n{settings}\n",
+        version = env!("CARGO_PKG_VERSION"),
+        os = std::env::consts::OS,
+        arch = std::env::consts::ARCH,
+        family = std::env::consts::FAMILY,
+        status = player.as_ref().map_or("not started".into(), |p| format!(
+            "{:?}, error: {:?}",
+            p.status, p.error
+        )),
+        signed_in = app
+            .try_state::<YouTubeService>()
+            .is_some_and(|y| y.yt.signed_in()),
+    )
+}
+
+#[derive(Debug, Serialize)]
+pub struct UpdateState {
+    configured: bool,
+    available: Option<crate::updates::UpdateInfo>,
+}
+
+/// Looks for a new version of Melo.
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> CommandResult<UpdateState> {
+    if !crate::updates::configured(&app) {
+        return Ok(UpdateState {
+            configured: false,
+            available: None,
+        });
+    }
+    let available = crate::updates::check(&app)
+        .await
+        .map_err(|e| CommandError::Message(format!("could not look for updates: {e}")))?;
+    Ok(UpdateState {
+        configured: true,
+        available,
+    })
+}
+
+/// Installs the update the last check found and restarts Melo.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> CommandResult<()> {
+    crate::updates::install(&app)
+        .await
+        .map_err(|e| CommandError::Message(format!("could not install the update: {e}")))
+}
+
 // YouTube Music
 
 /// Runs blocking YouTube work off the UI thread.
@@ -446,6 +631,28 @@ pub async fn youtube_play_playlist(
         start = random_index(tracks.len());
     }
     hand_to_player(&handle, tracks, start, action);
+    Ok(())
+}
+
+/// Plays a song known only by its video id, as a `melo://play` link gives it, followed by
+/// songs like it.
+#[tauri::command]
+pub async fn youtube_play_id(app: AppHandle, video_id: String) -> CommandResult<()> {
+    if !melo_youtube::is_video_id(&video_id) {
+        return Err(CommandError::Gone);
+    }
+    let handle = app.clone();
+    let id = video_id.clone();
+    let (songs, _) = youtube(app, "radio", move |s| {
+        s.yt.queue(Some(&id), Some(&format!("RDAMVM{id}")))
+    })
+    .await?;
+    let start = songs
+        .iter()
+        .position(|s| s.video_id == video_id)
+        .unwrap_or(0);
+    let tracks = songs.iter().map(crate::youtube::queued_track).collect();
+    hand_to_player(&handle, tracks, start, YouTubeAction::Play);
     Ok(())
 }
 

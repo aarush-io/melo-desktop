@@ -16,6 +16,10 @@ export interface Settings {
   volume: number;
   shuffle: boolean;
   repeat: Repeat;
+  /** Count this app in Melo's live listener count. */
+  live_count: boolean;
+  /** Look for a new version at start. */
+  check_updates: boolean;
 }
 
 export interface AppInfo {
@@ -36,6 +40,8 @@ export const defaultSettings: Settings = {
   volume: 100,
   shuffle: false,
   repeat: "off",
+  live_count: true,
+  check_updates: true,
 };
 
 export type Repeat = "off" | "all" | "one";
@@ -101,7 +107,10 @@ export interface PlayerState {
   error: string | null;
   /** The current song is being fetched before it can play. */
   loading: boolean;
+  sleep_timer: SleepTimer | null;
 }
+
+export type SleepTimer = { kind: "at"; ends_at_ms: number } | { kind: "end_of_track" };
 
 export interface QueueView {
   tracks: Track[];
@@ -119,7 +128,51 @@ export const emptyPlayerState: PlayerState = {
   queue_len: 0,
   error: null,
   loading: false,
+  sleep_timer: null,
 };
+
+export type LyricsSource = "lrclib" | "you_tube_music" | "file";
+
+export interface LyricWord {
+  start_ms: number;
+  text: string;
+}
+
+export interface LyricLine {
+  start_ms: number;
+  text: string;
+  words?: LyricWord[];
+}
+
+export interface Lyrics {
+  source: LyricsSource;
+  synced: LyricLine[];
+  plain: string | null;
+  instrumental: boolean;
+  credit: string | null;
+}
+
+export type MeloLink =
+  | { kind: "together"; code: string; server: string | null }
+  | { kind: "play"; video_id: string }
+  | { kind: "browse"; browse_id: string }
+  | { kind: "search"; query: string };
+
+export interface CrashInfo {
+  /** Unix seconds. */
+  at: number;
+  summary: string;
+}
+
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+}
+
+export interface UpdateState {
+  configured: boolean;
+  available: UpdateInfo | null;
+}
 
 /** A name that may link to a page, such as an artist credited on a song. */
 export interface YouTubeLink {
@@ -233,3 +286,6 @@ export interface DownloadProgress {
   received: number;
   total: number | null;
 }
+
+/** The side panels beside the content. */
+export type Panel = "queue" | "lyrics";

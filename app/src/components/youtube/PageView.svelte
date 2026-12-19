@@ -76,9 +76,9 @@
   }
 </script>
 
-<div class="page">
+<div class="page screen-stack">
   {#if header}
-    <header class="head" class:artist={page.kind === "artist"}>
+    <header class="detail-head" class:artist={page.kind === "artist"}>
       {#if header.thumbnail && !artFailed}
         <img
           onerror={() => (artFailed = true)}
@@ -89,11 +89,11 @@
           referrerpolicy="no-referrer"
         />
       {/if}
-      <div class="info">
-        {#if kindLabel[page.kind]}<span class="kind">{kindLabel[page.kind]}</span>{/if}
+      <div class="detail-info">
+        {#if kindLabel[page.kind]}<span class="kind-label">{kindLabel[page.kind]}</span>{/if}
         <h1>{header.title}</h1>
         {#if header.artists.length > 0}
-          <p class="by">
+          <p class="detail-by">
             {#each header.artists as artist, i (i)}
               {#if i > 0}<span>, </span>{/if}
               {#if artist.browse_id}
@@ -106,10 +106,10 @@
             {/each}
           </p>
         {/if}
-        {#if header.subtitle}<p class="sub">{header.subtitle}</p>{/if}
-        {#if header.second_subtitle}<p class="sub">{header.second_subtitle}</p>{/if}
+        {#if header.subtitle}<p class="detail-sub">{header.subtitle}</p>{/if}
+        {#if header.second_subtitle}<p class="detail-sub">{header.second_subtitle}</p>{/if}
         {#if header.description}<p class="description">{header.description}</p>{/if}
-        <div class="actions">
+        <div class="detail-actions">
           {#if header.play_playlist_id}
             <button class="primary" onclick={() => youtube.playPlaylist(header.play_playlist_id!, "play")}
               ><Icon name="play" size={18} /> Play</button
@@ -177,22 +177,10 @@
 </div>
 
 <style>
-  .page {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
-  }
-
-  .head {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--space-5);
-  }
-
   .art {
     flex: none;
-    width: 200px;
-    height: 200px;
+    width: var(--detail-art);
+    height: var(--detail-art);
     object-fit: cover;
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-1);
@@ -200,38 +188,6 @@
 
   .art.round {
     border-radius: 50%;
-  }
-
-  .info {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-
-  .kind {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-
-  h1 {
-    font-size: var(--text-2xl);
-  }
-
-  p {
-    margin: 0;
-  }
-
-  .by {
-    color: var(--text-primary);
-    font-weight: var(--weight-medium);
-  }
-
-  .sub {
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
   }
 
   .description {
@@ -243,13 +199,6 @@
     line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
   }
 
   .chips {

@@ -9,9 +9,9 @@
 use std::collections::HashSet;
 
 use melo_models::{
-    YouTubeAccount, YouTubeBrowse, YouTubeCard, YouTubeCardKind, YouTubeHeader, YouTubeItem,
-    YouTubeLink, YouTubeMore, YouTubePage, YouTubePageKind, YouTubeShelf, YouTubeShelfStyle,
-    YouTubeSong,
+    Lyrics, LyricsSource, YouTubeAccount, YouTubeBrowse, YouTubeCard, YouTubeCardKind,
+    YouTubeHeader, YouTubeItem, YouTubeLink, YouTubeMore, YouTubePage, YouTubePageKind,
+    YouTubeShelf, YouTubeShelfStyle, YouTubeSong,
 };
 use serde_json::Value;
 
@@ -977,6 +977,41 @@ pub(crate) fn watch_queue(root: &Value) -> (Vec<YouTubeSong>, Option<String>) {
         .and_then(|c| c.values().find_map(|d| d["continuation"].as_str()))
         .map(str::to_string);
     (songs, next)
+}
+
+/// The page with a song's lyrics, from the "Lyrics" tab of its "up next" reply. `None`
+/// when YouTube Music has no lyrics for it.
+pub(crate) fn lyrics_browse_id(root: &Value) -> Option<String> {
+    let mut tabs = Vec::new();
+    collect(root, "tabRenderer", &mut tabs);
+    tabs.iter()
+        .filter(|t| !t["unselectable"].as_bool().unwrap_or(false))
+        .filter_map(|t| t["endpoint"]["browseEndpoint"].as_object())
+        .find(|b| {
+            b.get("browseId")
+                .and_then(Value::as_str)
+                .is_some_and(|id| id.starts_with("MPLY"))
+        })
+        .and_then(|b| b["browseId"].as_str())
+        .map(str::to_string)
+}
+
+/// The lyrics page: plain words and the line that credits their source.
+pub(crate) fn lyrics(root: &Value) -> Option<Lyrics> {
+    let mut shelves = Vec::new();
+    collect(root, "musicDescriptionShelfRenderer", &mut shelves);
+    let shelf = shelves.first()?;
+    let plain = shelf["description"]["runs"]
+        .as_array()
+        .map(|runs| join(runs))
+        .filter(|t| !t.trim().is_empty())?;
+    Some(Lyrics {
+        source: LyricsSource::YouTubeMusic,
+        synced: Vec::new(),
+        plain: Some(plain.trim().to_string()),
+        instrumental: false,
+        credit: text(&shelf["footer"]),
+    })
 }
 
 /// The suggestions shown while typing a search.

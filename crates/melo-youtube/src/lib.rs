@@ -192,6 +192,19 @@ impl YouTube {
         self.with_client(|c| Ok(parse::suggestions(&c.suggestions(input)?)))
     }
 
+    /// YouTube Music's lyrics for a song, as plain text. `None` when it has none.
+    pub fn lyrics(&self, video_id: &str) -> Result<Option<melo_models::Lyrics>> {
+        if !is_video_id(video_id) {
+            return Ok(None);
+        }
+        self.with_client(|c| {
+            let Some(id) = parse::lyrics_browse_id(&c.next(Some(video_id), None)?) else {
+                return Ok(None);
+            };
+            Ok(parse::lyrics(&c.browse(&id, None)?))
+        })
+    }
+
     /// A page: home, a mood, an album, artist or playlist, or part of the library.
     pub fn browse(&self, page: &YouTubeBrowse) -> Result<YouTubePage> {
         if !is_browse_id(&page.browse_id) {

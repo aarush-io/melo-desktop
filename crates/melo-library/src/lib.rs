@@ -4,6 +4,8 @@
 //! are plain SQL files in `migrations/`, applied in order when the database
 //! opens. The local music library lives here too.
 
+mod cache;
+mod colour;
 mod db;
 mod error;
 mod library;
@@ -11,6 +13,7 @@ mod migrations;
 mod settings;
 pub mod tags;
 
+pub use colour::cover_colour;
 pub use db::Database;
 pub use error::{Error, Result};
 pub use library::save_art;

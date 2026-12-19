@@ -20,20 +20,20 @@
   }
 </script>
 
-<aside class="queue" aria-label="Queue">
+<aside class="side-panel" aria-label="Queue">
   <header>
     <h2>Queue</h2>
-    <span class="count">{upNext} up next</span>
+    <span class="count grow">{upNext} up next</span>
     {#if queue.tracks.length > 0}
-      <button class="text" onclick={() => player.clear()}>Clear</button>
+      <button class="text-button" onclick={() => player.clear()}>Clear</button>
     {/if}
-    <button class="icon" title="Close" onclick={onclose}><Icon name="close" size={18} /></button>
+    <button class="icon-button" title="Close" onclick={onclose}><Icon name="close" size={18} /></button>
   </header>
 
   {#if queue.tracks.length === 0}
-    <p class="empty">Play an album or song and it shows up here.</p>
+    <p class="panel-empty">Play an album or song and it shows up here.</p>
   {:else}
-    <ol>
+    <ol class="panel-body">
       {#each queue.tracks as track, i (i + ":" + track.id)}
         <li
           class:current={i === queue.index}
@@ -65,7 +65,7 @@
             </span>
             <span class="time">{duration(track.duration_ms)}</span>
           </button>
-          <button class="icon remove" title="Remove from queue" onclick={() => player.remove(i)}
+          <button class="icon-button remove" title="Remove from queue" onclick={() => player.remove(i)}
             ><Icon name="close" size={16} /></button
           >
         </li>
@@ -75,42 +75,15 @@
 </aside>
 
 <style>
-  .queue {
-    grid-area: queue;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    background: var(--surface-1);
-    border-left: 1px solid var(--border);
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-4) var(--space-3) var(--space-3) var(--space-4);
-  }
-
-  h2 {
-    font-size: var(--text-lg);
-  }
-
   .count {
-    flex: 1;
     color: var(--text-muted);
     font-size: var(--text-sm);
-  }
-
-  .empty {
-    padding: var(--space-4);
-    color: var(--text-muted);
   }
 
   ol {
     list-style: none;
     margin: 0;
     padding: 0 var(--space-2) var(--space-4);
-    overflow-y: auto;
   }
 
   li {
@@ -176,20 +149,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .icon {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-pill);
-    color: var(--text-secondary);
-  }
-
-  .icon:hover {
-    background: var(--surface-3);
-    color: var(--text-primary);
-  }
-
   .remove {
     visibility: hidden;
     margin-right: var(--space-1);
@@ -200,15 +159,4 @@
     visibility: visible;
   }
 
-  .text {
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-sm);
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-  }
-
-  .text:hover {
-    background: var(--surface-2);
-    color: var(--text-primary);
-  }
 </style>

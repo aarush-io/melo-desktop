@@ -16,6 +16,8 @@ melo-library = { path = "crates/melo-library" }
 melo-engine = { path = "crates/melo-engine" }
 melo-player = { path = "crates/melo-player" }
 melo-youtube = { path = "crates/melo-youtube" }
+melo-net = { path = "crates/melo-net" }
+melo-lyrics = { path = "crates/melo-lyrics" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

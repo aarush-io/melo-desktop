@@ -394,3 +394,29 @@ fn thumbnails_are_only_resized_on_googles_image_server() {
         "https://i.ytimg.com/vi/x/hqdefault.jpg?w=1"
     );
 }
+
+#[test]
+fn finds_the_lyrics_page_of_a_song() {
+    let root = fixture("next");
+    assert_eq!(
+        lyrics_browse_id(&root).as_deref(),
+        Some("MPLYt_msxiKPGhrJy-1")
+    );
+    let none = serde_json::json!({"tabs": [{"tabRenderer": {"title": "Lyrics", "unselectable": true,
+        "endpoint": {"browseEndpoint": {"browseId": "MPLYt_x"}}}}]});
+    assert_eq!(lyrics_browse_id(&none), None);
+}
+
+#[test]
+fn reads_a_lyrics_page() {
+    let root = serde_json::json!({"contents": {"sectionListRenderer": {"contents": [
+        {"musicDescriptionShelfRenderer": {
+            "description": {"runs": [{"text": "Line one\r\nLine two"}]},
+            "footer": {"runs": [{"text": "Source: Musixmatch"}]}
+        }}
+    ]}}});
+    let lyrics = lyrics(&root).unwrap();
+    assert_eq!(lyrics.plain.as_deref(), Some("Line one\r\nLine two"));
+    assert_eq!(lyrics.credit.as_deref(), Some("Source: Musixmatch"));
+    assert!(!lyrics.is_synced());
+}

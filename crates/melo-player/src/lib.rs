@@ -7,5 +7,5 @@
 mod player;
 mod queue;
 
-pub use player::{Player, PlayerEvent, Prepared, Preparer};
+pub use player::{Player, PlayerEvent, Prepared, Preparer, SleepRequest};
 pub use queue::{Entry, Queue};

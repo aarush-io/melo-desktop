@@ -1,7 +1,8 @@
 //! Logging to the terminal and to a daily log file in the app's log folder.
 //!
 //! The level comes from `MELO_LOG` (same syntax as `RUST_LOG`), defaulting to
-//! `info`. Panics are logged too, so a crash leaves a trace in the file.
+//! `info`. Panics are logged too, and each one also leaves a `crash-<time>.txt` report with
+//! a backtrace beside the logs, so testers can send it with "Export logs".
 
 use std::path::Path;
 
@@ -34,8 +35,10 @@ pub fn init(log_dir: &Path) -> Result<WorkerGuard, Box<dyn std::error::Error>> {
         .try_init()?;
 
     let default_hook = std::panic::take_hook();
+    let crash_dir = log_dir.to_path_buf();
     std::panic::set_hook(Box::new(move |info| {
         error!(panic = %info, "Melo panicked");
+        crate::crash::write_report(&crash_dir, &info.to_string());
         default_hook(info);
     }));
 
