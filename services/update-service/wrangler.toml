@@ -7,6 +7,10 @@ workers_dev = true
 [vars]
 # The private repository whose releases hold the betas.
 BUILDS_REPO = "aarush-io/melo-builds"
+# How many testers the beta takes at once, and how many days a code from the Discord bot
+# lasts if nobody joins with it.
+BETA_LIMIT = "200"
+CODE_EXPIRY_DAYS = "3"
 
 [[d1_databases]]
 binding = "DB"
@@ -17,3 +21,4 @@ database_id = "33e87c09-75ce-41ba-b9ec-55a6efb82913"
 # Secrets, set with `npx wrangler secret put NAME` and never written here:
 #   GITHUB_TOKEN  a fine-grained token that can only read melo-builds' contents
 #   ADMIN_TOKEN   a long random string the admin command sends
+#   BETA_BOT_TOKEN  another long random string, given to the Melo Discord bot

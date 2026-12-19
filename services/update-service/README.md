@@ -134,6 +134,28 @@ node admin.js revoke MELO-XXXX-XXXX-XXXX # the code can't join, and its computer
 
 A lost or new computer needs a new code.
 
+### 6. The Discord bot (optional)
+
+The Melo Discord bot can hand out codes itself: a panel in `#get-the-beta` with a **Get my
+beta code** button, the **Desktop Beta Tester** role, and tester-only chat and bug forum. The
+service decides who gets a code:
+
+- One code per Discord account; pressing the button again shows the same code.
+- `BETA_LIMIT` testers at once (200, in `wrangler.toml`). A place is taken by every computer
+  that joined and every bot code that hasn't expired. Codes made with `admin.js` only take a
+  place once used.
+- A bot code expires after `CODE_EXPIRY_DAYS` (3) if nobody joins with it, and the place goes
+  to the next person on the waitlist.
+
+Once, on a database made before the bot:
+
+```sh
+npx wrangler d1 execute melo-updates --remote --file migrations/0001_discord_bot.sql
+```
+
+Then set `BETA_BOT_TOKEN` to a long random string, put the same string in the bot's `.env` as
+`MELO_BETA_BOT_TOKEN`, deploy, and run `/beta-setup` in Discord. See the bot's README.
+
 ## Each beta
 
 1. Merge a pull request that sets the version (`Cargo.toml`, `Cargo.lock`,
