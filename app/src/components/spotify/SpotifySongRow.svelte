@@ -2,6 +2,7 @@
   import SongRow from "../youtube/SongRow.svelte";
   import { playerStore } from "../../lib/player.svelte";
   import { spotify } from "../../lib/spotify.svelte";
+  import { downloads } from "../../lib/downloads.svelte";
   import type { SpotifySong, YouTubeSong } from "../../lib/types";
 
   // The same row as YouTube Music's, so both libraries look and work alike.
@@ -44,4 +45,6 @@
   onplaynext={() => spotify.play([song], "play_next")}
   onenqueue={() => spotify.play([song], "enqueue")}
   onradio={null}
+  saveId={song.uri}
+  ondownload={() => downloads.spotify([song])}
 />

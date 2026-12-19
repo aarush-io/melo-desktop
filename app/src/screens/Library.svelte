@@ -9,6 +9,7 @@
   import SpotifyLibrary, { spotifyParts } from "../components/spotify/SpotifyLibrary.svelte";
   import SpotifyPlaylistView from "../components/spotify/SpotifyPlaylistView.svelte";
   import { spotify } from "../lib/spotify.svelte";
+  import Downloads from "../components/Downloads.svelte";
   import {
     addLibraryFolder,
     albumTracks,
@@ -25,11 +26,12 @@
   import type { Album, Folder, ScanProgress, Track } from "../lib/types";
 
   /** A local tab, or a service with the part of its library it shows. */
-  type Tab = "albums" | "songs" | "folders" | "youtube" | "spotify";
+  type Tab = "albums" | "songs" | "folders" | "downloads" | "youtube" | "spotify";
   const tabs: { id: Tab; label: string }[] = [
     { id: "albums", label: "Albums" },
     { id: "songs", label: "Songs" },
     { id: "folders", label: "Folders" },
+    { id: "downloads", label: "Downloads" },
   ];
   let part = $state(0);
   let spotifyPart = $state(0);
@@ -211,6 +213,8 @@
 
     {#if tab === "youtube"}
       <YouTubeLibrary {part} />
+    {:else if tab === "downloads"}
+      <Downloads />
     {:else if tab === "spotify"}
       <SpotifyLibrary part={spotifyPart} />
     {:else if loaded && folders.length === 0}

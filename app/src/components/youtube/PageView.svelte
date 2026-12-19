@@ -3,6 +3,7 @@
   import Shelf from "./Shelf.svelte";
   import { youtubeMore } from "../../lib/api";
   import { youtube } from "../../lib/youtube.svelte";
+  import { downloads } from "../../lib/downloads.svelte";
   import type { YouTubeBrowse, YouTubeCard, YouTubePage, YouTubeShelf } from "../../lib/types";
 
   let {
@@ -33,6 +34,12 @@
 
   const shelves = $derived([...page.shelves, ...extra]);
   const header = $derived(page.header);
+  /** The songs listed on an album or playlist, which Download saves. */
+  const pageSongs = $derived(
+    page.kind === "artist"
+      ? []
+      : shelves.flatMap((s) => s.items.flatMap((i) => (i.type === "song" ? [i] : []))),
+  );
   const kindLabel: Record<string, string> = { album: "Album", artist: "Artist", playlist: "Playlist" };
 
   async function more() {
@@ -136,6 +143,11 @@
               title="Add to queue"
               onclick={() => youtube.playPlaylist(header.play_playlist_id!, "enqueue")}
               ><Icon name="plus" size={18} /> Add to queue</button
+            >
+          {/if}
+          {#if pageSongs.length > 0}
+            <button class="secondary" onclick={() => downloads.youtube(pageSongs)}
+              ><Icon name="download" size={18} /> Download</button
             >
           {/if}
         </div>

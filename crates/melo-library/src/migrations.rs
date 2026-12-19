@@ -31,6 +31,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!(1, "settings"),
     migration!(2, "library"),
     migration!(3, "cache"),
+    migration!(4, "downloads"),
 ];
 
 /// The version a fully migrated database has.

@@ -1152,3 +1152,90 @@ pub fn scrobble_sign_out(app: AppHandle, service: melo_scrobble::Service) {
     app.state::<crate::scrobble::Scrobbler>()
         .sign_out(&app, service);
 }
+
+// ------------------------------------------------------------------------------- Downloads --
+
+#[tauri::command]
+pub fn downloads_list(state: State<'_, AppState>) -> CommandResult<Vec<melo_models::Download>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.downloads()?)
+}
+
+/// Saves YouTube Music songs to play without the network. Returns how many were new.
+#[tauri::command]
+pub fn download_youtube(app: AppHandle, songs: Vec<YouTubeSong>) -> usize {
+    let jobs = songs
+        .iter()
+        .filter(|s| melo_youtube::is_video_id(&s.video_id))
+        .map(crate::downloads::from_youtube)
+        .collect();
+    app.state::<crate::downloads::DownloadService>()
+        .queue(&app, jobs)
+}
+
+/// Saves Spotify songs, through their YouTube Music match. Returns how many were new.
+#[tauri::command]
+pub fn download_spotify(app: AppHandle, songs: Vec<SpotifySong>) -> usize {
+    let jobs = songs
+        .iter()
+        .filter(|s| s.uri.starts_with("spotify:track:"))
+        .map(crate::downloads::from_spotify)
+        .collect();
+    app.state::<crate::downloads::DownloadService>()
+        .queue(&app, jobs)
+}
+
+#[tauri::command]
+pub fn download_remove(app: AppHandle, id: String) {
+    crate::downloads::remove(&app, &id);
+}
+
+/// Asks again for a download that failed.
+#[tauri::command]
+pub fn download_retry(app: AppHandle, state: State<'_, AppState>, id: String) -> CommandResult<()> {
+    let found = state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .download(&id)?;
+    if let Some(d) = found {
+        app.state::<crate::downloads::DownloadService>()
+            .queue(&app, vec![d]);
+    }
+    Ok(())
+}
+
+/// Plays saved songs from `start`.
+#[tauri::command]
+pub fn downloads_play(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    start: usize,
+    action: YouTubeAction,
+) -> CommandResult<()> {
+    let all = state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .downloads()?;
+    let start_id = ids.get(start).cloned();
+    let picked: Vec<&melo_models::Download> = ids
+        .iter()
+        .filter_map(|id| all.iter().find(|d| &d.id == id))
+        .collect();
+    let tracks: Vec<Track> = picked
+        .iter()
+        .filter_map(|d| crate::downloads::track_of(d))
+        .collect();
+    let start = start_id
+        .and_then(|id| {
+            picked
+                .iter()
+                .filter(|d| d.path.is_some())
+                .position(|d| d.id == id)
+        })
+        .unwrap_or(0);
+    hand_to_player(&app, tracks, start, action);
+    Ok(())
+}

@@ -70,13 +70,19 @@
     | "live_count"
     | "check_updates"
     | "scrobble_now_playing"
-    | "scrobble_primary_artist_only";
+    | "scrobble_primary_artist_only"
+    | "offline_mode";
   type ToggleRow = { key: Toggle; label: string; hint: string };
   const appearanceToggles: ToggleRow[] = [
     { key: "colour_from_cover", label: "Colour from the cover", hint: "Tint Melo with the colour of the album art playing" },
   ];
   const playbackToggles: ToggleRow[] = [
     { key: "close_to_tray", label: "Close to tray", hint: "Keep playing when the window is closed" },
+    {
+      key: "offline_mode",
+      label: "Offline mode",
+      hint: "Play only downloaded songs and your own files, and use no network",
+    },
   ];
   const soundToggles: ToggleRow[] = [
     { key: "normalize_volume", label: "Normalize volume", hint: "Keep loudness even between tracks" },

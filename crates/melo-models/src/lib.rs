@@ -3,6 +3,7 @@
 //! This crate holds plain data with no platform, storage or UI code, so every
 //! other crate (and the Tauri shell) can depend on it freely.
 
+pub mod download;
 pub mod library;
 pub mod link;
 pub mod lyrics;
@@ -11,6 +12,7 @@ pub mod settings;
 pub mod spotify;
 pub mod youtube;
 
+pub use download::{Download, DownloadState};
 pub use library::{Album, Folder, ScanProgress, Track};
 pub use link::MeloLink;
 pub use lyrics::{LyricLine, LyricWord, Lyrics, LyricsSource};

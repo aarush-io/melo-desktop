@@ -3,6 +3,7 @@
   import Icon from "../Icon.svelte";
   import SpotifySongRow from "./SpotifySongRow.svelte";
   import { player } from "../../lib/api";
+  import { downloads } from "../../lib/downloads.svelte";
   import { albumLength } from "../../lib/format";
   import { spotify } from "../../lib/spotify.svelte";
   import type { SpotifyPlaylistPage } from "../../lib/types";
@@ -36,6 +37,9 @@
       >
       <button class="secondary" disabled={songs.length === 0} onclick={() => spotify.play(songs, "enqueue")}
         ><Icon name="plus" size={18} /> Add to queue</button
+      >
+      <button class="secondary" disabled={songs.length === 0} onclick={() => downloads.spotify(songs)}
+        ><Icon name="download" size={18} /> Download</button
       >
     </div>
   </div>

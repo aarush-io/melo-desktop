@@ -86,7 +86,8 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
 
 /// Looks for an update a little after start, when the setting is on, and tells the UI.
 pub fn check_in_background(app: AppHandle) {
-    if !configured(&app) || !app.state::<AppState>().settings().check_updates {
+    let settings = app.state::<AppState>().settings();
+    if !configured(&app) || !settings.check_updates || settings.offline_mode {
         return;
     }
     tauri::async_runtime::spawn(async move {

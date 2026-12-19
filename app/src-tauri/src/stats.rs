@@ -58,7 +58,8 @@ fn run(app: &AppHandle) {
     let mut counted = false;
     let mut next_ping = Instant::now();
     loop {
-        let wanted = app.state::<AppState>().settings().live_count;
+        let settings = app.state::<AppState>().settings();
+        let wanted = settings.live_count && !settings.offline_mode;
         let open = wanted && is_open(app);
         let due = open && Instant::now() >= next_ping;
         // Say so once when Melo stops counting, so it drops out at once.

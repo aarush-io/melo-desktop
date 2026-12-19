@@ -42,6 +42,8 @@ import {
   type ScrobbleAccount,
   type ScrobbleService,
   type ScrobbleServiceInfo,
+  type Download,
+  type SavingProgress,
 } from "./types";
 
 // Outside Tauri (plain `npm run dev` in a browser) the UI still runs, with
@@ -513,4 +515,48 @@ export function onScrobbleAccounts(handler: () => void): Promise<UnlistenFn> {
 
 export function onScrobbleError(handler: (message: string) => void): Promise<UnlistenFn> {
   return isTauri() ? listen<string>("scrobble://error", (e) => handler(e.payload)) : noop();
+}
+
+// Downloads. Outside Tauri there are none.
+
+export async function downloadsList(): Promise<Download[]> {
+  return isTauri() ? invoke<Download[]>("downloads_list") : [];
+}
+
+/** Saves YouTube Music songs. Returns how many were new. */
+export async function downloadYouTube(songs: YouTubeSong[]): Promise<number> {
+  return isTauri() ? invoke<number>("download_youtube", { songs }) : 0;
+}
+
+/** Saves Spotify songs through their YouTube Music match. Returns how many were new. */
+export async function downloadSpotify(songs: SpotifySong[]): Promise<number> {
+  return isTauri() ? invoke<number>("download_spotify", { songs }) : 0;
+}
+
+export async function downloadRemove(id: string): Promise<void> {
+  if (isTauri()) await invoke("download_remove", { id });
+}
+
+export async function downloadRetry(id: string): Promise<void> {
+  if (isTauri()) await invoke("download_retry", { id });
+}
+
+export async function downloadsPlay(
+  ids: string[],
+  start: number,
+  action: YouTubeAction,
+): Promise<void> {
+  if (isTauri()) await invoke("downloads_play", { ids, start, action });
+}
+
+export function onDownloadsChanged(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("downloads://changed", () => handler()) : noop();
+}
+
+export function onSavingProgress(
+  handler: (p: SavingProgress) => void,
+): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<SavingProgress>("downloads://progress", (e) => handler(e.payload))
+    : noop();
 }

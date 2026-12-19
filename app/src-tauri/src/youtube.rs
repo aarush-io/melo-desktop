@@ -127,6 +127,21 @@ fn fetch(
     track: Track,
     done: Box<dyn FnOnce(Prepared) + Send>,
 ) {
+    // A saved song plays from disk, with or without the network.
+    if let Some(saved) = crate::downloads::saved(app, &track) {
+        return done(Ok(Track {
+            id: track.id,
+            ..saved
+        }));
+    }
+    if app
+        .try_state::<AppState>()
+        .is_some_and(|s| s.settings().offline_mode)
+    {
+        return done(Err(
+            "Melo is in offline mode and this song isn't downloaded.".into(),
+        ));
+    }
     // The player hears once: when the song can start, or else when it's whole or failed.
     let done = Mutex::new(Some(done));
     let finish = |result: Prepared| {
@@ -270,7 +285,7 @@ fn ready_track(track: &Track, audio: &Audio, art: Option<String>) -> Track {
 }
 
 /// Saves a cover in the art cache, for the player bar and the OS media panel.
-fn cover(yt: &YouTube, art_dir: &std::path::Path, url: &str) -> Option<String> {
+pub fn cover(yt: &YouTube, art_dir: &std::path::Path, url: &str) -> Option<String> {
     let bytes = yt
         .image(url)
         .inspect_err(|e| warn!(error = %e, "could not download a cover"))

@@ -543,3 +543,33 @@ export interface ScrobbleAccount {
   /** Listens waiting to be sent. */
   pending: number;
 }
+
+// Downloads: songs saved to play without the network.
+
+export type DownloadState = "queued" | "done" | "failed";
+
+export interface Download {
+  /** `ytm:track:<video id>` or `spotify:track:<id>` */
+  id: string;
+  video_id: string | null;
+  spotify_uri: string | null;
+  title: string;
+  artist: string;
+  album: string | null;
+  duration_ms: number;
+  art_url: string | null;
+  art: string | null;
+  path: string | null;
+  size_bytes: number;
+  lyrics: string | null;
+  gain_db: number | null;
+  state: DownloadState;
+  error: string | null;
+  added_at: number;
+}
+
+export interface SavingProgress {
+  id: string;
+  received: number;
+  total: number | null;
+}

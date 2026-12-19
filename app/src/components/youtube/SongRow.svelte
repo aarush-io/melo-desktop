@@ -3,6 +3,7 @@
   import { duration } from "../../lib/format";
   import { playerStore } from "../../lib/player.svelte";
   import { youtube } from "../../lib/youtube.svelte";
+  import { downloads, youtubeId } from "../../lib/downloads.svelte";
   import type { YouTubeSong } from "../../lib/types";
 
   let {
@@ -15,6 +16,8 @@
     onplaynext = undefined,
     onenqueue = undefined,
     onradio = undefined,
+    saveId = undefined,
+    ondownload = undefined,
   }: {
     song: YouTubeSong;
     /** Shown in place of the cover, as on an album. */
@@ -30,6 +33,9 @@
     onenqueue?: () => void;
     /** null hides the radio button. */
     onradio?: (() => void) | null;
+    /** The Melo id its download is kept under, for rows that stand for another service's songs. */
+    saveId?: string;
+    ondownload?: () => void;
   } = $props();
 
   let failed = $state(false);
@@ -40,6 +46,9 @@
   const now = $derived(playing ?? playerStore.state.track?.video_id === song.video_id);
   const fetching = $derived(song.video_id in youtube.progress);
   const progress = $derived(youtube.progress[song.video_id]);
+  const saved = $derived(downloads.of(saveId ?? youtubeId(song.video_id)));
+  const saving = $derived(saved?.state === "queued");
+  const saveProgress = $derived(saved ? downloads.progress[saved.id] : undefined);
 
   // One click plays, as everywhere in Melo; clicks on the artist and album links inside the
   // row open their pages instead.
@@ -136,6 +145,20 @@
     <button title="Add to queue" onclick={onenqueue ?? (() => youtube.play([song], "enqueue"))}
       ><Icon name="plus" size={18} /></button
     >
+    {#if saved?.state === "done"}
+      <button title="Downloaded. Click to remove" onclick={() => downloads.remove(saved.id)}
+        ><Icon name="check" size={18} /></button
+      >
+    {:else if saving}
+      <button class="pct" title="Downloading" disabled
+        >{saveProgress == null ? "…" : `${Math.round(saveProgress * 100)}%`}</button
+      >
+    {:else}
+      <button
+        title={saved?.state === "failed" ? `Download failed: ${saved.error ?? ""}. Click to try again` : "Download"}
+        onclick={ondownload ?? (() => downloads.youtube([song]))}><Icon name="download" size={18} /></button
+      >
+    {/if}
     {#if onradio !== null}
       <button title="Start a radio from this song" onclick={onradio ?? (() => youtube.radio(song))}
         ><Icon name="radio" size={18} /></button
@@ -297,6 +320,12 @@
     height: 30px;
     border-radius: var(--radius-pill);
     color: var(--text-secondary);
+  }
+
+  .actions .pct {
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    cursor: default;
   }
 
   .actions button:hover {

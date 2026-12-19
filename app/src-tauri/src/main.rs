@@ -7,6 +7,7 @@
 mod commands;
 mod crash;
 mod discord;
+mod downloads;
 mod library;
 mod links;
 mod logging;
@@ -88,6 +89,10 @@ fn main() {
             together.set_name(&settings.together_name);
             app.manage(together);
             app.manage(scrobble::Scrobbler::start(app.handle().clone(), &data_dir));
+            app.manage(downloads::DownloadService::start(
+                app.handle().clone(),
+                data_dir.join("downloads"),
+            ));
             app.state::<together::TogetherService>().restore();
             youtube_session::restore(app.handle());
             app.state::<youtube::YouTubeService>().prepare_in_background();
@@ -133,6 +138,12 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::preview_sound,
+            commands::downloads_list,
+            commands::download_youtube,
+            commands::download_spotify,
+            commands::download_remove,
+            commands::download_retry,
+            commands::downloads_play,
             commands::scrobble_services,
             commands::scrobble_accounts,
             commands::scrobble_web_sign_in,

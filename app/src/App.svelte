@@ -39,6 +39,7 @@
   import { together } from "./lib/together.svelte";
   import { youtube } from "./lib/youtube.svelte";
   import { spotify } from "./lib/spotify.svelte";
+  import { downloads } from "./lib/downloads.svelte";
 
   type Screen = "home" | "search" | "library" | "together" | "settings";
 
@@ -171,6 +172,7 @@
       youtube.connect(),
       spotify.refreshSession().then(() => () => {}),
       together.connect(),
+      downloads.connect(),
       onLink(openLink).then((u) => () => u()),
       onUpdate((u) => (update = u)).then((u) => () => u()),
     ]);
