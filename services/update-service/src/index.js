@@ -17,6 +17,8 @@
 // Bindings (see wrangler.toml): DB (D1, schema.sql), BUILDS_REPO, and the secrets
 // GITHUB_TOKEN and ADMIN_TOKEN.
 
+import { MARK_PATH, WORDMARK_PATH } from "./brand.js";
+
 /** Letters and digits that can't be mistaken for one another: no I, L, O, U, 0 or 1. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 const CODE_LENGTH = 12;
@@ -25,12 +27,13 @@ const RELEASE_TTL = 60_000;
 const MAX_CODES_AT_ONCE = 500;
 /** What a tester can install by hand, as opposed to update packages and signatures. */
 const INSTALLERS = [
-  { test: /-setup\.exe$/i, label: "Windows installer", updates: true },
-  { test: /\.dmg$/i, label: "macOS disk image", updates: true },
-  { test: /\.AppImage$/, label: "Linux AppImage", updates: true },
-  { test: /\.deb$/, label: "Linux .deb package", updates: false },
-  { test: /\.rpm$/, label: "Linux .rpm package", updates: false },
+  { test: /-setup\.exe$/i, label: "Windows installer", os: "windows", updates: true },
+  { test: /\.dmg$/i, label: "macOS disk image", os: "mac", updates: true },
+  { test: /\.AppImage$/, label: "Linux AppImage", os: "linux", updates: true },
+  { test: /\.deb$/, label: "Linux .deb package", os: "linux", updates: false },
+  { test: /\.rpm$/, label: "Linux .rpm package", os: "linux", updates: false },
 ];
+const OS_NAMES = { windows: "Windows", mac: "macOS", linux: "Linux" };
 
 export default {
   async fetch(request, env) {
@@ -272,26 +275,89 @@ async function downloadPage(request, env) {
   const code = await liveCode(env, typed);
   if (!code) return page(codeForm("That code isn't right, or it has been turned off."), 403);
   const newest = await release(env);
-  if (!newest) return page("<p>No beta is out yet. Look again after the next announcement.</p>");
-  const rows = (newest.assets ?? [])
+  if (!newest) {
+    return page(`
+      ${intro("Private beta", "You're in. The first beta is almost here.")}
+      <p>No beta is out yet. Look again after the next announcement in the Melo Discord.</p>`);
+  }
+  const files = (newest.assets ?? [])
     .map((a) => ({ asset: a, kind: INSTALLERS.find((k) => k.test.test(a.name)) }))
-    .filter((r) => r.kind)
-    .map(
-      ({ asset: a, kind }) => `
-      <form method="post" action="/get">
-        <input type="hidden" name="code" value="${escape(code)}">
-        <input type="hidden" name="name" value="${escape(a.name)}">
-        <button type="submit">${escape(kind.label)}</button>
-        <span>${escape(a.name)}, ${Math.round(a.size / 1_048_576)} MB${
-          kind.updates ? "" : ". Doesn't update itself; use the AppImage for updates"
-        }</span>
-      </form>`,
-    )
-    .join("");
+    .filter((r) => r.kind);
+  if (!files.length) {
+    return page(`
+      ${intro(`Private beta · ${newest.tag_name}`, "You're in. Thanks for testing!")}
+      <p>This beta has no installers yet. Look again in a few minutes.</p>`);
+  }
+  const os = systemOf(request);
+  const main = files.find((f) => f.kind.os === os && f.kind.updates);
+  const others = files.filter((f) => f !== main);
+  const handMade = others.some((f) => !f.kind.updates);
   return page(`
-    <p>Melo ${escape(newest.tag_name)}. Install it, then open Settings, About and join the
-    beta with the same code so Melo brings you each new beta.</p>
-    ${rows || "<p>This beta has no installers yet.</p>"}`);
+    ${intro(`Private beta · ${newest.tag_name}`, "You're in. Thanks for testing!")}
+    <p>If something breaks or feels off, tell us in the Melo Discord. Every report helps make
+    Melo better.</p>
+    <div class="card">
+      ${
+        main
+          ? `${download(code, main.asset, `Download for ${OS_NAMES[os]}`, "big", main.kind.label)}
+      <p class="meta">${escape(main.asset.name)} · ${size(main.asset)}</p>`
+          : ""
+      }
+      <div class="others">
+        ${others.map((f) => download(code, f.asset, f.kind.label, "chip", `${f.asset.name}, ${size(f.asset)}`)).join("")}
+      </div>
+      ${
+        handMade
+          ? `<p class="small">The .deb and .rpm packages don't update themselves. Use the AppImage to get updates.</p>`
+          : ""
+      }
+    </div>
+    <div class="card">
+      <h2>After installing</h2>
+      <ol>
+        <li><span>Open Melo and go to <b>Settings, About</b>.</span></li>
+        <li><span>Click <b>Join the private beta</b> and enter the same code.</span></li>
+        <li><span>That's it. Melo updates itself whenever a new beta is out.</span></li>
+      </ol>
+      <p class="small">Your code works on one computer. Please don't share it.</p>
+    </div>
+    ${betaWarning()}`);
+}
+
+/** A button that downloads one installer from the newest beta. */
+function download(code, file, label, style, title) {
+  return `
+    <form method="post" action="/get">
+      <input type="hidden" name="code" value="${escape(code)}">
+      <input type="hidden" name="name" value="${escape(file.name)}">
+      <button type="submit" class="${style}" title="${escape(title)}">${
+        style === "big" ? windowsIcon(label) : ""
+      }${escape(label)}</button>
+    </form>`;
+}
+
+function windowsIcon(label) {
+  if (!label.endsWith("Windows")) return "";
+  return `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.4v7.1H3zm8.5-1.2L21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.3z"/></svg>`;
+}
+
+function size(file) {
+  const mb = file.size / 1_048_576;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+/** The visitor's system, from their browser's own description of itself. */
+export function systemOf(request) {
+  const hint = (request.headers.get("Sec-CH-UA-Platform") ?? "").replaceAll('"', "");
+  const agent = request.headers.get("User-Agent") ?? "";
+  if (/windows/i.test(hint) || /Windows NT/.test(agent)) return "windows";
+  if (/mac/i.test(hint) || /Macintosh|Mac OS X/.test(agent)) {
+    return /iPhone|iPad/.test(agent) ? null : "mac";
+  }
+  if (/linux/i.test(hint) || (/Linux|X11/.test(agent) && !/Android/.test(agent))) {
+    return /android/i.test(hint) ? null : "linux";
+  }
+  return null;
 }
 
 async function pageDownload(request, env) {
@@ -300,20 +366,97 @@ async function pageDownload(request, env) {
   if (!code) return page(codeForm("That code isn't right, or it has been turned off."), 403);
   const file = asset(await release(env), name);
   if (!file || !INSTALLERS.some((k) => k.test.test(file.name))) {
-    return page("<p>That file isn't in the newest beta.</p>", 404);
+    return page(`
+      ${intro("Private beta", "That file isn't here.")}
+      <p>That file isn't in the newest beta. Go back and pick one from the list.</p>`, 404);
   }
   return Response.redirect(await assetLink(env, file), 302);
 }
 
+function intro(label, heading) {
+  return `<p class="pill">${escape(label)}</p>
+    <h1>${escape(heading)}</h1>`;
+}
+
+function betaWarning() {
+  return `
+    <div class="warn">
+      <h2>Heads up: this is a beta</h2>
+      <p>Melo is still being tested, so you may run into bugs, crashes or features that aren't
+      finished. Please keep a backup of anything important.</p>
+    </div>`;
+}
+
 function codeForm(problem = "") {
   return `
-    ${problem ? `<p class="problem">${escape(problem)}</p>` : ""}
-    <p>Enter the code you were given in the Melo Discord to download the newest beta.</p>
-    <form method="post" action="/">
-      <input name="code" placeholder="MELO-XXXX-XXXX-XXXX" autocomplete="off" required>
-      <button type="submit">Show downloads</button>
-    </form>`;
+    ${intro("Private beta", "Help test Melo before everyone else.")}
+    <p>Thanks for helping test Melo before it's out for everyone. Enter the code you were
+    given to download the beta.</p>
+    <div class="card">
+      ${problem ? `<p class="problem" role="alert">${escape(problem)}</p>` : ""}
+      <form method="post" action="/" class="code">
+        <input name="code" placeholder="MELO-XXXX-XXXX-XXXX" aria-label="Beta code"
+               autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+        <button type="submit">Show downloads</button>
+      </form>
+      <p class="small">Your code was sent to you in the Melo Discord.</p>
+    </div>
+    ${betaWarning()}`;
 }
+
+const STYLE = `
+  * { box-sizing: border-box; }
+  html { background: #0d0d0f; color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; color: #fafafa;
+         font: 15px/1.55 Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+         background:
+           radial-gradient(40rem 28rem at 15% -5%, rgb(143 227 188 / 16%), transparent 70%),
+           radial-gradient(36rem 26rem at 95% 15%, rgb(156 132 255 / 12%), transparent 70%),
+           radial-gradient(40rem 26rem at 50% 110%, rgb(229 120 80 / 8%), transparent 70%),
+           #0d0d0f; }
+  main { max-width: 34rem; margin: 0 auto; padding: 3.5rem 1.25rem 3rem; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 2.5rem; }
+  .pill { display: inline-block; margin: 0 0 1rem; padding: 4px 10px; border-radius: 999px;
+          font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+          color: #8fe3bc; background: rgb(143 227 188 / 10%); border: 1px solid rgb(143 227 188 / 25%); }
+  h1 { font-size: clamp(1.9rem, 6vw, 2.4rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 .9rem; }
+  h2 { font-size: 14px; margin: 0 0 .35rem; }
+  p { color: #a4a4aa; margin: 0 0 .9rem; }
+  b { color: #fafafa; font-weight: 600; }
+  .card { margin-top: 1.5rem; padding: 1.4rem; border-radius: 16px; border: 1px solid #2c2c2e;
+          background: rgb(20 20 22 / 82%); }
+  .card > :last-child { margin-bottom: 0; }
+  form { margin: 0; }
+  .code { display: flex; flex-wrap: wrap; gap: 10px; }
+  input { flex: 1 1 14rem; min-width: 0; padding: 13px 16px; border-radius: 10px; border: 1px solid #2c2c2e;
+          background: #1e1e20; color: #fafafa; letter-spacing: .06em;
+          font: 15px "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace; }
+  input::placeholder { color: #6f6f75; }
+  input:focus, button:focus-visible { outline: 2px solid #8fe3bc; outline-offset: 2px; }
+  button { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 999px;
+           background: #fafafa; color: #000; padding: 12px 22px; display: inline-flex;
+           align-items: center; justify-content: center; gap: 10px; }
+  button:hover { background: #fff; }
+  button.big { width: 100%; padding: 15px; font-size: 16px; }
+  .meta { text-align: center; font-size: 13px; color: #86868c; margin: .6rem 0 1.1rem; }
+  .others { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  button.chip { background: #1e1e20; color: #d4d4d8; border: 1px solid #2c2c2e; padding: 7px 13px;
+                font-size: 13px; font-weight: 500; }
+  button.chip:hover { background: #29292c; color: #fafafa; }
+  .small { font-size: 13px; color: #86868c; margin-top: .8rem; }
+  .problem { color: #ff8a80; margin-bottom: .8rem; }
+  ol { list-style: none; margin: .4rem 0 0; padding: 0; counter-reset: step; }
+  li { counter-increment: step; display: flex; gap: 12px; margin: .7rem 0; color: #d4d4d8; font-size: 14px; }
+  li::before { content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 50%;
+               background: #29292c; color: #fafafa; font-size: 12px; font-weight: 700;
+               display: flex; align-items: center; justify-content: center; }
+  .warn { margin-top: 1.4rem; padding: 1rem 1.1rem; border-radius: 12px;
+          background: rgb(245 165 36 / 8%); border: 1px solid rgb(245 165 36 / 30%); }
+  .warn h2 { color: #f5c26b; }
+  .warn p { color: #c9c3b6; font-size: 14px; margin: 0; }
+  footer { margin-top: 1.8rem; text-align: center; font-size: 13px; color: #86868c; }
+  footer span { color: #8fe3bc; }
+`;
 
 function page(body, status = 200) {
   const html = `<!doctype html>
@@ -322,23 +465,23 @@ function page(body, status = 200) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Melo beta</title>
-<style>
-  body { font: 16px/1.5 system-ui, sans-serif; background: #000; color: #fafafa;
-         max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
-  h1 { font-size: 1.5rem; }
-  form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .75rem 0; }
-  input { font: inherit; padding: .4rem .6rem; border-radius: .5rem; border: 1px solid #444;
-          background: #111; color: inherit; min-width: 16rem; }
-  button { font: inherit; padding: .4rem .9rem; border-radius: 999px; border: 0;
-           background: #fafafa; color: #000; cursor: pointer; }
-  span { color: #aaa; font-size: .9rem; }
-  .problem { color: #ff8a80; }
-</style>
+<meta name="theme-color" content="#0d0d0f">
+<title>Melo private beta</title>
+<style>${STYLE}</style>
 </head>
 <body>
-<h1>Melo private beta</h1>
+<main>
+<div class="brand" role="img" aria-label="Melo">
+  <svg width="34" height="34" viewBox="0 0 256 256" aria-hidden="true">
+    <defs><linearGradient id="m" x1="0" y1="60.72" x2="0" y2="195.28" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#cbe4d8"/><stop offset="1" stop-color="#8fe3bc"/></linearGradient></defs>
+    <path fill="url(#m)" d="${MARK_PATH}"/>
+  </svg>
+  <svg height="24" width="77" viewBox="0 240 2300 720" aria-hidden="true"><path fill="#fafafa" d="${WORDMARK_PATH}"/></svg>
+</div>
 ${body}
+<footer>Thank you for being one of Melo's first testers. <span>♥</span></footer>
+</main>
 </body>
 </html>`;
   return new Response(html, {
@@ -349,6 +492,8 @@ ${body}
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
       "Cache-Control": "no-store",
+      "Accept-CH": "Sec-CH-UA-Platform",
+      Vary: "User-Agent, Sec-CH-UA-Platform",
     },
   });
 }
