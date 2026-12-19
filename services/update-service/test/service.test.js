@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-import service, { forgetReleases, newCode, normalizeCode, rewriteManifest } from "../src/index.js";
+import service, { forgetReleases, newCode, normalizeCode, rewriteManifest, systemOf } from "../src/index.js";
 import { fakeD1 } from "./fake-d1.js";
 
 const ORIGIN = "https://melo-updates.example.workers.dev";
@@ -68,8 +68,9 @@ beforeEach(() => {
   };
 });
 
-function call(method, path, { body, token, form } = {}) {
+function call(method, path, { body, token, form, agent } = {}) {
   const headers = {};
+  if (agent) headers["User-Agent"] = agent;
   let payload;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (form) {
@@ -213,12 +214,37 @@ test("the download page lists installers for a good code", async () => {
   const html = await res.text();
   assert.match(html, /Windows installer/);
   assert.match(html, /Linux AppImage/);
-  assert.match(html, /Doesn't update itself/);
+  assert.match(html, /don't update themselves/);
   assert.doesNotMatch(html, /\.sig/);
   assert.doesNotMatch(html, /latest\.json/);
   assert.doesNotMatch(html, /app\.tar\.gz/);
   const bad = await call("POST", "/", { form: { code: "MELO-ABCD-EFGH-JKMN" } });
   assert.equal(bad.status, 403);
+});
+
+const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140 Safari/537.36";
+
+test("the download page puts the visitor's own system first", async () => {
+  const [code] = await makeCodes(1);
+  const html = await (await call("POST", "/", { form: { code }, agent: WINDOWS })).text();
+  assert.match(html, /Download for Windows/);
+  assert.match(html, /Melo_1\.0\.0-beta\.2_x64-setup\.exe · 8\.6 MB/);
+  assert.match(html, /After installing/);
+  assert.match(html, /this is a beta/);
+  const unknown = await (await call("POST", "/", { form: { code } })).text();
+  assert.doesNotMatch(unknown, /Download for/);
+  assert.match(unknown, /Windows installer/);
+});
+
+test("the visitor's system is read from the browser", () => {
+  const ask = (headers) => systemOf(new Request(ORIGIN, { headers }));
+  assert.equal(ask({ "User-Agent": WINDOWS }), "windows");
+  assert.equal(ask({ "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_2)" }), "mac");
+  assert.equal(ask({ "User-Agent": "Mozilla/5.0 (X11; Linux x86_64)" }), "linux");
+  assert.equal(ask({ "User-Agent": "Mozilla/5.0 (Linux; Android 15)" }), null);
+  assert.equal(ask({ "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" }), null);
+  assert.equal(ask({ "Sec-CH-UA-Platform": '"Windows"' }), "windows");
+  assert.equal(ask({}), null);
 });
 
 test("the download page hands out installers only", async () => {
