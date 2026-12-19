@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { player } from "../lib/api";
+  import { miniPlayer, player } from "../lib/api";
   import { duration } from "../lib/format";
   import { playerStore } from "../lib/player.svelte";
   import type { Panel, Repeat } from "../lib/types";
@@ -157,6 +157,9 @@
       onchange={() => player.setVolume(volume, true)}
     />
     <SleepTimerMenu />
+    <button class="icon small" title="Mini-player" onclick={() => miniPlayer(true)}
+      ><Icon name="mini" size={18} /></button
+    >
     <button
       class="icon small"
       class:on={panel === "lyrics"}

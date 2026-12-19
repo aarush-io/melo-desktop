@@ -41,7 +41,30 @@ export interface Settings {
   scrobble_primary_artist_only: boolean;
   /** Play only what is downloaded and send nothing over the network. */
   offline_mode: boolean;
+  /** Whether the hotkeys work while another app is in front. */
+  global_hotkeys: boolean;
+  hotkeys: Hotkeys;
 }
+
+export type HotkeyAction =
+  | "play_pause"
+  | "next"
+  | "previous"
+  | "volume_up"
+  | "volume_down"
+  | "mini_player";
+
+/** Each action's keys, such as `CmdOrCtrl+Alt+KeyP`, or "" for none. */
+export type Hotkeys = Record<HotkeyAction, string>;
+
+export const defaultHotkeys: Hotkeys = {
+  play_pause: "CmdOrCtrl+Alt+KeyP",
+  next: "CmdOrCtrl+Alt+Period",
+  previous: "CmdOrCtrl+Alt+Comma",
+  volume_up: "CmdOrCtrl+Alt+Equal",
+  volume_down: "CmdOrCtrl+Alt+Minus",
+  mini_player: "CmdOrCtrl+Alt+KeyM",
+};
 
 export interface AppInfo {
   version: string;
@@ -76,6 +99,8 @@ export const defaultSettings: Settings = {
   scrobble_now_playing: true,
   scrobble_primary_artist_only: false,
   offline_mode: false,
+  global_hotkeys: true,
+  hotkeys: { ...defaultHotkeys },
 };
 
 export type Repeat = "off" | "all" | "one";

@@ -1,5 +1,6 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
+import MiniPlayer from "./screens/MiniPlayer.svelte";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/ui.css";
@@ -7,4 +8,7 @@ import "./styles/ui.css";
 const target = document.getElementById("app");
 if (!target) throw new Error("missing #app element");
 
-export default mount(App, { target });
+// The mini-player is its own window, opened with ?view=mini.
+const mini = new URLSearchParams(window.location.search).get("view") === "mini";
+
+export default mini ? mount(MiniPlayer, { target }) : mount(App, { target });

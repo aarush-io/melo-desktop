@@ -72,8 +72,15 @@ pub fn save_settings<R: Runtime>(
         together.set_name(&settings.together_name);
     }
     let mut db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    let before = db.settings().ok();
     db.save_settings(&settings)
         .inspect_err(|e| warn!(error = %e, "saving settings failed"))?;
+    let keys_changed = before.is_none_or(|b| {
+        b.global_hotkeys != settings.global_hotkeys || b.hotkeys != settings.hotkeys
+    });
+    if keys_changed {
+        crate::hotkeys::apply(&app, &settings);
+    }
     info!(theme = ?settings.theme, "settings saved");
     Ok(db.settings()?)
 }
@@ -1327,4 +1334,24 @@ pub async fn backup_import(app: AppHandle) -> CommandResult<Option<Settings>> {
     info!("backup restored");
     let state = app.state::<AppState>();
     save_settings(app.clone(), state, restored.settings).map(Some)
+}
+
+// ------------------------------------------------------------------------- Mini-player, keys --
+
+/// Opens the mini-player in place of the main window, or with `open` false, goes back.
+#[tauri::command]
+pub fn mini_player(app: AppHandle, open: bool) {
+    if open {
+        crate::mini::open(&app);
+    } else {
+        crate::mini::close(&app);
+    }
+}
+
+/// Hotkeys that could not be taken, by action, with the reason.
+#[tauri::command]
+pub fn hotkey_problems(app: AppHandle) -> std::collections::BTreeMap<String, String> {
+    app.try_state::<crate::hotkeys::Hotkeys>()
+        .map(|h| h.problems())
+        .unwrap_or_default()
 }

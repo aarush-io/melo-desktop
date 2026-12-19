@@ -5,6 +5,8 @@
     backupImport,
     checkUpdate,
     getAppInfo,
+    hotkeyProblems,
+    onHotkeysChanged,
     installUpdate,
     previewSound,
     spotifySignOut,
@@ -18,6 +20,12 @@
   import SpotifySignInForm from "../components/spotify/SpotifySignInForm.svelte";
   import Equalizer from "../components/Equalizer.svelte";
   import ScrobbleAccounts from "../components/settings/ScrobbleAccounts.svelte";
+  import HotkeyField from "../components/settings/HotkeyField.svelte";
+  import { ctrl } from "../lib/keys";
+  import {
+    defaultHotkeys,
+    type HotkeyAction,
+  } from "../lib/types";
   import type {
     AppInfo,
     Settings,
@@ -73,7 +81,8 @@
     | "check_updates"
     | "scrobble_now_playing"
     | "scrobble_primary_artist_only"
-    | "offline_mode";
+    | "offline_mode"
+    | "global_hotkeys";
   type ToggleRow = { key: Toggle; label: string; hint: string };
   const appearanceToggles: ToggleRow[] = [
     { key: "colour_from_cover", label: "Colour from the cover", hint: "Tint Melo with the colour of the album art playing" },
@@ -108,6 +117,40 @@
   let updateState = $state<UpdateState | null>(null);
   let updateBusy = $state(false);
   let updateError = $state<string | null>(null);
+
+  const inAppKeys: { keys: string; does: string }[] = [
+    { keys: "Space", does: "Play or pause" },
+    { keys: `/ or ${ctrl} + F`, does: "Search" },
+    { keys: "L", does: "Show or hide the lyrics" },
+    { keys: "Q", does: "Show or hide the queue" },
+    { keys: "Esc", does: "Leave full screen" },
+  ];
+  const hotkeyActions: { action: HotkeyAction; label: string }[] = [
+    { action: "play_pause", label: "Play or pause" },
+    { action: "next", label: "Next song" },
+    { action: "previous", label: "Previous song" },
+    { action: "volume_up", label: "Volume up" },
+    { action: "volume_down", label: "Volume down" },
+    { action: "mini_player", label: "Mini-player" },
+  ];
+  const hotkeyToggle: ToggleRow[] = [
+    {
+      key: "global_hotkeys",
+      label: "Hotkeys in other apps",
+      hint: "Control Melo with the keys below while another app is in front",
+    },
+  ];
+  let hotkeyTrouble = $state<Partial<Record<HotkeyAction, string>>>({});
+  onMount(() => {
+    const load = () => void hotkeyProblems().then((p) => (hotkeyTrouble = p)).catch(() => {});
+    load();
+    const unlisten = onHotkeysChanged(load);
+    return () => void unlisten.then((u) => u());
+  });
+
+  function setHotkey(action: HotkeyAction, keys: string) {
+    onchange({ ...settings, hotkeys: { ...settings.hotkeys, [action]: keys } });
+  }
 
   let backupBusy = $state(false);
   let backupNote = $state<string | null>(null);
@@ -435,6 +478,47 @@
   </div>
 
   <div>
+    <h2 class="section-title">Keyboard shortcuts</h2>
+    <div class="card-group">
+      {#each inAppKeys as k (k.keys)}
+        <div class="card-row">
+          <span>{k.does}</span>
+          <span class="value">{k.keys}</span>
+        </div>
+      {/each}
+    </div>
+    <div class="card-group below">
+      {@render toggleRows(hotkeyToggle)}
+      {#each hotkeyActions as h (h.action)}
+        <div class="card-row">
+          <span>
+            {h.label}
+            {#if settings.global_hotkeys && hotkeyTrouble[h.action]}
+              <small class="trouble">{hotkeyTrouble[h.action]}</small>
+            {/if}
+          </span>
+          <HotkeyField
+            value={settings.hotkeys[h.action]}
+            disabled={!settings.global_hotkeys}
+            onchange={(keys) => setHotkey(h.action, keys)}
+          />
+        </div>
+      {/each}
+      <div class="card-row">
+        <span>
+          Default keys
+          <small>Put every hotkey back the way Melo came</small>
+        </span>
+        <button
+          class="secondary"
+          disabled={!settings.global_hotkeys}
+          onclick={() => onchange({ ...settings, hotkeys: { ...defaultHotkeys } })}>Reset</button
+        >
+      </div>
+    </div>
+  </div>
+
+  <div>
     <h2 class="section-title">Backup</h2>
     <div class="card-group">
       <div class="card-row">
@@ -516,6 +600,10 @@
 </section>
 
 <style>
+  .trouble {
+    color: var(--danger);
+  }
+
   .settings {
     max-width: 720px;
   }

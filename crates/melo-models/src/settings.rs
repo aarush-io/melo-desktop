@@ -28,6 +28,46 @@ pub enum StreamQuality {
     High,
 }
 
+/// Keys that control Melo from any app, each an accelerator such as `CmdOrCtrl+Alt+KeyP`
+/// (`CmdOrCtrl` is Cmd on macOS and Ctrl elsewhere), or empty for none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hotkeys {
+    pub play_pause: String,
+    pub next: String,
+    pub previous: String,
+    pub volume_up: String,
+    pub volume_down: String,
+    pub mini_player: String,
+}
+
+impl Default for Hotkeys {
+    fn default() -> Self {
+        Self {
+            play_pause: "CmdOrCtrl+Alt+KeyP".into(),
+            next: "CmdOrCtrl+Alt+Period".into(),
+            previous: "CmdOrCtrl+Alt+Comma".into(),
+            volume_up: "CmdOrCtrl+Alt+Equal".into(),
+            volume_down: "CmdOrCtrl+Alt+Minus".into(),
+            mini_player: "CmdOrCtrl+Alt+KeyM".into(),
+        }
+    }
+}
+
+impl Hotkeys {
+    /// Each action's name with its keys.
+    pub fn actions(&self) -> [(&'static str, &str); 6] {
+        [
+            ("play_pause", &self.play_pause),
+            ("next", &self.next),
+            ("previous", &self.previous),
+            ("volume_up", &self.volume_up),
+            ("volume_down", &self.volume_down),
+            ("mini_player", &self.mini_player),
+        ]
+    }
+}
+
 /// All user settings, stored by `melo-library`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -73,6 +113,9 @@ pub struct Settings {
     pub scrobble_primary_artist_only: bool,
     /// Play only what is downloaded and send nothing over the network.
     pub offline_mode: bool,
+    /// Whether the keys in `hotkeys` work while another app is in front.
+    pub global_hotkeys: bool,
+    pub hotkeys: Hotkeys,
 }
 
 impl Default for Settings {
@@ -101,6 +144,8 @@ impl Default for Settings {
             scrobble_now_playing: true,
             scrobble_primary_artist_only: false,
             offline_mode: false,
+            global_hotkeys: true,
+            hotkeys: Hotkeys::default(),
         }
     }
 }
@@ -127,6 +172,14 @@ mod tests {
         assert_eq!(parsed.theme, Theme::Dark);
         assert_eq!(parsed.stream_quality, StreamQuality::High);
         assert!(parsed.normalize_volume);
+    }
+
+    #[test]
+    fn hotkeys_missing_from_older_settings_take_the_defaults() {
+        let parsed: Settings = serde_json::from_str(r#"{"hotkeys":{"next":"Ctrl+KeyN"}}"#).unwrap();
+        assert!(parsed.global_hotkeys);
+        assert_eq!(parsed.hotkeys.next, "Ctrl+KeyN");
+        assert_eq!(parsed.hotkeys.play_pause, Hotkeys::default().play_pause);
     }
 
     #[test]

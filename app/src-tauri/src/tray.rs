@@ -18,6 +18,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let next = MenuItem::with_id(app, "next", "Next", true, None::<&str>)?;
     let previous = MenuItem::with_id(app, "previous", "Previous", true, None::<&str>)?;
     let show = MenuItem::with_id(app, "show", "Show Melo", true, None::<&str>)?;
+    let mini = MenuItem::with_id(app, "mini", "Mini-player", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Melo", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -27,6 +28,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             &previous,
             &PredefinedMenuItem::separator(app)?,
             &show,
+            &mini,
             &quit,
         ],
     )?;
@@ -45,7 +47,9 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             "previous" if crate::together::allow(app, crate::together::Op::Skip) => {
                 with_player(app, |p| p.previous())
             }
+            "show" if crate::mini::is_open(app) => crate::mini::close(app),
             "show" => show_main_window(app),
+            "mini" => crate::mini::toggle(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -56,7 +60,12 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                show_main_window(tray.app_handle());
+                let app = tray.app_handle();
+                if crate::mini::is_open(app) {
+                    crate::mini::close(app);
+                } else {
+                    show_main_window(app);
+                }
             }
         });
     if let Some(icon) = app.default_window_icon() {

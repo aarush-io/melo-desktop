@@ -44,6 +44,7 @@ import {
   type ScrobbleServiceInfo,
   type Download,
   type SavingProgress,
+  type HotkeyAction,
 } from "./types";
 
 // Outside Tauri (plain `npm run dev` in a browser) the UI still runs, with
@@ -571,4 +572,20 @@ export async function backupExport(): Promise<string | null> {
 /** Asks for a backup and restores it. Returns the settings now in use, or null if cancelled. */
 export async function backupImport(): Promise<Settings | null> {
   return isTauri() ? invoke<Settings | null>("backup_import") : null;
+}
+
+// The mini-player and hotkeys.
+
+/** Opens the mini-player in place of the main window, or with false, goes back. */
+export async function miniPlayer(open: boolean): Promise<void> {
+  if (isTauri()) await invoke("mini_player", { open });
+}
+
+/** Hotkeys that could not be taken, with the reason. */
+export async function hotkeyProblems(): Promise<Partial<Record<HotkeyAction, string>>> {
+  return isTauri() ? invoke("hotkey_problems") : {};
+}
+
+export function onHotkeysChanged(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("hotkeys://changed", () => handler()) : noop();
 }

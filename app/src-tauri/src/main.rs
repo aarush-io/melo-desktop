@@ -8,11 +8,13 @@ mod commands;
 mod crash;
 mod discord;
 mod downloads;
+mod hotkeys;
 mod library;
 mod links;
 mod logging;
 mod lyrics;
 mod media_controls;
+mod mini;
 mod playback;
 mod scrobble;
 mod secret_store;
@@ -41,6 +43,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(hotkeys::plugin())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(library::ART_SCHEME, |ctx, request| {
             let app = ctx.app_handle();
@@ -101,6 +104,8 @@ fn main() {
                 warn!(error = %e, "no tray icon");
             }
             media_controls::init(app.handle());
+            app.manage(hotkeys::Hotkeys::default());
+            hotkeys::apply(app.handle(), &settings);
             stats::start(app.handle().clone());
             updates::check_in_background(app.handle().clone());
 
@@ -119,6 +124,12 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Closing the mini-player any way brings the main window back.
+            if let WindowEvent::Destroyed = event
+                && window.label() == mini::LABEL
+            {
+                tray::show_main_window(window.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == "main"
             {
@@ -204,6 +215,8 @@ fn main() {
             commands::dismiss_crash,
             commands::export_logs,
             commands::backup_export,
+            commands::mini_player,
+            commands::hotkey_problems,
             commands::backup_import,
             commands::check_update,
             commands::install_update,
