@@ -1,0 +1,10 @@
+{
+  "name": "melo-update-service",
+  "private": true,
+  "description": "Hands Melo Desktop's private betas to computers that joined with a code",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,19 @@
+# The Melo update service. See README.md for how to set it up.
+name = "melo-updates"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# The private repository whose releases hold the betas.
+BUILDS_REPO = "aarush-io/melo-builds"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "melo-updates"
+# Replace with the id that `npx wrangler d1 create melo-updates` prints.
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Secrets, set with `npx wrangler secret put NAME` and never written here:
+#   GITHUB_TOKEN  a fine-grained token that can only read melo-builds' contents
+#   ADMIN_TOKEN   a long random string the admin command sends

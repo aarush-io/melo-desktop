@@ -1,30 +1,42 @@
-# Builds every package for a version tag (v1.2.3) and puts them in a draft GitHub Release,
-# with the signed update packages and latest.json that Melo's updater reads.
+# Builds every package for a version tag and gets it ready to publish, with the signed
+# update packages and the latest.json that Melo's updater reads.
 #
-# Signing for updates needs, in the repository settings:
-#   - secret TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one),
-#     made with `npx tauri signer generate`;
-#   - variable MELO_UPDATER_PUBKEY, the matching public key;
-#   - optional variable MELO_UPDATER_ENDPOINT, where installed copies look for latest.json.
-#     It defaults to this repository's latest release, which only works once the repository
-#     or a releases repository is public.
-# Without them the packages still build, unsigned for updates, and can't update themselves.
+# - A stable tag (v1.2.3) makes a draft release on this repository's Releases page.
+#   Nothing is public until Aarush presses Publish there; stable copies of Melo then
+#   update from it.
+# - A beta tag (v1.2.3-beta.1) makes no release here. The packages wait as workflow
+#   artifacts for 14 days, so they can be tried first. The publish job, which waits for
+#   Aarush's approval in the "beta" environment, puts them in a release in the private
+#   builds repository, and the Melo update service hands them to testers.
+#
+# Repository settings it reads:
+#   - secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, made with
+#     `npx tauri signer generate`, and the variable MELO_UPDATER_PUBKEY, the matching
+#     public key. Without them the packages still build but can't update themselves.
+#   - variable MELO_BETA_SERVICE, the update service's address, so every build (stable
+#     too) can join the beta.
+#   - variable MELO_BUILDS_REPO (owner/name of the private builds repository) and, in the
+#     "beta" environment only, the secret MELO_BUILDS_TOKEN, which can write to it.
 name: Release
 
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  # A version with a hyphen, such as 1.2.3-beta.1, is a beta.
+  IS_BETA: ${{ contains(github.ref_name, '-') }}
 
 jobs:
-  release:
-    name: Release (${{ matrix.name }})
+  build:
+    name: Build (${{ matrix.name }})
+    permissions:
+      # For the stable draft release.
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -32,16 +44,30 @@ jobs:
           - name: linux
             os: ubuntu-22.04
             args: --bundles deb,rpm,appimage
+            bundle_dir: target/release/bundle
           - name: windows
             os: windows-latest
             args: --bundles nsis
+            bundle_dir: target/release/bundle
           - name: macos
             os: macos-latest
             args: --target universal-apple-darwin --bundles app,dmg
             targets: aarch64-apple-darwin,x86_64-apple-darwin
+            bundle_dir: target/universal-apple-darwin/release/bundle
     runs-on: ${{ matrix.os }}
+    env:
+      MELO_BETA_SERVICE: ${{ vars.MELO_BETA_SERVICE }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check that the tag matches Melo's version
+        shell: bash
+        run: |
+          version="$(node -p 'require("./app/package.json").version')"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but app/package.json says $version. Tag the commit whose version matches."
+            exit 1
+          fi
 
       - name: Install Linux build libraries
         if: runner.os == 'Linux'
@@ -69,19 +95,53 @@ jobs:
         shell: bash
         env:
           PUBKEY: ${{ vars.MELO_UPDATER_PUBKEY }}
-          ENDPOINT: ${{ vars.MELO_UPDATER_ENDPOINT }}
           HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
-          endpoint="${ENDPOINT:-https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json}"
+          # Stable updates always come from this repository's newest published release.
+          endpoint="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json"
           if [ -n "$PUBKEY" ] && [ "$HAS_KEY" = "true" ]; then
             node -e 'const [k,e]=process.argv.slice(1);console.log(JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:k,endpoints:[e]}}}))' "$PUBKEY" "$endpoint" > app/src-tauri/release.conf.json
             echo "Signed updates are on."
+          elif [ "$IS_BETA" = "true" ]; then
+            echo "::error::A beta needs the update key: set TAURI_SIGNING_PRIVATE_KEY and MELO_UPDATER_PUBKEY."
+            exit 1
           else
             echo '{}' > app/src-tauri/release.conf.json
             echo "::warning::No updater key is set up, so this release can't update itself."
           fi
+          if [ -z "$MELO_BETA_SERVICE" ]; then
+            echo "::warning::MELO_BETA_SERVICE isn't set, so this build can't join the beta."
+          fi
 
-      - uses: tauri-apps/tauri-action@v0
+      - name: Build the beta
+        if: env.IS_BETA == 'true'
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build ${{ matrix.args }} --config src-tauri/release.conf.json
+
+      - name: Keep the beta's packages
+        if: env.IS_BETA == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: beta-${{ matrix.name }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            ${{ matrix.bundle_dir }}/appimage/*.AppImage
+            ${{ matrix.bundle_dir }}/appimage/*.AppImage.sig
+            ${{ matrix.bundle_dir }}/deb/*.deb
+            ${{ matrix.bundle_dir }}/rpm/*.rpm
+            ${{ matrix.bundle_dir }}/nsis/*-setup.exe
+            ${{ matrix.bundle_dir }}/nsis/*-setup.exe.sig
+            ${{ matrix.bundle_dir }}/macos/*.app.tar.gz
+            ${{ matrix.bundle_dir }}/macos/*.app.tar.gz.sig
+            ${{ matrix.bundle_dir }}/dmg/*.dmg
+
+      - name: Build the stable release as a draft
+        if: env.IS_BETA != 'true'
+        uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -94,3 +154,53 @@ jobs:
           releaseBody: See CHANGELOG.md for what's new.
           releaseDraft: true
           includeUpdaterJson: true
+
+  publish-beta:
+    name: Publish the beta to testers
+    if: contains(github.ref_name, '-')
+    needs: build
+    runs-on: ubuntu-24.04
+    # Set this environment to need Aarush's approval, so nothing reaches testers before
+    # Aarush has tried the build and said yes.
+    environment: beta
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: beta-*
+          path: dist
+          merge-multiple: true
+
+      - name: Write latest.json, checksums and notes
+        env:
+          BUILDS_REPO: ${{ vars.MELO_BUILDS_REPO }}
+        run: |
+          if [ -z "$BUILDS_REPO" ]; then
+            echo "::error::Set the repository variable MELO_BUILDS_REPO, such as aarush-io/melo-builds."
+            exit 1
+          fi
+          # The artifacts keep their bundle folders (appimage, nsis, macos ...); flatten them.
+          find dist -mindepth 2 -type f -exec mv -t dist {} +
+          find dist -mindepth 1 -type d -empty -delete
+          node services/update-service/release/manifest.js dist "$GITHUB_REF_NAME" "$BUILDS_REPO" CHANGELOG.md
+          ls -l dist
+
+      - name: Release it in the builds repository
+        env:
+          GH_TOKEN: ${{ secrets.MELO_BUILDS_TOKEN }}
+          BUILDS_REPO: ${{ vars.MELO_BUILDS_REPO }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Add the secret MELO_BUILDS_TOKEN to the beta environment."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$BUILDS_REPO" \
+            --title "Melo $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --latest
+          echo "Testers get Melo $GITHUB_REF_NAME at their next update check."

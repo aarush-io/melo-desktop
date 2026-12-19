@@ -86,3 +86,18 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --locked check
+
+  update-service:
+    name: Update service
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: services/update-service
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # No dependencies to install: the service, its admin command and its tests use only
+      # what Node and Cloudflare Workers provide.
+      - run: npm test
