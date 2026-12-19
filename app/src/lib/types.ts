@@ -29,6 +29,8 @@ export interface Settings {
   eq_preamp: number;
   /** Ten bands, 32 Hz to 16 kHz, in tenths of a dB. */
   eq_bands: number[];
+  /** Play each song exclusively at its own rate, untouched. Windows only for now. */
+  bit_perfect: boolean;
 }
 
 export interface AppInfo {
@@ -36,6 +38,8 @@ export interface AppInfo {
   data_dir: string;
   log_dir: string;
   schema_version: number;
+  /** Whether this system can play bit-perfect. */
+  bit_perfect: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -56,6 +60,7 @@ export const defaultSettings: Settings = {
   eq_preset: "flat",
   eq_preamp: 0,
   eq_bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bit_perfect: false,
 };
 
 export type Repeat = "off" | "all" | "one";

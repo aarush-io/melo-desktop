@@ -61,6 +61,8 @@ pub struct Settings {
     pub eq_preamp: i16,
     /// The equalizer's ten bands, 32 Hz to 16 kHz, in tenths of a dB.
     pub eq_bands: [i16; 10],
+    /// Play each song exclusively at its own rate, untouched. Windows only for now.
+    pub bit_perfect: bool,
 }
 
 impl Default for Settings {
@@ -83,6 +85,7 @@ impl Default for Settings {
             eq_preset: "flat".into(),
             eq_preamp: 0,
             eq_bands: [0; 10],
+            bit_perfect: false,
         }
     }
 }

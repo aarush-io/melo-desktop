@@ -29,6 +29,7 @@ impl Playback {
 pub fn apply_sound(player: &Player, settings: &Settings) {
     player.set_normalize(settings.normalize_volume);
     player.set_crossfade(u32::from(settings.crossfade_secs) * 1000);
+    player.set_bit_perfect(settings.bit_perfect);
     let tenths = |t: i16| f32::from(t) / 10.0;
     player.set_equalizer(settings.eq_enabled.then(|| EqSettings {
         preamp_db: tenths(settings.eq_preamp),

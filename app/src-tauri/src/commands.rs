@@ -89,6 +89,8 @@ pub struct AppInfo {
     data_dir: String,
     log_dir: String,
     schema_version: i64,
+    /// Whether this system can play bit-perfect.
+    bit_perfect: bool,
 }
 
 #[tauri::command]
@@ -103,6 +105,7 @@ pub fn app_info(state: State<'_, AppState>) -> CommandResult<AppInfo> {
         data_dir: state.paths.data_dir.display().to_string(),
         log_dir: state.paths.log_dir.display().to_string(),
         schema_version,
+        bit_perfect: melo_engine::Engine::bit_perfect_supported(),
     })
 }
 

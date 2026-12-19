@@ -62,24 +62,37 @@ impl Renderer {
         if self.cur.as_ref().is_some_and(|c| c.epoch < epoch) {
             self.drop_current();
         }
-        let volume = self.shared.volume();
-        self.eq.update(
-            &self.shared.eq,
-            self.shared.out_rate.load(Ordering::Relaxed),
-        );
+        let out_rate = self.shared.out_rate.load(Ordering::Relaxed);
+        // Bit-perfect output passes the samples through untouched.
+        let bit_perfect = self.shared.exclusive_open.load(Ordering::Acquire);
+        let volume = if bit_perfect {
+            1.0
+        } else {
+            self.shared.volume()
+        };
+        self.eq.update(&self.shared.eq, out_rate);
         let mut written = 0;
         while written < frames {
             if !self.ensure_chunk(epoch, wait) {
                 break;
             }
             let chunk = self.cur.as_ref().expect("ensure_chunk left a chunk");
+            // A track at another rate waits, silent, while the device switches to its rate.
+            if bit_perfect && chunk.rate != out_rate {
+                break;
+            }
             let available = (chunk.samples.len() - self.pos) / 2;
             let take = available.min(frames - written);
             for i in 0..take {
-                let (l, r) = self.eq.process(
+                let (l, r) = (
                     chunk.samples[self.pos + i * 2],
                     chunk.samples[self.pos + i * 2 + 1],
                 );
+                let (l, r) = if bit_perfect {
+                    (l, r)
+                } else {
+                    self.eq.process(l, r)
+                };
                 let (l, r) = (l * volume, r * volume);
                 let frame = &mut out[(written + i) * channels..(written + i + 1) * channels];
                 if channels == 1 {
@@ -135,6 +148,7 @@ impl Renderer {
                     let _ = self.recycle.try_send(chunk.samples);
                 }
                 ChunkKind::Audio => {
+                    self.shared.track_rate.store(chunk.rate, Ordering::Relaxed);
                     if self.shared.playing_seq.load(Ordering::Acquire) != chunk.seq {
                         self.shared
                             .playing_id

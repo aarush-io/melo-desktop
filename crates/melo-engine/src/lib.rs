@@ -10,6 +10,8 @@
 
 mod decode;
 mod eq;
+#[cfg(windows)]
+mod exclusive;
 mod loudness;
 mod opus;
 mod output;
@@ -213,6 +215,18 @@ impl Engine {
         self.shared
             .crossfade_ms
             .store(ms.min(MAX_CROSSFADE_MS), Ordering::Relaxed);
+    }
+
+    /// Asks for bit-perfect output: the device opened exclusively at each song's own rate, with
+    /// no volume, gain, equalizer or crossfade. Windows only for now; elsewhere it does
+    /// nothing. When the device refuses a rate, that song plays the usual way.
+    pub fn set_bit_perfect(&self, on: bool) {
+        self.shared.exclusive.store(on, Ordering::Relaxed);
+    }
+
+    /// Whether this system can play bit-perfect.
+    pub fn bit_perfect_supported() -> bool {
+        cfg!(windows)
     }
 
     /// Turns the equalizer on with these settings, or off with `None`. Heard at once.

@@ -281,7 +281,8 @@ impl Worker {
         let Some(deck) = self.current.as_mut() else {
             return;
         };
-        let finished = decode_block(deck, &mut buf, &events);
+        let bit_perfect = self.shared.exclusive.load(Ordering::Relaxed);
+        let finished = decode_block(deck, &mut buf, &events, bit_perfect);
         if let Some(fade) = self.fade.as_mut() {
             mix_fade(fade, &mut buf, &events);
             if fade.done >= fade.length || (fade.drained && fade.waiting.is_empty()) {
@@ -297,6 +298,7 @@ impl Worker {
                 start_frame: deck.out_frame,
                 samples: buf,
                 kind: ChunkKind::Audio,
+                rate: deck.decoder.sample_rate(),
             });
             deck.out_frame += frames;
         }
@@ -317,6 +319,7 @@ impl Worker {
                     start_frame: done.out_frame,
                     samples: Vec::new(),
                     kind: ChunkKind::End,
+                    rate: 0,
                 }),
             }
         }
@@ -326,7 +329,7 @@ impl Worker {
     /// end. From then on the next song is the one playing, with the old one under it.
     fn maybe_start_fade(&mut self) {
         let fade_ms = self.shared.crossfade_ms.load(Ordering::Relaxed);
-        if fade_ms == 0 || self.fade.is_some() {
+        if fade_ms == 0 || self.fade.is_some() || self.shared.exclusive.load(Ordering::Relaxed) {
             return;
         }
         let (Some(current), Some(next)) = (self.current.as_ref(), self.next.as_ref()) else {
@@ -359,9 +362,14 @@ impl Worker {
     }
 }
 
-/// Decodes one block of `deck` into `buf`, resampled and with its gain. Returns whether the
-/// deck has finished.
-fn decode_block(deck: &mut Deck, buf: &mut Vec<f32>, events: &EventSink) -> bool {
+/// Decodes one block of `deck` into `buf`, resampled and with its gain, unless the output is
+/// bit-perfect. Returns whether the deck has finished.
+fn decode_block(
+    deck: &mut Deck,
+    buf: &mut Vec<f32>,
+    events: &EventSink,
+    bit_perfect: bool,
+) -> bool {
     let finished = match deck.decoder.next_block() {
         Ok(Some(block)) => {
             deck.resampler.push(block, buf);
@@ -381,7 +389,7 @@ fn decode_block(deck: &mut Deck, buf: &mut Vec<f32>, events: &EventSink) -> bool
             true
         }
     };
-    if deck.gain != 1.0 {
+    if deck.gain != 1.0 && !bit_perfect {
         for s in buf.iter_mut() {
             *s *= deck.gain;
         }
@@ -396,7 +404,7 @@ fn mix_fade(fade: &mut Fade, buf: &mut [f32], events: &EventSink) {
     let mut scratch = Vec::new();
     while fade.waiting.len() < frames * 2 && !fade.drained {
         scratch.clear();
-        fade.drained = decode_block(&mut fade.out, &mut scratch, events);
+        fade.drained = decode_block(&mut fade.out, &mut scratch, events, false);
         fade.waiting.extend(scratch.iter().copied());
     }
     for i in 0..frames {

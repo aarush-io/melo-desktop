@@ -63,6 +63,7 @@
     | "colour_from_cover"
     | "normalize_volume"
     | "eq_enabled"
+    | "bit_perfect"
     | "close_to_tray"
     | "discord_presence"
     | "live_count"
@@ -336,6 +337,15 @@
       {@render toggleRows(soundToggles)}
       {#if settings.eq_enabled}
         <Equalizer {settings} onpreview={(next) => void previewSound(next)} {onchange} />
+      {/if}
+      {#if info?.bit_perfect}
+        {@render toggleRows([
+          {
+            key: "bit_perfect",
+            label: "Bit-perfect output",
+            hint: "Send each song to your device untouched, at its own rate. Volume, the equalizer, crossfade and normalizing are off while it's on, and other apps can't play sound",
+          },
+        ])}
       {/if}
     </div>
   </div>

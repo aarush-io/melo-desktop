@@ -405,6 +405,11 @@ impl Player {
         self.lock().engine.set_crossfade(ms);
     }
 
+    /// Asks for bit-perfect output, where the system supports it.
+    pub fn set_bit_perfect(&self, on: bool) {
+        self.lock().engine.set_bit_perfect(on);
+    }
+
     /// Turns the equalizer on with these settings, or off with `None`. Heard at once.
     pub fn set_equalizer(&self, eq: Option<EqSettings>) {
         self.lock().engine.set_equalizer(eq);
