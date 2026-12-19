@@ -271,6 +271,10 @@ fn a_file_the_engine_can_decode_passes_the_check() {
     let bad = dir.path().join("not-audio.m4a");
     std::fs::write(&bad, b"this is not audio at all").unwrap();
     assert!(check_playable(&bad).is_err());
+
+    // A proper file in a codec the engine has no decoder for (AC-3).
+    let ac3 = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/ac3-dash.m4a");
+    assert!(check_playable(&ac3).is_err());
 }
 
 /// YouTube's Opus streams come in WebM. The fixture is one second of a 440 Hz sine, made with
@@ -316,4 +320,71 @@ fn opus_in_webm_decodes_to_the_tone() {
     assert!((400..=600).contains(&at), "seeked to {at} ms");
     let block = decoder.next_block().unwrap().unwrap();
     assert!(block.iter().any(|s| s.abs() > 0.01));
+}
+
+/// Plays `fixture` while it is "downloaded": only the first quarter is written at first, and
+/// the decoder must open it and give sound from that alone, then read on as the rest arrives.
+fn decodes_while_downloading(fixture: &str, length_ms: u64) {
+    use std::io::Write;
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join(fixture);
+    let bytes = std::fs::read(&source).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join(fixture);
+    let part = dest.with_extension("part");
+    let mut out = std::fs::File::create(&part).unwrap();
+    let growing = melo_stream::Growing::new(&part, Some(bytes.len() as u64));
+    melo_stream::register(&dest, growing.clone());
+
+    let quarter = bytes.len() / 4;
+    out.write_all(&bytes[..quarter]).unwrap();
+    growing.advance(quarter as u64);
+
+    let mut decoder = Decoder::open(&dest).expect("opens from the first quarter");
+    let first = decoder
+        .next_block()
+        .unwrap()
+        .expect("sound from the first quarter");
+    assert!(!first.is_empty());
+
+    let writer = std::thread::spawn(move || {
+        for chunk in bytes[quarter..].chunks(4096) {
+            std::thread::sleep(Duration::from_millis(2));
+            out.write_all(chunk).unwrap();
+            growing.advance(growing.written() + chunk.len() as u64);
+        }
+        std::fs::rename(&part, &dest).unwrap();
+        growing.finish();
+        melo_stream::unregister(&dest);
+    });
+
+    let mut frames = first.len() / 2;
+    while let Some(block) = decoder.next_block().unwrap() {
+        frames += block.len() / 2;
+    }
+    writer.join().unwrap();
+    let ms = frames as u64 * 1000 / u64::from(decoder.sample_rate());
+    assert!(
+        ms.abs_diff(length_ms) <= 100,
+        "decoded {ms} ms of a {length_ms} ms song"
+    );
+}
+
+/// YouTube's AAC streams are fragmented MP4, as made by `ffmpeg -f lavfi -i
+/// sine=frequency=440:duration=3:sample_rate=44100 -ac 2 -c:a aac -b:a 128k -movflags
+/// +dash+global_sidx -frag_duration 500000 fixtures/tone-440hz-dash.m4a`.
+#[test]
+fn fragmented_mp4_plays_while_downloading() {
+    decodes_while_downloading("tone-440hz-dash.m4a", 3_000);
+}
+
+/// YouTube's Opus streams are WebM with the seek index (cues) before the audio, as made by
+/// `ffmpeg -f lavfi -i sine=frequency=440:duration=3:sample_rate=48000 -ac 2 -c:a libopus
+/// -b:a 64k -f webm -dash 1 -cues_to_front 1 -reserve_index_space 1024 -cluster_time_limit 500
+/// fixtures/tone-440hz-dash.webm`.
+#[test]
+fn webm_plays_while_downloading() {
+    decodes_while_downloading("tone-440hz-dash.webm", 3_000);
 }

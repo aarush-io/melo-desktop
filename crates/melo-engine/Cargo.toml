@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+melo-stream.workspace = true
 symphonia = { version = "0.6", features = ["all-codecs", "all-formats"] }
 # Opus, which Symphonia has no decoder for: YouTube's best streams use it. Pure Rust, no C.
 opus-pure = "0.2.6"

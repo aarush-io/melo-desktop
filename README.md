@@ -2,20 +2,26 @@
 
 Melo for Windows, macOS and Linux, built on a Rust core with a Tauri shell.
 
-This is the desktop sibling of [Melo for Android](https://github.com/aarush-io/melo). It is early work: the app opens, keeps its settings and themes, and builds for all three systems, but it does not play music yet.
+This is the desktop sibling of [Melo for Android](https://github.com/aarush-io/melo). It is early work: it plays your own music and YouTube Music, with synced lyrics.
 
 ## Layout
 
 ```
 crates/
-  melo-models/    shared types with no platform code (settings today)
-  melo-library/   SQLite storage: migrations and settings
+  melo-models/    shared types with no platform code
+  melo-library/   SQLite storage: migrations, settings and the music library
+  melo-engine/    decoding and gapless playback
+  melo-stream/    reading a song file while it is still downloading
+  melo-player/    the queue, shuffle and repeat
+  melo-youtube/   YouTube Music search, pages and audio
+  melo-lyrics/    synced lyrics from LRCLIB
+  melo-net/       Melo's own web services and the shared HTTP client
 app/              Svelte 5 + TypeScript UI, built with Vite
   src/styles/     design tokens (tokens.css) and base styles
   src-tauri/      the Tauri v2 shell: IPC commands, logging, app state
 ```
 
-All logic lives in the `crates/` workspace, which never imports Tauri. The shell only turns UI calls into core calls and core events into UI updates. More crates (`melo-engine`, `melo-youtube`, `melo-spotify`, `melo-analysis`, `melo-os`, `melo-net`) arrive with the milestones that need them.
+All logic lives in the `crates/` workspace, which never imports Tauri. The shell only turns UI calls into core calls and core events into UI updates. More crates (`melo-spotify`, `melo-analysis`, `melo-os`) arrive with the milestones that need them.
 
 ## Getting started
 

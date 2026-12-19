@@ -1,17 +1,48 @@
 //! Turns an audio file into stereo `f32` frames at the file's own sample rate.
 
-use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Time, TimeBase, Timestamp};
 
 use crate::Error;
+
+/// A file on disk, whole or still downloading, as Symphonia reads it.
+struct Source(melo_stream::Source);
+
+impl Read for Source {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Seek for Source {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.0.seek(pos)
+    }
+}
+
+impl MediaSource for Source {
+    fn is_seekable(&self) -> bool {
+        // A download of unknown length can't be seeked from its end, so it's read straight through.
+        self.0.len().is_some()
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        // Symphonia looks for tags at the end of a file whose length it's given, which would
+        // wait for the whole download. Formats that need the length seek to the end for it.
+        match &self.0 {
+            melo_stream::Source::File(_) => self.0.len(),
+            melo_stream::Source::Growing(_) => None,
+        }
+    }
+}
 
 /// Decodes one audio file, one packet at a time.
 pub struct Decoder {
@@ -31,8 +62,9 @@ pub struct Decoder {
 
 impl Decoder {
     pub fn open(path: &Path) -> Result<Self, Error> {
-        let file = File::open(path)?;
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        // A song still downloading is read as it arrives, so it can start before it's all here.
+        let source = Source(melo_stream::open(path)?);
+        let mss = MediaSourceStream::new(Box::new(source), Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
             hint.with_extension(ext);
