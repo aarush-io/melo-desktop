@@ -1,7 +1,7 @@
 //! Turns an audio file into stereo `f32` frames at the file's own sample rate.
 
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error as SymphoniaError;
@@ -13,32 +13,39 @@ use symphonia::core::units::{Time, TimeBase, Timestamp};
 
 use crate::Error;
 
+/// How late a seek may land before it's tried again from earlier: a block or two.
+const SEEK_SLACK_MS: u64 = 50;
+
 /// A file on disk, whole or still downloading, as Symphonia reads it.
-struct Source(melo_stream::Source);
+struct Source {
+    file: melo_stream::Source,
+    /// Read straight through from the start, without jumping ahead. See [`Decoder::open`].
+    in_order: bool,
+}
 
 impl Read for Source {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buf)
+        self.file.read(buf)
     }
 }
 
 impl Seek for Source {
     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
-        self.0.seek(pos)
+        self.file.seek(pos)
     }
 }
 
 impl MediaSource for Source {
     fn is_seekable(&self) -> bool {
         // A download of unknown length can't be seeked from its end, so it's read straight through.
-        self.0.len().is_some()
+        !self.in_order && self.file.len().is_some()
     }
 
     fn byte_len(&self) -> Option<u64> {
         // Symphonia looks for tags at the end of a file whose length it's given, which would
         // wait for the whole download. Formats that need the length seek to the end for it.
-        match &self.0 {
-            melo_stream::Source::File(_) => self.0.len(),
+        match &self.file {
+            melo_stream::Source::File(_) => self.file.len(),
             melo_stream::Source::Growing(_) => None,
         }
     }
@@ -58,12 +65,28 @@ pub struct Decoder {
     stereo: Vec<f32>,
     /// Frames to drop from the next blocks, to land exactly where a seek asked.
     skip_frames: u64,
+    path: PathBuf,
+    /// Read in order, without jumping ahead: see [`Decoder::open`].
+    in_order: bool,
+    /// Has read to the end of the file.
+    ended: bool,
 }
 
 impl Decoder {
+    /// Opens `path`. A song still downloading is read as it arrives, so it can start before
+    /// it's all here.
+    ///
+    /// A WebM file may keep its seek index (cues) at the end, and Symphonia jumps there when
+    /// it opens one, which would wait for the whole download. So a WebM still downloading is
+    /// read in order, without jumping ahead; a seek opens it again and reads forward, with
+    /// the index once the download is done.
     pub fn open(path: &Path) -> Result<Self, Error> {
-        // A song still downloading is read as it arrives, so it can start before it's all here.
-        let source = Source(melo_stream::open(path)?);
+        let file = melo_stream::open(path)?;
+        let is_webm = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("webm"));
+        let in_order = is_webm && matches!(file, melo_stream::Source::Growing(_));
+        let source = Source { file, in_order };
         let mss = MediaSourceStream::new(Box::new(source), Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
@@ -109,6 +132,9 @@ impl Decoder {
             raw: Vec::new(),
             stereo: Vec::new(),
             skip_frames: 0,
+            path: path.to_path_buf(),
+            in_order,
+            ended: false,
         })
     }
 
@@ -127,7 +153,10 @@ impl Decoder {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(Some(packet)) => packet,
-                Ok(None) => return Ok(None),
+                Ok(None) => {
+                    self.ended = true;
+                    return Ok(None);
+                }
                 Err(SymphoniaError::ResetRequired) => {
                     self.decoder.reset();
                     continue;
@@ -135,6 +164,7 @@ impl Decoder {
                 Err(SymphoniaError::IoError(e))
                     if e.kind() == std::io::ErrorKind::UnexpectedEof =>
                 {
+                    self.ended = true;
                     return Ok(None);
                 }
                 Err(e) => return Err(decode_error(e)),
@@ -174,7 +204,51 @@ impl Decoder {
 
     /// Moves to `ms` from the start and returns the frame it landed on.
     pub fn seek(&mut self, ms: u64) -> Result<u64, Error> {
-        let target_frame = ms * u64::from(self.sample_rate) / 1000;
+        if self.in_order || self.ended {
+            // Read in order, it can only seek forward from where it is; and Symphonia's MP4
+            // and WebM readers can't always seek back from the end. Start from the top.
+            *self = Self::open(&self.path)?;
+        }
+        match self.seek_here(ms) {
+            Ok(frame) => Ok(frame),
+            // Symphonia can't always seek from where it is, such as from the end of a WebM
+            // file, or back in a file that finished downloading while it was read. Opened
+            // afresh, it can.
+            Err(e) => {
+                tracing::debug!(error = %e, "seeking again from a freshly opened file");
+                *self = Self::open(&self.path)?;
+                self.seek_here(ms)
+            }
+        }
+    }
+
+    fn seek_here(&mut self, ms: u64) -> Result<u64, Error> {
+        let rate = u64::from(self.sample_rate);
+        let target_frame = ms * rate / 1000;
+        let late_ms = |actual_frame: u64| actual_frame.saturating_sub(target_frame) * 1000 / rate;
+        let mut actual_frame = self.seek_format(ms)?;
+        // Symphonia's seeks through some WebM indexes land at the end of the cluster holding
+        // the asked-for time, and leave the reader landing there for every later seek too.
+        // So when a seek lands late, open the file afresh and ask for an earlier time,
+        // further back each time, until it lands before the point; decoding then skips
+        // forward to the exact frame.
+        let mut step = late_ms(actual_frame);
+        while step > SEEK_SLACK_MS {
+            let ask = ms.saturating_sub(step);
+            *self = Self::open(&self.path)?;
+            actual_frame = self.seek_format(ask)?;
+            if late_ms(actual_frame) <= SEEK_SLACK_MS || ask == 0 {
+                break;
+            }
+            step *= 2;
+        }
+        self.decoder.reset();
+        self.skip_frames = target_frame.saturating_sub(actual_frame);
+        Ok(target_frame.max(actual_frame))
+    }
+
+    /// Asks the format reader to seek, and returns the frame it landed on.
+    fn seek_format(&mut self, ms: u64) -> Result<u64, Error> {
         let seeked = self
             .format
             .seek(
@@ -185,10 +259,7 @@ impl Decoder {
                 },
             )
             .map_err(decode_error)?;
-        self.decoder.reset();
-        let actual_frame = self.ts_to_frame(seeked.actual_ts);
-        self.skip_frames = target_frame.saturating_sub(actual_frame);
-        Ok(target_frame.max(actual_frame))
+        Ok(self.ts_to_frame(seeked.actual_ts))
     }
 
     fn ts_to_frame(&self, ts: Timestamp) -> u64 {

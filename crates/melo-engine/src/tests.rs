@@ -323,7 +323,8 @@ fn opus_in_webm_decodes_to_the_tone() {
 }
 
 /// Plays `fixture` while it is "downloaded": only the first quarter is written at first, and
-/// the decoder must open it and give sound from that alone, then read on as the rest arrives.
+/// the decoder must open it and give sound from that alone. Then, as the rest arrives, it
+/// seeks two thirds of the way in and reads to the end. Once the file is whole, it seeks back.
 fn decodes_while_downloading(fixture: &str, length_ms: u64) {
     use std::io::Write;
 
@@ -349,27 +350,47 @@ fn decodes_while_downloading(fixture: &str, length_ms: u64) {
         .expect("sound from the first quarter");
     assert!(!first.is_empty());
 
-    let writer = std::thread::spawn(move || {
-        for chunk in bytes[quarter..].chunks(4096) {
-            std::thread::sleep(Duration::from_millis(2));
-            out.write_all(chunk).unwrap();
-            growing.advance(growing.written() + chunk.len() as u64);
-        }
-        std::fs::rename(&part, &dest).unwrap();
-        growing.finish();
-        melo_stream::unregister(&dest);
-    });
+    let writer = {
+        let dest = dest.clone();
+        std::thread::spawn(move || {
+            for chunk in bytes[quarter..].chunks(4096) {
+                std::thread::sleep(Duration::from_millis(2));
+                out.write_all(chunk).unwrap();
+                growing.advance(growing.written() + chunk.len() as u64);
+            }
+            std::fs::rename(&part, &dest).unwrap();
+            growing.finish();
+            melo_stream::unregister(&dest);
+        })
+    };
 
-    let mut frames = first.len() / 2;
+    let seek_ms = length_ms * 2 / 3;
+    let at = decoder.seek(seek_ms).unwrap() * 1000 / u64::from(decoder.sample_rate());
+    assert!(
+        at.abs_diff(seek_ms) <= 50,
+        "seeked to {at} ms, not {seek_ms}"
+    );
+    let mut frames = 0;
     while let Some(block) = decoder.next_block().unwrap() {
         frames += block.len() / 2;
     }
     writer.join().unwrap();
     let ms = frames as u64 * 1000 / u64::from(decoder.sample_rate());
+    let rest = length_ms - seek_ms;
     assert!(
-        ms.abs_diff(length_ms) <= 100,
-        "decoded {ms} ms of a {length_ms} ms song"
+        ms.abs_diff(rest) <= 100,
+        "decoded {ms} ms of the last {rest} ms"
     );
+
+    // Whole now: back to the start of the second quarter.
+    let back = length_ms / 4;
+    let at = decoder.seek(back).unwrap() * 1000 / u64::from(decoder.sample_rate());
+    assert!(
+        at.abs_diff(back) <= 50,
+        "seeked back to {at} ms, not {back}"
+    );
+    let block = decoder.next_block().unwrap().unwrap();
+    assert!(block.iter().any(|s| s.abs() > 0.01));
 }
 
 /// YouTube's AAC streams are fragmented MP4, as made by `ffmpeg -f lavfi -i
@@ -387,4 +408,46 @@ fn fragmented_mp4_plays_while_downloading() {
 #[test]
 fn webm_plays_while_downloading() {
     decodes_while_downloading("tone-440hz-dash.webm", 3_000);
+}
+
+/// WebM as ffmpeg writes it by default, with the seek index after the audio: `ffmpeg -f lavfi
+/// -i sine=frequency=440:duration=3:sample_rate=48000 -ac 2 -c:a libopus -b:a 64k -f webm
+/// fixtures/tone-440hz-cues-last.webm`.
+#[test]
+fn webm_with_its_index_last_plays_while_downloading() {
+    decodes_while_downloading("tone-440hz-cues-last.webm", 3_000);
+}
+
+/// Every seek lands where it was asked, in all three of YouTube's layouts: what's left to
+/// decode after it is the rest of the song.
+#[test]
+fn seeks_land_where_asked() {
+    for fixture in [
+        "tone-440hz-dash.m4a",
+        "tone-440hz-dash.webm",
+        "tone-440hz-cues-last.webm",
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures")
+            .join(fixture);
+        let mut decoder = Decoder::open(&path).unwrap();
+        // Backwards as well as forwards, through the same decoder.
+        for ms in [2_250, 500, 1_250, 2_750, 125] {
+            let rate = u64::from(decoder.sample_rate());
+            let at = decoder.seek(ms).unwrap() * 1000 / rate;
+            assert!(
+                at.abs_diff(ms) <= 50,
+                "{fixture}: asked {ms} ms, at {at} ms"
+            );
+            let mut frames = 0;
+            while let Some(block) = decoder.next_block().unwrap() {
+                frames += block.len() / 2;
+            }
+            let left = frames as u64 * 1000 / rate;
+            assert!(
+                left.abs_diff(3_000 - ms) <= 60,
+                "{fixture}: after a seek to {ms} ms, {left} ms were left"
+            );
+        }
+    }
 }
