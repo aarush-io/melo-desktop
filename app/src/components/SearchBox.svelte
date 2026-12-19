@@ -116,7 +116,8 @@
     height: 40px;
     padding: 0 var(--space-3) 0 var(--space-4);
     border-radius: var(--radius-pill);
-    background: var(--surface-2);
+    /* Mostly solid, so the hint stays readable over a bright cover behind Glass. */
+    background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
     color: var(--text-muted);
     border: 1px solid transparent;
   }
