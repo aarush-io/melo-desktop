@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
+  import Carousel from "../Carousel.svelte";
   import CardRow from "./CardRow.svelte";
   import Icon from "../Icon.svelte";
   import SongRow from "./SongRow.svelte";
@@ -13,12 +14,15 @@
     numbered = false,
     showAlbum = true,
     heading = true,
+    badge = null,
   }: {
     shelf: YouTubeShelf;
     /** Number the songs, as on an album. */
     numbered?: boolean;
     showAlbum?: boolean;
     heading?: boolean;
+    /** Where the shelf comes from, shown by its title. */
+    badge?: string | null;
   } = $props();
 
   // Items loaded with "Show more" are added here, so the page's own copy stays as it came.
@@ -69,6 +73,18 @@
   }
 </script>
 
+{#if shelf.style === "carousel" && !moods}
+  <Carousel
+    title={heading ? shelf.title : null}
+    strapline={heading ? shelf.strapline : null}
+    {badge}
+    onall={heading && shelf.more ? () => youtube.open(shelf.more!) : undefined}
+  >
+    {#each items as item, i (i)}
+      <Tile {item} onplay={item.type === "song" ? () => playFrom(item) : undefined} />
+    {/each}
+  </Carousel>
+{:else}
 <section class="shelf">
   {#if heading && (shelf.title || shelf.more)}
     <header>
@@ -77,7 +93,7 @@
         {#if shelf.title}<h2>{shelf.title}</h2>{/if}
       </div>
       {#if shelf.more}
-        <button class="more" onclick={() => youtube.open(shelf.more!)}>{t("More")}</button>
+        <button class="more" onclick={() => youtube.open(shelf.more!)}>{t("Show all")}</button>
       {/if}
     </header>
   {/if}
@@ -108,7 +124,7 @@
       {/each}
     </div>
   {:else}
-    <div class={shelf.style === "carousel" ? "carousel" : "grid"}>
+    <div class="grid">
       {#each items as item, i (i)}
         <Tile {item} onplay={item.type === "song" ? () => playFrom(item) : undefined} />
       {/each}
@@ -123,6 +139,7 @@
     </button>
   {/if}
 </section>
+{/if}
 
 <style>
   .shelf {
@@ -153,7 +170,7 @@
   }
 
   h2 {
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
   }
 
   .more {
@@ -169,20 +186,6 @@
   .more:hover {
     background: var(--surface-2);
     color: var(--text-primary);
-  }
-
-  .carousel {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 168px;
-    gap: var(--space-2);
-    overflow-x: auto;
-    padding-bottom: var(--space-2);
-    scroll-snap-type: x proximity;
-  }
-
-  .carousel > :global(*) {
-    scroll-snap-align: start;
   }
 
   .grid {

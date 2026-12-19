@@ -20,8 +20,12 @@
   to the sidebar. Click one to open it, drag them into order, right-click to unpin.
 - **Right-click menus** on songs, albums, artists and playlists: play next, add to queue,
   start a radio, download, go to the artist or album, copy the link, pin.
-- Melo keeps a log of what you play, on this computer only, for Home's coming "Recently
-  played" and "Most played".
+- **A new Home**: a greeting and mood chips; the dial with Speed Dial (your pins first),
+  Artists and Mixes in two rows of tiles, Deal again and I'm feeling lucky; Jump back in
+  with Liked songs and the songs you played last; Quick picks in columns; YouTube Music's
+  shelves with arrows and Show all; then your Spotify playlists and the albums on this
+  computer.
+- Melo keeps a log of what you play, on this computer only, for Home's Jump back in.
 
 ## 1.0.0
 

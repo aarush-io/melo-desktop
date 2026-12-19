@@ -68,6 +68,10 @@
     border-radius: var(--radius-md);
   }
 
+  .fill.round {
+    border-radius: 50%;
+  }
+
   .natural {
     aspect-ratio: auto;
   }
