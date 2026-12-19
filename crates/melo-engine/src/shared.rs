@@ -20,6 +20,8 @@ pub(crate) struct Chunk {
     pub start_frame: u64,
     pub samples: Vec<f32>,
     pub kind: ChunkKind,
+    /// The track's own sample rate, which bit-perfect output switches the device to.
+    pub rate: u32,
 }
 
 pub(crate) struct Shared {
@@ -33,6 +35,14 @@ pub(crate) struct Shared {
     pub ended_seq: AtomicU64,
     pub ended_id: AtomicI64,
     pub underruns: AtomicU64,
+    pub eq: crate::eq::EqControl,
+    pub crossfade_ms: AtomicU32,
+    /// Bit-perfect output is asked for: no gain, crossfade, volume or equalizer.
+    pub exclusive: AtomicBool,
+    /// A bit-perfect stream is open, at `out_rate`.
+    pub exclusive_open: AtomicBool,
+    /// The sample rate of the track the device is playing, for bit-perfect output to follow.
+    pub track_rate: AtomicU32,
 }
 
 impl Shared {
@@ -48,6 +58,11 @@ impl Shared {
             ended_seq: AtomicU64::new(0),
             ended_id: AtomicI64::new(0),
             underruns: AtomicU64::new(0),
+            eq: crate::eq::EqControl::new(),
+            crossfade_ms: AtomicU32::new(0),
+            exclusive: AtomicBool::new(false),
+            exclusive_open: AtomicBool::new(false),
+            track_rate: AtomicU32::new(0),
         }
     }
 

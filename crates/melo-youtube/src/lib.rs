@@ -482,43 +482,69 @@ impl YouTube {
         job: &Job<'_>,
         route: Route,
     ) -> Result<(Option<f32>, PathBuf)> {
-        let visitor = self.web_config().visitor_data;
+        let mut visitor = self.web_config().visitor_data;
         let mut failures = Vec::new();
         let plain = match route {
             Route::Plain => stream::CLIENTS,
             Route::Tv => &[],
         };
-        for client in plain {
-            let attempt = stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
-                .and_then(|mut info| {
-                    info.formats.retain(|f| f.scrambled.is_none());
-                    let format = stream::choose(&info.formats, quality)
-                        .ok_or_else(|| info.no_stream(client.name))?;
-                    let headers = [("User-Agent", client.user_agent)];
-                    let path = base.with_extension(format.extension());
-                    let bytes = self.save(
-                        &format.url,
-                        &headers,
-                        format.content_length,
-                        &path,
-                        info.loudness_db,
-                        job,
-                    )?;
-                    info!(
-                        video_id,
-                        client = client.name,
-                        itag = format.itag,
-                        bytes,
-                        "YouTube audio downloaded"
-                    );
-                    Ok((info.loudness_db, path))
+        // When every client turns the song down, the visitor id may be the cause: YouTube
+        // can stop honouring one (seen after an update, until a restart). Then a fresh one is
+        // fetched and the clients are asked once more.
+        for fresh in [false, true] {
+            if fresh {
+                // A refusal with YouTube's own reason (age, region) isn't the visitor id's
+                // doing; an HTTP error, a bot check or no usable stream from every client may be.
+                let suspect = failures.iter().all(|(_, e)| {
+                    matches!(e, Error::Status(_) | Error::BotCheck | Error::NoStream(_))
                 });
-            match attempt {
-                Ok(found) => return Ok(found),
-                Err(e) if !e.worth_another_try(job) => return Err(e),
-                Err(e) => {
-                    warn!(video_id, client = client.name, error = %e, "no stream from this client");
-                    failures.push((client.name, e));
+                if route != Route::Plain || visitor.is_none() || !suspect || failures.is_empty() {
+                    break;
+                }
+                *self.web.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                let renewed = self.web_config().visitor_data;
+                if renewed.is_none() || renewed == visitor {
+                    break;
+                }
+                info!(
+                    video_id,
+                    "every client refused; trying again with a new visitor id"
+                );
+                visitor = renewed;
+            }
+            for client in plain {
+                let attempt =
+                    stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
+                        .and_then(|mut info| {
+                            info.formats.retain(|f| f.scrambled.is_none());
+                            let format = stream::choose(&info.formats, quality)
+                                .ok_or_else(|| info.no_stream(client.name))?;
+                            let headers = [("User-Agent", client.user_agent)];
+                            let path = base.with_extension(format.extension());
+                            let bytes = self.save(
+                                &format.url,
+                                &headers,
+                                format.content_length,
+                                &path,
+                                info.loudness_db,
+                                job,
+                            )?;
+                            info!(
+                                video_id,
+                                client = client.name,
+                                itag = format.itag,
+                                bytes,
+                                "YouTube audio downloaded"
+                            );
+                            Ok((info.loudness_db, path))
+                        });
+                match attempt {
+                    Ok(found) => return Ok(found),
+                    Err(e) if !e.worth_another_try(job) => return Err(e),
+                    Err(e) => {
+                        warn!(video_id, client = client.name, error = %e, "no stream from this client");
+                        failures.push((client.name, e));
+                    }
                 }
             }
         }

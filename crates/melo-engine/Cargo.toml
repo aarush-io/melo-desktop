@@ -20,6 +20,10 @@ crossbeam-channel = "0.5"
 thiserror.workspace = true
 tracing.workspace = true
 
+# Bit-perfect output: WASAPI exclusive mode, which cpal doesn't offer.
+[target.'cfg(windows)'.dependencies]
+wasapi = "0.28"
+
 [dev-dependencies]
 crossbeam-channel = "0.5"
 hound = "3.5"

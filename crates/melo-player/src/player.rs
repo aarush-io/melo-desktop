@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crossbeam_channel::{Receiver, Sender, select, unbounded};
-use melo_engine::{Engine, EngineEvent, Renderer, TrackSource};
+use melo_engine::{Engine, EngineEvent, EqSettings, Renderer, TrackSource};
 use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, SleepTimer, Track};
 use tracing::{debug, info, warn};
 
@@ -400,6 +400,21 @@ impl Player {
         p.emit_state();
     }
 
+    /// How long one song fades into the next, 0 for none.
+    pub fn set_crossfade(&self, ms: u32) {
+        self.lock().engine.set_crossfade(ms);
+    }
+
+    /// Asks for bit-perfect output, where the system supports it.
+    pub fn set_bit_perfect(&self, on: bool) {
+        self.lock().engine.set_bit_perfect(on);
+    }
+
+    /// Turns the equalizer on with these settings, or off with `None`. Heard at once.
+    pub fn set_equalizer(&self, eq: Option<EqSettings>) {
+        self.lock().engine.set_equalizer(eq);
+    }
+
     /// Turns loudness correction on or off. It applies from the next track that loads.
     pub fn set_normalize(&self, on: bool) {
         let mut p = self.lock();
@@ -423,6 +438,7 @@ impl Inner {
             id: entry.key,
             path: entry.track.path.clone().into(),
             gain_db,
+            album: entry.track.album.clone().filter(|a| !a.is_empty()),
         }
     }
 

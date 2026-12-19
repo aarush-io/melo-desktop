@@ -4,6 +4,7 @@
     checkUpdate,
     getAppInfo,
     installUpdate,
+    previewSound,
     spotifySignOut,
     youtubeAccounts,
     youtubeSignIn,
@@ -13,6 +14,7 @@
   import { youtube } from "../lib/youtube.svelte";
   import { spotify } from "../lib/spotify.svelte";
   import SpotifySignInForm from "../components/spotify/SpotifySignInForm.svelte";
+  import Equalizer from "../components/Equalizer.svelte";
   import type {
     AppInfo,
     Settings,
@@ -60,6 +62,8 @@
   type Toggle =
     | "colour_from_cover"
     | "normalize_volume"
+    | "eq_enabled"
+    | "bit_perfect"
     | "close_to_tray"
     | "discord_presence"
     | "live_count"
@@ -69,8 +73,11 @@
     { key: "colour_from_cover", label: "Colour from the cover", hint: "Tint Melo with the colour of the album art playing" },
   ];
   const playbackToggles: ToggleRow[] = [
-    { key: "normalize_volume", label: "Normalize volume", hint: "Keep loudness even between tracks" },
     { key: "close_to_tray", label: "Close to tray", hint: "Keep playing when the window is closed" },
+  ];
+  const soundToggles: ToggleRow[] = [
+    { key: "normalize_volume", label: "Normalize volume", hint: "Keep loudness even between tracks" },
+    { key: "eq_enabled", label: "Equalizer", hint: "Shape the sound with ten bands, or pick a preset" },
   ];
   const privacyToggles: ToggleRow[] = [
     { key: "discord_presence", label: "Discord presence", hint: "Show what you're playing in Discord while it's open" },
@@ -303,6 +310,47 @@
   </div>
 
   <div>
+    <h2 class="section-title">Sound</h2>
+    <div class="card-group">
+      <label class="card-row">
+        <span>
+          Crossfade
+          <small>
+            {settings.crossfade_secs === 0
+              ? "Off: songs follow each other with no gap"
+              : "Fade each song into the next. Songs from one album still run on with no gap"}
+          </small>
+        </span>
+        <span class="slider">
+          <input
+            type="range"
+            min="0"
+            max="12"
+            step="1"
+            value={settings.crossfade_secs}
+            aria-valuetext={settings.crossfade_secs === 0 ? "Off" : `${settings.crossfade_secs} seconds`}
+            onchange={(e) => set("crossfade_secs", Number(e.currentTarget.value))}
+          />
+          <span class="value">{settings.crossfade_secs === 0 ? "Off" : `${settings.crossfade_secs} s`}</span>
+        </span>
+      </label>
+      {@render toggleRows(soundToggles)}
+      {#if settings.eq_enabled}
+        <Equalizer {settings} onpreview={(next) => void previewSound(next)} {onchange} />
+      {/if}
+      {#if info?.bit_perfect}
+        {@render toggleRows([
+          {
+            key: "bit_perfect",
+            label: "Bit-perfect output",
+            hint: "Send each song to your device untouched, at its own rate. Volume, the equalizer, crossfade and normalizing are off while it's on, and other apps can't play sound",
+          },
+        ])}
+      {/if}
+    </div>
+  </div>
+
+  <div>
     <h2 class="section-title">Sharing and updates</h2>
     <div class="card-group">
       {@render toggleRows(privacyToggles)}
@@ -393,6 +441,22 @@
 
   .spotify-form :global(.sign-in) {
     justify-content: flex-start;
+  }
+
+  .slider {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .slider input {
+    width: 180px;
+    accent-color: var(--accent);
+  }
+
+  .slider .value {
+    min-width: 3ch;
+    font-variant-numeric: tabular-nums;
   }
 
   .below {

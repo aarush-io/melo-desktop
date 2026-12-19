@@ -24,6 +24,7 @@ fn main() {
         id: i as i64,
         path: files[i].clone(),
         gain_db: 0.0,
+        album: None,
     };
     engine.load(source(0), 0, true);
     if files.len() > 1 {

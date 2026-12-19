@@ -19,6 +19,22 @@ pub(crate) struct OutputHandle {
     _stop: Sender<()>,
 }
 
+/// How the device is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Through the system mixer, at the device's own rate.
+    Shared,
+    /// Bit-perfect, at this rate.
+    Exclusive(u32),
+}
+
+/// An open device stream of either kind.
+enum Open {
+    Shared(#[allow(dead_code)] Stream),
+    #[cfg(windows)]
+    Exclusive(#[allow(dead_code)] crate::exclusive::ExclusiveStream),
+}
+
 impl OutputHandle {
     pub fn spawn(
         template: Renderer,
@@ -33,23 +49,61 @@ impl OutputHandle {
             .name("melo-output".into())
             .spawn(move || {
                 let failed = Arc::new(AtomicBool::new(false));
-                let mut stream: Option<Stream> = None;
+                let mut stream: Option<(Open, Mode)> = None;
                 let mut reported = false;
+                // Rates the device wouldn't take exclusively, until bit-perfect is turned
+                // off and on again.
+                let mut refused: Vec<u32> = Vec::new();
+                // Set when bit-perfect output broke while playing; the mixer plays on until
+                // bit-perfect is turned off and on again.
+                let mut broken = false;
+                let mut wanted_before = false;
                 loop {
-                    if stream.is_none() || failed.swap(false, Ordering::AcqRel) {
+                    let wanted = shared.exclusive.load(Ordering::Relaxed);
+                    if wanted && !wanted_before {
+                        refused.clear();
+                        broken = false;
+                    }
+                    wanted_before = wanted;
+                    let dropped = failed.swap(false, Ordering::AcqRel);
+                    if dropped && matches!(stream, Some((_, Mode::Exclusive(_)))) {
+                        broken = true;
+                        tracing::warn!("bit-perfect output broke while playing; using the mixer");
+                        events(EngineEvent::OutputError {
+                            message: "Bit-perfect output stopped working on this device, so Melo is playing the usual way. Turn bit-perfect off and on to try again.".into(),
+                        });
+                    }
+                    let mode = desired_mode(&shared, wanted && !broken, &refused);
+                    let changed = stream.as_ref().is_some_and(|(_, m)| *m != mode);
+                    if stream.is_none() || changed || dropped {
                         stream = None;
                         thread_open.store(false, Ordering::Release);
-                        match open_stream(template.fork(), failed.clone()) {
+                        shared.exclusive_open.store(false, Ordering::Release);
+                        match open_mode(mode, &template, &failed) {
                             Ok((s, rate)) => {
-                                tracing::info!(rate, "audio output open");
+                                tracing::info!(rate, ?mode, "audio output open");
                                 if rate != shared.out_rate.load(Ordering::Relaxed) {
                                     let _ = cmd.send(Cmd::OutputRate(rate));
                                 }
-                                stream = Some(s);
+                                shared
+                                    .exclusive_open
+                                    .store(matches!(mode, Mode::Exclusive(_)), Ordering::Release);
+                                stream = Some((s, mode));
                                 thread_open.store(true, Ordering::Release);
                                 reported = false;
                             }
                             Err(e) => {
+                                if let Mode::Exclusive(rate) = mode {
+                                    // Play on through the mixer instead, and say why once.
+                                    tracing::warn!(rate, error = %e, "no bit-perfect output at this rate");
+                                    events(EngineEvent::OutputError {
+                                        message: format!(
+                                            "Bit-perfect output isn't available for this song ({e}). Playing it the usual way."
+                                        ),
+                                    });
+                                    refused.push(rate);
+                                    continue;
+                                }
                                 if !reported {
                                     tracing::warn!(error = %e, "no audio output, will keep trying");
                                     events(EngineEvent::OutputError {
@@ -60,13 +114,20 @@ impl OutputHandle {
                             }
                         }
                     }
-                    // Wakes once a second to reopen a failed device; ends when the engine drops.
-                    match stop_rx.recv_timeout(Duration::from_secs(1)) {
+                    // Wakes to reopen a failed device, and quickly while bit-perfect output
+                    // follows each song's rate; ends when the engine drops.
+                    let wait = if wanted && !broken {
+                        Duration::from_millis(40)
+                    } else {
+                        Duration::from_secs(1)
+                    };
+                    match stop_rx.recv_timeout(wait) {
                         Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
                         _ => break,
                     }
                 }
                 thread_open.store(false, Ordering::Release);
+                shared.exclusive_open.store(false, Ordering::Release);
             })
             .expect("could not start the output thread");
         Self {
@@ -77,6 +138,42 @@ impl OutputHandle {
 
     pub fn is_open(&self) -> bool {
         self.open.load(Ordering::Acquire)
+    }
+}
+
+/// Bit-perfect at the playing song's rate when that's asked for and the device took that rate
+/// before; otherwise through the mixer.
+fn desired_mode(shared: &Shared, wanted: bool, refused: &[u32]) -> Mode {
+    if !wanted || !cfg!(windows) {
+        return Mode::Shared;
+    }
+    let rate = match shared.track_rate.load(Ordering::Relaxed) {
+        0 => shared.out_rate.load(Ordering::Relaxed),
+        rate => rate,
+    };
+    if refused.contains(&rate) {
+        Mode::Shared
+    } else {
+        Mode::Exclusive(rate)
+    }
+}
+
+fn open_mode(
+    mode: Mode,
+    template: &Renderer,
+    failed: &Arc<AtomicBool>,
+) -> Result<(Open, u32), crate::Error> {
+    match mode {
+        Mode::Shared => {
+            open_stream(template.fork(), failed.clone()).map(|(s, rate)| (Open::Shared(s), rate))
+        }
+        #[cfg(windows)]
+        Mode::Exclusive(rate) => crate::exclusive::open(rate, template.fork(), failed.clone())
+            .map(|s| (Open::Exclusive(s), rate)),
+        #[cfg(not(windows))]
+        Mode::Exclusive(_) => Err(crate::Error::Output(
+            "bit-perfect output is only on Windows for now".into(),
+        )),
     }
 }
 

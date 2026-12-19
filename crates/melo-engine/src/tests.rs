@@ -34,6 +34,7 @@ fn source(id: i64, path: PathBuf) -> TrackSource {
         id,
         path,
         gain_db: 0.0,
+        album: None,
     }
 }
 
@@ -208,6 +209,7 @@ fn volume_and_gain_scale_the_output() {
             id: 1,
             path: a,
             gain_db: -6.0206,
+            album: None,
         },
         0,
         true,
@@ -450,4 +452,58 @@ fn seeks_land_where_asked() {
             );
         }
     }
+}
+
+#[test]
+fn a_crossfade_overlaps_the_songs() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.wav");
+    let b = dir.path().join("b.wav");
+    write_tone(&a, RATE, 0, 48_000);
+    write_tone(&b, RATE, 7, 48_000);
+
+    let (engine, mut renderer, events) = engine(RATE);
+    engine.set_crossfade(500);
+    engine.load(source(1, a), 0, true);
+    engine.set_next(1, Some(source(2, b)));
+    let out = render_all(&mut renderer);
+
+    // The fade starts at the first decoded block within half a second of the end, so it can
+    // be a block shorter.
+    let frames = out.len() / 2;
+    assert!(
+        (72_000..72_000 + 2_048).contains(&frames),
+        "the last half second of the first song lies under the second: {frames} frames"
+    );
+    // The curves are smooth: no click where the fade starts or ends.
+    let step = largest_step(&out);
+    assert!(step < 0.05, "the fade clicked: largest step {step}");
+    assert!(wait_for(&events, |e| *e == EngineEvent::TrackStarted { id: 2 }));
+    assert!(wait_for(&events, |e| *e == EngineEvent::Ended { id: 2 }));
+}
+
+#[test]
+fn songs_from_one_album_never_crossfade() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.wav");
+    let b = dir.path().join("b.wav");
+    write_tone(&a, RATE, 0, 24_000);
+    write_tone(&b, RATE, 24_000, 24_000);
+    let on_album = |id, path| TrackSource {
+        album: Some("Live at the Hall".into()),
+        ..source(id, path)
+    };
+
+    let (engine, mut renderer, _events) = engine(RATE);
+    engine.set_crossfade(500);
+    engine.load(on_album(1, a), 0, true);
+    engine.set_next(1, Some(on_album(2, b)));
+    let out = render_all(&mut renderer);
+
+    assert_eq!(
+        out.len() / 2,
+        48_000,
+        "the album runs on without a gap or overlap"
+    );
+    assert!(largest_step(&out) < 0.02);
 }
