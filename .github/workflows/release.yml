@@ -1,9 +1,9 @@
 # Builds every package for a version tag and gets it ready to publish, with the signed
 # update packages and the latest.json that Melo's updater reads.
 #
-# - A stable tag (v1.2.3) makes a draft release on this repository's Releases page.
-#   Nothing is public until Aarush presses Publish there; stable copies of Melo then
-#   update from it.
+# - A stable tag (v1.2.3) makes a draft release in the public releases repository
+#   (MELO_RELEASES_REPO), so this repository's Releases page stays empty. Nothing is
+#   public until Aarush presses Publish there; stable copies of Melo then update from it.
 # - A beta tag (v1.2.3-beta.1) makes no release here. The packages wait as workflow
 #   artifacts for 14 days, so they can be tried first. The publish job, which waits for
 #   Aarush's approval in the "beta" environment, puts them in a release in the private
@@ -17,6 +17,8 @@
 #     too) can join the beta.
 #   - variable MELO_BUILDS_REPO (owner/name of the private builds repository) and, in the
 #     "beta" environment only, the secret MELO_BUILDS_TOKEN, which can write to it.
+#   - variable MELO_RELEASES_REPO (owner/name of the public releases repository) and the
+#     secret MELO_RELEASES_TOKEN, which can write to it. Stable tags need both.
 name: Release
 
 on:
@@ -34,9 +36,6 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.name }})
-    permissions:
-      # For the stable draft release.
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -57,6 +56,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       MELO_BETA_SERVICE: ${{ vars.MELO_BETA_SERVICE }}
+      RELEASES_REPO: ${{ vars.MELO_RELEASES_REPO }}
     steps:
       - uses: actions/checkout@v7
 
@@ -97,8 +97,15 @@ jobs:
           PUBKEY: ${{ vars.MELO_UPDATER_PUBKEY }}
           HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
-          # Stable updates always come from this repository's newest published release.
-          endpoint="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json"
+          # Stable updates always come from the releases repository's newest published
+          # release. Melo's own repository never gets a release.
+          if [ -z "$RELEASES_REPO" ]; then
+            echo "::error::Set the repository variable MELO_RELEASES_REPO, such as aarush-io/melo-releases."
+            exit 1
+          fi
+          endpoint="https://github.com/${RELEASES_REPO}/releases/latest/download/latest.json"
+          echo "RELEASES_OWNER=${RELEASES_REPO%%/*}" >> "$GITHUB_ENV"
+          echo "RELEASES_NAME=${RELEASES_REPO#*/}" >> "$GITHUB_ENV"
           if [ -n "$PUBKEY" ] && [ "$HAS_KEY" = "true" ]; then
             node -e 'const [k,e]=process.argv.slice(1);console.log(JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:k,endpoints:[e]}}}))' "$PUBKEY" "$endpoint" > app/src-tauri/release.conf.json
             echo "Signed updates are on."
@@ -139,17 +146,33 @@ jobs:
             ${{ matrix.bundle_dir }}/macos/*.app.tar.gz.sig
             ${{ matrix.bundle_dir }}/dmg/*.dmg
 
-      - name: Build the stable release as a draft
+      - name: Check the releases repository token
+        if: env.IS_BETA != 'true'
+        shell: bash
+        env:
+          HAS_TOKEN: ${{ secrets.MELO_RELEASES_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Add the secret MELO_RELEASES_TOKEN, a token that can write to $RELEASES_REPO."
+            exit 1
+          fi
+
+      - name: Build the stable release as a draft in the releases repository
         if: env.IS_BETA != 'true'
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.MELO_RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: app
           args: ${{ matrix.args }} --config src-tauri/release.conf.json
+          owner: ${{ env.RELEASES_OWNER }}
+          repo: ${{ env.RELEASES_NAME }}
           tagName: ${{ github.ref_name }}
+          # The commit this build came from isn't in the releases repository, so its tag
+          # points at that repository's own main branch.
+          releaseCommitish: main
           releaseName: Melo ${{ github.ref_name }}
           releaseBody: See CHANGELOG.md for what's new.
           releaseDraft: true
