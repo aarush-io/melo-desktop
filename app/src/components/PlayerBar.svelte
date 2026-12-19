@@ -33,14 +33,46 @@
     if (!playerStore.seeking) seekValue = s.position_ms;
   });
 
+  let committing = false;
+
   function startSeek() {
     playerStore.seeking = true;
+    window.addEventListener("pointerup", releaseSoon, { once: true });
+    window.addEventListener("pointercancel", releaseSoon, { once: true });
+  }
+
+  const seekKeys = new Set([
+    "ArrowLeft",
+    "ArrowRight",
+    "ArrowUp",
+    "ArrowDown",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+  ]);
+
+  function keySeek(e: KeyboardEvent) {
+    if (seekKeys.has(e.key)) playerStore.seeking = true;
+  }
+
+  // A click or key that leaves the bar where it was changes nothing, so no change event
+  // follows: let go of the bar anyway, or the time would stop following the song.
+  function releaseSoon() {
+    setTimeout(() => {
+      if (!committing) playerStore.seeking = false;
+    }, 0);
   }
 
   async function finishSeek() {
-    await player.seek(seekValue);
-    playerStore.state.position_ms = seekValue;
-    playerStore.seeking = false;
+    committing = true;
+    try {
+      await player.seek(seekValue);
+      playerStore.state.position_ms = seekValue;
+    } finally {
+      committing = false;
+      playerStore.seeking = false;
+    }
   }
 
   let volume = $state(1);
@@ -124,7 +156,7 @@
       >
     </div>
     <div class="seek">
-      <span class="time">{duration(seekValue)}</span>
+      <span class="time">{duration(length ? Math.min(seekValue, length) : seekValue)}</span>
       <input
         type="range"
         min="0"
@@ -135,7 +167,9 @@
         aria-label={t("Position")}
         style:--fill="{length ? (seekValue / length) * 100 : 0}%"
         onpointerdown={startSeek}
-        onkeydown={startSeek}
+        onkeydown={keySeek}
+        onkeyup={releaseSoon}
+        onblur={releaseSoon}
         onchange={finishSeek}
       />
       <span class="time">{duration(length)}</span>

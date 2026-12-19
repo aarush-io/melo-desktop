@@ -548,3 +548,57 @@ fn songs_from_one_album_never_crossfade() {
     );
     assert!(largest_step(&out) < 0.02);
 }
+
+/// A seek into a song's last moments, or past its end, leaves only what is left of the song:
+/// WebM indexes don't cover the last seconds, and a failed seek must not start the song over.
+#[test]
+fn seeks_at_the_end_leave_nothing_more() {
+    for fixture in [
+        "tone-440hz-dash.m4a",
+        "tone-440hz-dash.webm",
+        "tone-440hz-cues-last.webm",
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures")
+            .join(fixture);
+        for ms in [2_950, 3_000, 3_500, 60_000] {
+            let mut decoder = Decoder::open(&path).unwrap();
+            decoder.seek(ms).unwrap();
+            let rate = u64::from(decoder.sample_rate());
+            let mut frames = 0;
+            while let Some(block) = decoder.next_block().unwrap() {
+                frames += block.len() / 2;
+            }
+            let left = frames as u64 * 1000 / rate;
+            assert!(
+                left <= 3_000u64.saturating_sub(ms) + 60,
+                "{fixture}: after a seek to {ms} ms, {left} ms were left"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_seek_past_the_end_moves_on_to_the_next_song() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.wav");
+    let b = dir.path().join("b.wav");
+    write_tone(&a, RATE, 0, RATE as u64);
+    write_tone(&b, RATE, 0, RATE as u64 / 2);
+
+    let (engine, mut renderer, events) = engine(RATE);
+    engine.load(source(1, a), 0, true);
+    engine.set_next(1, Some(source(2, b)));
+    let mut block = vec![0.0f32; 512 * 2];
+    renderer.render_waiting(&mut block, 2, Duration::from_millis(500));
+    engine.seek(5_000);
+    std::thread::sleep(Duration::from_millis(100));
+    let out = render_all(&mut renderer);
+    assert_eq!(
+        out.len() / 2,
+        RATE as usize / 2,
+        "only the next song is left"
+    );
+    assert!(wait_for(&events, |e| *e == EngineEvent::TrackStarted { id: 2 }));
+    assert!(wait_for(&events, |e| *e == EngineEvent::Ended { id: 2 }));
+}

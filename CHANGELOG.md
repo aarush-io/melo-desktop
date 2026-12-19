@@ -30,6 +30,9 @@
   sung words lit in the cover's colour. Full screen takes the whole screen with only the
   cover and the lyrics; Esc or the same button leaves it.
 - Melo keeps a log of what you play, on this computer only, for Home's Jump back in.
+- **Fixed**: seeking into the last seconds of a YouTube song started it over while the time
+  stayed past the end, and a click on the progress bar that didn't move it left the time
+  stuck for every song after. A seek at or past the end now moves on to the next song.
 
 ## 1.0.0
 

@@ -235,7 +235,7 @@
   }
 
   /* Narrow: a small cover beside the names, the lyrics across the whole width. */
-  @container (max-width: 760px) {
+  @container (max-width: 900px) {
     .body {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);

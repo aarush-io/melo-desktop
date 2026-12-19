@@ -403,3 +403,29 @@ fn cancelling_stop_after_this_track_plays_on() {
     });
     assert_eq!(rig.started(), [1, 2]);
 }
+
+#[test]
+fn seeking_past_the_end_moves_on_and_the_player_keeps_working() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.play_tracks(album(dir.path(), 1..=3), 0);
+    rig.wait_until("track 1 plays", |s| {
+        s.track.as_ref().is_some_and(|t| t.id == 1)
+    });
+    rig.player.seek(60_000);
+    assert!(
+        rig.player.state().position_ms <= FRAMES * 1_000 / u64::from(RATE),
+        "the place is kept within the song"
+    );
+    rig.wait_until("track 2 plays", |s| {
+        s.track.as_ref().is_some_and(|t| t.id == 2) && s.status == PlaybackStatus::Playing
+    });
+    rig.player.pause();
+    assert_eq!(rig.player.state().status, PlaybackStatus::Paused);
+    rig.player.jump(2);
+    rig.wait_until("the last track has played", |s| {
+        s.status == PlaybackStatus::Stopped
+    });
+    let heard: Vec<_> = rig.player.history().iter().map(|t| t.id).collect();
+    assert_eq!(heard[0], 3);
+}

@@ -175,6 +175,11 @@
   .stage {
     font-size: clamp(1.5rem, 2.6vw, 2.5rem);
     line-height: var(--leading-tight);
+    scrollbar-width: none;
+  }
+
+  .stage::-webkit-scrollbar {
+    display: none;
   }
 
   .stage ol {
@@ -183,10 +188,6 @@
 
   .stage li {
     margin: var(--space-3) 0;
-  }
-
-  .stage li button:hover {
-    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   }
 
   .stage li.active button {
@@ -210,8 +211,13 @@
     color: #fff;
   }
 
+  /* No bar behind a line on hover: the line brightens instead. */
   .stage li button:hover {
-    background: rgb(255 255 255 / 8%);
+    background: transparent;
+  }
+
+  .stage li:not(.active) button:hover {
+    color: rgb(255 255 255 / 90%);
   }
 
   .stage .word {
