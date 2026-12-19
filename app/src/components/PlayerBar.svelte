@@ -41,19 +41,38 @@
     window.addEventListener("pointercancel", releaseSoon, { once: true });
   }
 
-  const seekKeys = new Set([
-    "ArrowLeft",
-    "ArrowRight",
-    "ArrowUp",
-    "ArrowDown",
-    "Home",
-    "End",
-    "PageUp",
-    "PageDown",
-  ]);
+  /** How far one press of an arrow key moves, and Page Up or Page Down. */
+  const KEY_STEP_MS = 5_000;
+  const PAGE_STEP_MS = 30_000;
 
+  // Arrow keys move by whole seconds, from where the last press left the bar, so quick
+  // presses add up even before the player has caught up.
   function keySeek(e: KeyboardEvent) {
-    if (seekKeys.has(e.key)) playerStore.seeking = true;
+    const steps: Record<string, number> = {
+      ArrowRight: KEY_STEP_MS,
+      ArrowUp: KEY_STEP_MS,
+      ArrowLeft: -KEY_STEP_MS,
+      ArrowDown: -KEY_STEP_MS,
+      PageUp: PAGE_STEP_MS,
+      PageDown: -PAGE_STEP_MS,
+    };
+    const by = steps[e.key];
+    if (by === undefined || !length) return;
+    e.preventDefault();
+    clearTimeout(keyRelease);
+    playerStore.seeking = true;
+    seekValue = Math.min(Math.max(seekValue + by, 0), length);
+    void player.seek(seekValue);
+    playerStore.state.position_ms = seekValue;
+  }
+
+  // Hold the bar a moment after the last key, until the player reports the new place.
+  let keyRelease: ReturnType<typeof setTimeout> | undefined;
+  function releaseAfterKeys() {
+    clearTimeout(keyRelease);
+    keyRelease = setTimeout(() => {
+      if (!committing) playerStore.seeking = false;
+    }, 600);
   }
 
   // A click or key that leaves the bar where it was changes nothing, so no change event
@@ -168,7 +187,7 @@
         style:--fill="{length ? (seekValue / length) * 100 : 0}%"
         onpointerdown={startSeek}
         onkeydown={keySeek}
-        onkeyup={releaseSoon}
+        onkeyup={releaseAfterKeys}
         onblur={releaseSoon}
         onchange={finishSeek}
       />

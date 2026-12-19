@@ -229,9 +229,13 @@
     text-shadow: 0 0 18px color-mix(in srgb, var(--stage-sung, #8fe3bc) 70%, transparent);
   }
 
+  /* Messages sit in the middle of the lyrics area. */
   .stage .state {
+    box-sizing: border-box;
+    min-height: 100%;
     justify-content: center;
-    padding-top: 34vh;
+    align-content: center;
+    text-align: center;
     font-size: var(--text-lg);
   }
 
