@@ -7,7 +7,7 @@
   const edges: Edge[] = ["North", "South", "East", "West", "NorthEast", "NorthWest", "SouthEast", "SouthWest"];
 </script>
 
-{#if !appWindow.maximized}
+{#if !appWindow.maximized && !appWindow.fullscreen}
   {#each edges as edge (edge)}
     <div
       class="edge {edge.toLowerCase()}"

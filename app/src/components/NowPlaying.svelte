@@ -1,35 +1,102 @@
 <script lang="ts">
+  // The song playing, big, with its lyrics. In the window it fills the page area, with the
+  // title bar, sidebar and player bar still there; Expand takes the whole screen with only
+  // the cover, the names and the lyrics. Always on its own solid, dark background.
+  import { coverColour } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
+  import { menu } from "../lib/menu.svelte";
   import { playerStore } from "../lib/player.svelte";
+  import { appWindow } from "../lib/window.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import LyricsView from "./LyricsView.svelte";
 
-  /** The song playing, big, with its lyrics: for a second screen or across a room. */
-  let { onclose }: { onclose: () => void } = $props();
+  let {
+    onclose,
+    onqueue,
+    onlyrics,
+  }: {
+    onclose: () => void;
+    /** Opens the queue in the side panel. */
+    onqueue: () => void;
+    /** Moves the lyrics to the side panel. */
+    onlyrics: () => void;
+  } = $props();
 
   const track = $derived(playerStore.state.track);
+  const full = $derived(appWindow.fullscreen);
+
+  // The background and the sung words take the cover's colour when there is one.
+  let tint = $state<string | null>(null);
+  $effect(() => {
+    const art = track?.art;
+    tint = null;
+    if (!art) return;
+    let stale = false;
+    coverColour(art)
+      .then((hex) => {
+        if (!stale) tint = hex;
+      })
+      .catch(() => {});
+    return () => (stale = true);
+  });
+
+  function leave() {
+    if (full) void appWindow.setFullscreen(false);
+    else onclose();
+  }
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") onclose();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      leave();
+    }
   }
+
+  function more(e: MouseEvent) {
+    menu.show(e, [
+      { label: full ? t("Leave full screen") : t("Full screen"), icon: full ? "collapse" : "expand", run: () => void appWindow.setFullscreen(!full) },
+      { label: t("Queue"), icon: "queue", run: onqueue },
+      { label: t("Lyrics in the side panel"), icon: "lyrics", run: onlyrics },
+      { label: t("Close (Esc)"), icon: "down", divider: true, run: onclose },
+    ]);
+  }
+
+  // Leaving the view leaves full screen too.
+  $effect(() => () => {
+    if (appWindow.fullscreen) void appWindow.setFullscreen(false);
+  });
 </script>
 
 <svelte:window {onkeydown} />
 
-<section class="stage" aria-label={t("Now playing")}>
-  <div class="glow" aria-hidden="true"></div>
-  <header>
-    <button class="secondary close" title={t("Close (Esc)")} onclick={onclose}><Icon name="down" size={18} /> {t("Close")}</button>
-  </header>
+<section
+  class="stage"
+  class:full
+  aria-label={t("Now playing")}
+  style:--tint={tint ?? "#2a2a2e"}
+>
+  <div class="tools">
+    <button
+      class="round"
+      title={full ? t("Leave full screen (Esc)") : t("Full screen")}
+      aria-label={full ? t("Leave full screen") : t("Full screen")}
+      onclick={() => void appWindow.setFullscreen(!full)}><Icon name={full ? "collapse" : "expand"} size={18} /></button
+    >
+    <button class="round" title={t("More")} aria-label={t("More")} aria-haspopup="menu" onclick={more}
+      ><Icon name="more" size={18} /></button
+    >
+  </div>
+
   {#if track}
     <div class="body">
       <div class="now">
         <!-- A video's thumbnail is wide: show it whole rather than cropped to a square. -->
         <div class="art"><Cover art={track.art} url={track.art_url} size="fill" fit="natural" label={track.album ?? ""} /></div>
-        <h1>{track.title}</h1>
-        <p class="artist">{track.artist}</p>
-        {#if track.album}<p class="album">{track.album}</p>{/if}
+        <div class="names">
+          <h1>{track.title}</h1>
+          <p class="artist">{track.artist}</p>
+        </div>
       </div>
       <div class="words">
         <LyricsView size="stage" />
@@ -41,117 +108,165 @@
 </section>
 
 <style>
+  /* Fills the page area of the window; the sidebar, title bar and player bar stay. */
   .stage {
-    position: fixed;
-    inset: var(--titlebar-height) 0 var(--player-height) 0;
-    z-index: 30;
+    grid-area: content;
+    position: relative;
+    z-index: 20;
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
+    min-height: 0;
     overflow: hidden;
+    /* Solid on every theme and surface, so nothing behind shows through. */
+    background:
+      radial-gradient(ellipse at 28% 40%, color-mix(in srgb, var(--tint) 55%, #101012) 0%, #101012 62%),
+      #101012;
+    color: #fafafa;
+    --stage-sung: color-mix(in srgb, var(--tint) 35%, #8fe3bc);
     animation: rise var(--duration-normal) var(--ease-emphasized);
+  }
+
+  /* Full screen: only the background, the cover, the names and the lyrics. */
+  .stage.full {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    animation: none;
   }
 
   @keyframes rise {
     from {
-      transform: translateY(24px);
+      transform: translateY(16px);
       opacity: 0;
     }
   }
 
-  .glow {
+  .tools {
     position: absolute;
-    inset: -20%;
-    background: radial-gradient(
-      circle at 25% 40%,
-      var(--accent-glow, color-mix(in srgb, var(--accent) 30%, var(--bg))) 0%,
-      var(--bg) 65%
-    );
-    pointer-events: none;
-  }
-
-  header {
-    position: relative;
-    z-index: 1;
+    top: var(--space-4);
+    right: var(--space-5);
+    z-index: 2;
     display: flex;
-    flex: none;
-    /* Maximised on Windows, the system title bar can overlap the top of the page, so the
-       button keeps well clear of it. The cover in the player bar closes this view too. */
-    padding: calc(var(--space-7) + env(titlebar-area-height, 0px)) var(--space-6) var(--space-3);
-  }
-
-  .close {
-    display: inline-flex;
-    align-items: center;
     gap: var(--space-2);
   }
 
+  .round {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 10%);
+    color: #fafafa;
+    cursor: pointer;
+  }
+
+  .round:hover {
+    background: rgb(255 255 255 / 20%);
+  }
+
   .body {
-    position: relative;
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(260px, 0.8fr) 1.2fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
     grid-template-rows: minmax(0, 1fr);
     gap: var(--space-7);
     padding: 0 var(--space-7);
   }
 
-  /* Kept inside its row, so a tall cover can never spill up over the Close button. */
   .now {
     align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
     max-height: 100%;
-    overflow: hidden;
+    text-align: center;
+  }
+
+  .art {
+    width: min(70%, 46vh);
+  }
+
+  .art :global(.cover) {
+    background: transparent;
+  }
+
+  .art :global(.cover img) {
+    border-radius: var(--radius-card);
+    box-shadow: 0 24px 64px rgb(0 0 0 / 45%);
+  }
+
+  .names {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
     min-width: 0;
-  }
-
-  .art {
-    width: min(100%, 42vh);
-    margin-bottom: var(--space-4);
-  }
-
-  .art :global(.cover) {
-    border-radius: var(--radius-lg);
-    box-shadow: 0 24px 64px rgb(0 0 0 / 35%);
+    max-width: 100%;
   }
 
   h1 {
-    font-size: var(--text-2xl);
-  }
-
-  p {
     margin: 0;
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
   }
 
   .artist {
+    margin: 0;
     font-size: var(--text-lg);
-    color: var(--text-secondary);
-  }
-
-  .album {
-    color: var(--text-muted);
+    color: rgb(255 255 255 / 60%);
   }
 
   .words {
     min-height: 0;
-    mask-image: linear-gradient(transparent, #000 15%, #000 85%, transparent);
+    mask-image: linear-gradient(transparent, #000 18%, #000 80%, transparent);
   }
 
   .nothing {
-    position: relative;
     margin: auto;
-    color: var(--text-muted);
+    color: rgb(255 255 255 / 55%);
   }
 
-  @media (max-width: 1000px) {
+  /* Narrow: a small cover beside the names, the lyrics across the whole width. */
+  @container (max-width: 760px) {
     .body {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: var(--space-4);
+      padding: var(--space-5) var(--space-5) 0;
     }
+
     .now {
-      display: none;
+      flex-direction: row;
+      align-self: start;
+      text-align: left;
+      padding-right: 96px;
+    }
+
+    .art {
+      flex: none;
+      width: 72px;
+    }
+
+    h1 {
+      font-size: var(--text-xl);
+    }
+
+    .artist {
+      font-size: var(--text-md);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage {
+      animation: none;
     }
   }
 </style>

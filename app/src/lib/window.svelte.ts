@@ -14,6 +14,8 @@ export type Edge = "North" | "South" | "East" | "West" | "NorthEast" | "NorthWes
 
 class WindowStore {
   maximized = $state(false);
+  /** Truly full screen, for the song playing; nothing of Melo's frame shows. */
+  fullscreen = $state(false);
 
   /** Follows the window being maximized or restored, by button, keys or the system. */
   async connect(): Promise<() => void> {
@@ -37,6 +39,17 @@ class WindowStore {
   /** Starts sizing the window from one of its edges or corners, as the system frame would. */
   resize(edge: Edge) {
     if (isTauri()) void getCurrentWindow().startResizeDragging(edge);
+  }
+
+  async setFullscreen(on: boolean) {
+    this.fullscreen = on;
+    try {
+      if (isTauri()) await getCurrentWindow().setFullscreen(on);
+      else if (on) await document.documentElement.requestFullscreen?.();
+      else if (document.fullscreenElement) await document.exitFullscreen();
+    } catch {
+      // Full screen refused: the view still fills the window.
+    }
   }
 
   close() {

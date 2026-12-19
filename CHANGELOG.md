@@ -25,6 +25,10 @@
   with Liked songs and the songs you played last; Quick picks in columns; YouTube Music's
   shelves with arrows and Show all; then your Spotify playlists and the albums on this
   computer.
+- **Now Playing, redone**: a solid dark view over the page area with the cover, title and
+  artist on the left and the lyrics on the right, the line being sung brightest and its
+  sung words lit in the cover's colour. Full screen takes the whole screen with only the
+  cover and the lyrics; Esc or the same button leaves it.
 - Melo keeps a log of what you play, on this computer only, for Home's Jump back in.
 
 ## 1.0.0

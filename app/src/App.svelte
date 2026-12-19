@@ -412,7 +412,7 @@
 
   <TitleBar {searchFocus} onpalette={() => (palette = true)} />
 
-  <main class="content" bind:this={content}>
+  <main class="content" bind:this={content} inert={stage}>
     <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
     {#if openPage}
       <YouTubePage browse={openPage} {backLabel} />
@@ -458,7 +458,7 @@
   {/if}
 
   {#if stage}
-    <NowPlaying onclose={() => (stage = false)} />
+    <NowPlaying onclose={() => (stage = false)} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
   {/if}
 
     <div class="notices" aria-live="polite">

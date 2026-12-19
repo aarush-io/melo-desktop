@@ -65,11 +65,18 @@
     <p class="state">{t("This song is instrumental.")}</p>
   {:else if lyrics.synced.length > 0}
     <ol>
+      {#if size === "stage" && active < 0}
+        <!-- Before the first line: a note and dots that breathe while the intro plays. -->
+        <li class="waiting" aria-label={t("Waiting for the first line")}>
+          <span>♪</span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        </li>
+      {/if}
       {#each lyrics.synced as line, i (i)}
         <li
           data-line={i}
           class:active={i === active}
           class:past={i < active}
+          class:soon={i > active && i <= active + 2}
         >
           <button onclick={() => player.seek(line.start_ms)} title={t("Play from here")}>
             {#if line.words && line.words.length > 0 && i === active}
@@ -171,7 +178,7 @@
   }
 
   .stage ol {
-    padding: 30vh var(--space-4) 50vh;
+    padding: 34vh var(--space-4) 50vh;
   }
 
   .stage li {
@@ -185,6 +192,89 @@
   .stage li.active button {
     transform: scale(1.02);
     transform-origin: left center;
+  }
+
+  /* Full screen: white on the dark stage, the line being sung brightest, its sung words
+     in the cover's colour with a soft glow; the next two lines close to white. */
+  .stage li button,
+  .stage li.past button {
+    color: rgb(255 255 255 / 38%);
+    opacity: 1;
+  }
+
+  .stage li.soon button {
+    color: rgb(255 255 255 / 82%);
+  }
+
+  .stage li.active button {
+    color: #fff;
+  }
+
+  .stage li button:hover {
+    background: rgb(255 255 255 / 8%);
+  }
+
+  .stage .word {
+    color: #fff;
+  }
+
+  .stage .word.sung {
+    color: var(--stage-sung, #8fe3bc);
+    text-shadow: 0 0 18px color-mix(in srgb, var(--stage-sung, #8fe3bc) 70%, transparent);
+  }
+
+  .stage .state {
+    justify-content: center;
+    padding-top: 34vh;
+    font-size: var(--text-lg);
+  }
+
+  .stage .state,
+  .stage .credit,
+  .stage .plain {
+    color: rgb(255 255 255 / 70%);
+  }
+
+  .waiting {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    padding: var(--space-1) var(--space-2);
+    color: #fff;
+  }
+
+  .waiting .dot {
+    width: 0.32em;
+    height: 0.32em;
+    border-radius: 50%;
+    background: currentColor;
+    animation: breathe 1.2s ease-in-out infinite;
+  }
+
+  .waiting .dot:nth-child(3) {
+    animation-delay: 0.2s;
+  }
+
+  .waiting .dot:nth-child(4) {
+    animation-delay: 0.4s;
+  }
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.25;
+      transform: scale(0.8);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .waiting .dot {
+      animation: none;
+    }
   }
 
   .plain {
