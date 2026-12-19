@@ -68,13 +68,22 @@ impl Rig {
             let frames = frames.clone();
             let stop = stop.clone();
             std::thread::spawn(move || {
-                let mut block = vec![0.0f32; 256 * 2];
+                const BLOCK: u64 = 256;
+                let mut block = vec![0.0f32; BLOCK as usize * 2];
+                let start = Instant::now();
+                let mut blocks = 0u64;
                 while !stop.load(Ordering::Relaxed) {
                     let n = renderer.render_waiting(&mut block, 2, Duration::from_millis(5));
                     frames.fetch_add(n as u64, Ordering::Relaxed);
-                    // Keep to about real time, as a device does; the engine reports what it
-                    // hears by looking every 50 ms.
-                    std::thread::sleep(Duration::from_millis(5));
+                    // Keep to real time, as a device does; the engine reports what it hears
+                    // by looking every 50 ms. Pace by the clock rather than a fixed sleep,
+                    // which some systems stretch to several times its length.
+                    blocks += 1;
+                    let due =
+                        start + Duration::from_micros(blocks * BLOCK * 1_000_000 / u64::from(RATE));
+                    if let Some(wait) = due.checked_duration_since(Instant::now()) {
+                        std::thread::sleep(wait);
+                    }
                 }
             })
         };
