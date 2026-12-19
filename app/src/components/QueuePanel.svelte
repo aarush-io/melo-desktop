@@ -16,10 +16,14 @@
   let dragFrom = $state<number | null>(null);
   let dragOver = $state<number | null>(null);
 
-  function drop(to: number) {
-    if (dragFrom !== null && dragFrom !== to) void player.move(dragFrom, to);
+  /** Drops the dragged song before the song at `before`, or last when it is the length. */
+  function drop(before: number) {
+    const from = dragFrom;
     dragFrom = null;
     dragOver = null;
+    if (from === null) return;
+    const to = from < before ? before - 1 : before;
+    if (to !== from) void player.move(from, to);
   }
 </script>
 
@@ -41,26 +45,36 @@
         <li
           class:current={i === queue.index}
           class:played={queue.index !== null && i < queue.index}
-          class:over={dragOver === i && dragFrom !== i}
-          draggable="true"
-          ondragstart={(e) => {
-            dragFrom = i;
-            e.dataTransfer?.setData("text/plain", String(i));
-          }}
-          ondragover={(e) => {
-            e.preventDefault();
-            dragOver = i;
-          }}
-          ondragend={() => {
-            dragFrom = null;
-            dragOver = null;
-          }}
-          ondrop={(e) => {
-            e.preventDefault();
-            drop(i);
-          }}
+          class:dragging={dragFrom === i}
+          class:drop-before={dragOver === i}
+          class:drop-after={dragOver === queue.tracks.length && i === queue.tracks.length - 1}
         >
-          <button class="row" onclick={() => player.jump(i)} title={t("Play")}>
+          <button
+            class="row"
+            draggable="true"
+            onclick={() => player.jump(i)}
+            title={t("Play")}
+            ondragstart={(e) => {
+              dragFrom = i;
+              e.dataTransfer?.setData("text/plain", track.title);
+              if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+            }}
+            ondragover={(e) => {
+              if (dragFrom === null) return;
+              e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+              const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              dragOver = e.clientY > box.top + box.height / 2 ? i + 1 : i;
+            }}
+            ondragend={() => {
+              dragFrom = null;
+              dragOver = null;
+            }}
+            ondrop={(e) => {
+              e.preventDefault();
+              drop(dragOver ?? i);
+            }}
+          >
             <Cover art={track.art} url={track.art_url} size={36} />
             <span class="meta">
               <span class="title">{track.title}</span>
@@ -107,8 +121,31 @@
     opacity: 0.55;
   }
 
-  li.over {
-    box-shadow: inset 0 2px 0 var(--accent);
+  li {
+    position: relative;
+  }
+
+  li.dragging {
+    opacity: 0.4;
+  }
+
+  li.drop-before::before,
+  li.drop-after::after {
+    content: "";
+    position: absolute;
+    left: var(--space-2);
+    right: var(--space-2);
+    height: 2px;
+    border-radius: 1px;
+    background: var(--text-primary);
+  }
+
+  li.drop-before::before {
+    top: -1px;
+  }
+
+  li.drop-after::after {
+    bottom: -1px;
   }
 
   button {
