@@ -18,7 +18,7 @@ pub mod stream;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
@@ -94,6 +94,47 @@ const AUDIO_EXTENSIONS: [&str; 2] = ["m4a", "webm"];
 
 /// Opens a downloaded file the way the player will, and says why it can't play it.
 pub type PlayableCheck = Box<dyn Fn(&Path) -> std::result::Result<(), String> + Send + Sync>;
+
+/// One song being fetched: who hears how far it has got, whether it was cancelled, and
+/// where it goes once it can start playing (and whether it has gone).
+struct Job<'a> {
+    progress: &'a dyn Fn(u64, Option<u64>),
+    cancel: &'a AtomicBool,
+    ready: Option<&'a (dyn Fn(Audio) + Sync)>,
+    given: AtomicBool,
+}
+
+impl<'a> Job<'a> {
+    fn new(
+        progress: &'a dyn Fn(u64, Option<u64>),
+        cancel: &'a AtomicBool,
+        ready: Option<&'a (dyn Fn(Audio) + Sync)>,
+    ) -> Self {
+        Self {
+            progress,
+            cancel,
+            ready,
+            given: AtomicBool::new(false),
+        }
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    /// The song is playing from the file being downloaded.
+    fn given(&self) -> bool {
+        self.given.load(Ordering::Acquire)
+    }
+}
+
+impl Error {
+    /// Whether another client or version of the song should be tried after this. Not when
+    /// the person cancelled, nor once the song has started playing from this download.
+    fn worth_another_try(&self, job: &Job<'_>) -> bool {
+        !matches!(self, Error::Cancelled) && !job.given()
+    }
+}
 
 impl YouTube {
     /// `audio_dir` is where downloaded songs are kept, up to `cache_limit` bytes.
@@ -312,6 +353,25 @@ impl YouTube {
         progress: &dyn Fn(u64, Option<u64>),
         cancel: &AtomicBool,
     ) -> Result<Audio> {
+        self.audio_streaming(video_id, quality, progress, cancel, None)
+    }
+
+    /// Like [`YouTube::audio`], but `ready` gets the song as soon as enough of it has arrived
+    /// to start playing, while the rest downloads into the same file (which the engine reads
+    /// as it grows: see `melo_stream`). It's called at most once; a song from the cache, or
+    /// one whose length YouTube didn't give, is only returned, when it's whole.
+    ///
+    /// Before `ready`, a stream that won't decode is dropped and the next one tried, as with
+    /// [`YouTube::audio`]. After it, the song is playing, so a failure is only returned.
+    pub fn audio_streaming(
+        &self,
+        video_id: &str,
+        quality: Quality,
+        progress: &dyn Fn(u64, Option<u64>),
+        cancel: &AtomicBool,
+        ready: Option<&(dyn Fn(Audio) + Sync)>,
+    ) -> Result<Audio> {
+        let job = Job::new(progress, cancel, ready);
         if !is_video_id(video_id) {
             return Err(Error::Parse(format!(
                 "{video_id:?} is not a YouTube video id"
@@ -339,12 +399,10 @@ impl YouTube {
             }
         }
 
-        let (loudness_db, path) = match self
-            .download_any(video_id, quality, &base, progress, cancel)
-        {
+        let (loudness_db, path) = match self.download_any(video_id, quality, &base, &job) {
             Ok(found) => found,
-            Err(Error::Cancelled) => return Err(Error::Cancelled),
-            Err(e) => self.download_alternative(video_id, quality, &base, progress, cancel, e)?,
+            Err(e) if !e.worth_another_try(&job) => return Err(e),
+            Err(e) => self.download_alternative(video_id, quality, &base, &job, e)?,
         };
         if let Some(db) = loudness_db {
             let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
@@ -362,8 +420,7 @@ impl YouTube {
         video_id: &str,
         quality: Quality,
         base: &Path,
-        progress: &dyn Fn(u64, Option<u64>),
-        cancel: &AtomicBool,
+        job: &Job<'_>,
         refused: Error,
     ) -> Result<(Option<f32>, PathBuf)> {
         let mut tried = vec![video_id.to_string()];
@@ -384,9 +441,9 @@ impl YouTube {
                 }
             };
             info!(video_id, %alternative, "trying another version of the song");
-            match self.download_any(&alternative, quality, base, progress, cancel) {
+            match self.download_any(&alternative, quality, base, job) {
                 Ok(found) => return Ok(found),
-                Err(Error::Cancelled) => return Err(Error::Cancelled),
+                Err(e) if !e.worth_another_try(job) => return Err(e),
                 Err(e) => warn!(video_id, %alternative, error = %e, "the other version failed too"),
             }
             tried.push(alternative);
@@ -401,8 +458,7 @@ impl YouTube {
         video_id: &str,
         quality: Quality,
         base: &Path,
-        progress: &dyn Fn(u64, Option<u64>),
-        cancel: &AtomicBool,
+        job: &Job<'_>,
     ) -> Result<(Option<f32>, PathBuf)> {
         let visitor = self.web_config().visitor_data;
         let mut failures = Vec::new();
@@ -414,14 +470,13 @@ impl YouTube {
                         .ok_or_else(|| info.no_stream(client.name))?;
                     let headers = [("User-Agent", client.user_agent)];
                     let path = base.with_extension(format.extension());
-                    let bytes = download::download(
-                        &self.http,
+                    let bytes = self.save(
                         &format.url,
                         &headers,
                         format.content_length,
                         &path,
-                        progress,
-                        cancel,
+                        info.loudness_db,
+                        job,
                     )?;
                     info!(
                         video_id,
@@ -430,12 +485,11 @@ impl YouTube {
                         bytes,
                         "YouTube audio downloaded"
                     );
-                    self.verify(&path)?;
                     Ok((info.loudness_db, path))
                 });
             match attempt {
                 Ok(found) => return Ok(found),
-                Err(Error::Cancelled) => return Err(Error::Cancelled),
+                Err(e) if !e.worth_another_try(job) => return Err(e),
                 Err(e) => {
                     warn!(video_id, client = client.name, error = %e, "no stream from this client");
                     failures.push((client.name, e));
@@ -444,12 +498,9 @@ impl YouTube {
         }
         // The TV app answers for songs the others refuse, such as age-restricted ones for a
         // signed-in account, but its addresses have to be unscrambled first.
-        match self
-            .tv_audio(video_id, quality, base, progress, cancel)
-            .and_then(|(loudness_db, path)| self.verify(&path).map(|()| (loudness_db, path)))
-        {
+        match self.tv_audio(video_id, quality, base, job) {
             Ok(found) => return Ok(found),
-            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(e) if !e.worth_another_try(job) => return Err(e),
             Err(e) => {
                 warn!(video_id, client = stream::TV.name, error = %e, "no stream from the TV app");
                 // A refusal that only the signed-in TV app gives, such as "sign in to confirm
@@ -492,14 +543,106 @@ impl YouTube {
         Err(Error::NoStream("the details are in the log".into()))
     }
 
+    /// Downloads `url` to `path` and checks that the engine can play it. With somewhere to
+    /// hand the song over to, and a known length, the check runs on the first bytes, while
+    /// the rest arrive, and the song is handed over as soon as it passes.
+    fn save(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        content_length: Option<u64>,
+        path: &Path,
+        loudness_db: Option<f32>,
+        job: &Job<'_>,
+    ) -> Result<u64> {
+        let cancelled = || job.cancelled();
+        let progress = job.progress;
+        let ready = match (job.ready, content_length) {
+            (Some(ready), Some(_)) if !job.given() => ready,
+            _ => {
+                let bytes = download::download(
+                    &self.http,
+                    url,
+                    headers,
+                    content_length,
+                    path,
+                    progress,
+                    &cancelled,
+                )?;
+                self.verify(path)?;
+                return Ok(bytes);
+            }
+        };
+
+        // The file is made before anyone opens it, and opening `path` reads it as it grows.
+        let part = download::part_path(path);
+        fs::File::create(&part)?;
+        let growing = melo_stream::Growing::new(&part, content_length);
+        melo_stream::register(path, growing.clone());
+        let refused = AtomicBool::new(false);
+        let given = &job.given;
+        let (downloaded, checked) = std::thread::scope(|scope| {
+            let check = scope.spawn(|| {
+                let checked = match self.playable.get() {
+                    Some(check) => check(path),
+                    None => Ok(()),
+                };
+                match &checked {
+                    Ok(()) => {
+                        given.store(true, Ordering::Release);
+                        ready(Audio {
+                            path: path.to_path_buf(),
+                            loudness_db,
+                        });
+                    }
+                    // Stop downloading a stream that won't play, so the next can be tried.
+                    Err(_) => refused.store(true, Ordering::Relaxed),
+                }
+                checked
+            });
+            let downloaded = download::download(
+                &self.http,
+                url,
+                headers,
+                content_length,
+                path,
+                &|written, total| {
+                    growing.advance(written);
+                    progress(written, total);
+                },
+                &|| cancelled() || refused.load(Ordering::Relaxed),
+            );
+            match &downloaded {
+                Ok(_) => growing.finish(),
+                // Wakes the check, and the engine if it's already playing, with the reason.
+                Err(e) => growing.fail(e.to_string()),
+            }
+            let checked = check
+                .join()
+                .unwrap_or_else(|_| Err("the check stopped unexpectedly".into()));
+            (downloaded, checked)
+        });
+        melo_stream::unregister(path);
+
+        match (downloaded, checked) {
+            (Err(Error::Cancelled), _) if cancelled() => Err(Error::Cancelled),
+            (_, Err(reason)) => {
+                let _ = fs::remove_file(path);
+                Err(Error::NoStream(format!(
+                    "the stream it gave won't decode: {reason}"
+                )))
+            }
+            (downloaded, Ok(())) => downloaded,
+        }
+    }
+
     /// The song's audio through YouTube's TV app, signed in when there is a session.
     fn tv_audio(
         &self,
         video_id: &str,
         quality: Quality,
         base: &Path,
-        progress: &dyn Fn(u64, Option<u64>),
-        cancel: &AtomicBool,
+        job: &Job<'_>,
     ) -> Result<(Option<f32>, PathBuf)> {
         let config = self.web_config();
         let player_id = match config.player_id {
@@ -543,14 +686,13 @@ impl YouTube {
             ("Referer", "https://www.youtube.com/"),
         ];
         let path = base.with_extension(format.extension());
-        let bytes = download::download(
-            &self.http,
+        let bytes = self.save(
             &url,
             &headers,
             format.content_length,
             &path,
-            progress,
-            cancel,
+            info.loudness_db,
+            job,
         )?;
         info!(
             video_id,
@@ -617,8 +759,7 @@ impl YouTube {
             video_id,
             Quality::Normal,
             &path,
-            &|_, _| {},
-            &AtomicBool::new(false),
+            &Job::new(&|_, _| {}, &AtomicBool::new(false), None),
         )?;
         Ok(path)
     }
@@ -812,5 +953,138 @@ mod tests {
         assert!(!dir.path().join("old.json").exists());
         assert!(!dir.path().join("mid.m4a").exists());
         assert!(dir.path().join("new.m4a").exists());
+    }
+}
+
+/// Downloads from a slow local server, as YouTube's stream servers are answered: the byte
+/// range in the address, a few KB at a time.
+#[cfg(test)]
+mod streaming_tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    /// Serves `bytes` on a local port, `piece` bytes every 10 ms, and returns its address.
+    fn slow_server(bytes: Vec<u8>, piece: usize) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let bytes = bytes.clone();
+                std::thread::spawn(move || {
+                    let mut request = String::new();
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    reader.read_line(&mut request).unwrap();
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).unwrap() <= 2 {
+                            break;
+                        }
+                    }
+                    let range = request
+                        .split_whitespace()
+                        .nth(1)
+                        .and_then(|path| path.split("range=").nth(1))
+                        .and_then(|r| r.split_once('-'))
+                        .map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap()));
+                    let body = match range {
+                        Some((start, end)) => &bytes[start..=end],
+                        None => &bytes[..],
+                    };
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(head.as_bytes());
+                    for piece in body.chunks(piece) {
+                        std::thread::sleep(Duration::from_millis(10));
+                        if stream.write_all(piece).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        format!("http://{addr}/videoplayback?id=1")
+    }
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../melo-engine/fixtures")
+            .join(name);
+        fs::read(path).unwrap()
+    }
+
+    fn youtube(dir: &Path) -> YouTube {
+        let yt = YouTube::new(dir.to_path_buf(), u64::MAX);
+        yt.set_playable_check(Box::new(|path| {
+            melo_engine::check_playable(path).map_err(|e| e.to_string())
+        }));
+        yt
+    }
+
+    #[test]
+    fn a_song_starts_before_its_download_ends() {
+        let bytes = fixture("tone-440hz-dash.m4a");
+        let total = bytes.len() as u64;
+        let url = slow_server(bytes.clone(), 2048);
+        let dir = tempfile::tempdir().unwrap();
+        let yt = youtube(dir.path());
+        let path = dir.path().join("song.m4a");
+        let started = Instant::now();
+        // When the song was handed over, and how much of it had arrived by then.
+        let handed = Mutex::new(None);
+        let ready = |audio: Audio| {
+            let arrived = melo_stream::lookup(&audio.path).map_or(total, |g| g.written());
+            *handed.lock().unwrap() = Some((started.elapsed(), arrived, audio));
+        };
+        let cancel = AtomicBool::new(false);
+        let job = Job::new(&|_, _| {}, &cancel, Some(&ready));
+        let saved = yt
+            .save(&url, &[], Some(total), &path, Some(-1.0), &job)
+            .unwrap();
+        let finished = started.elapsed();
+
+        assert_eq!(saved, total);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        let (at, arrived, audio) = handed.lock().unwrap().take().expect("handed over");
+        assert_eq!(audio.path, path);
+        assert_eq!(audio.loudness_db, Some(-1.0));
+        assert!(
+            arrived < total / 2,
+            "handed over after {arrived} of {total} bytes"
+        );
+        assert!(at * 2 < finished, "handed over at {at:?} of {finished:?}");
+        assert!(melo_stream::lookup(&path).is_none());
+    }
+
+    /// AC-3 in MP4, which the engine has no decoder for, made with `ffmpeg -f lavfi -i
+    /// sine=frequency=440:duration=3:sample_rate=48000 -ac 2 -c:a ac3 -b:a 96k -f mp4
+    /// -movflags +dash+global_sidx+delay_moov -frag_duration 500000 fixtures/ac3-dash.m4a`.
+    #[test]
+    fn a_stream_that_wont_decode_is_dropped_early() {
+        let bytes = fixture("ac3-dash.m4a");
+        let total = bytes.len() as u64;
+        // About three quarters of a second for the whole file.
+        let url = slow_server(bytes, 512);
+        let dir = tempfile::tempdir().unwrap();
+        let yt = youtube(dir.path());
+        let path = dir.path().join("song.m4a");
+        let ready = |_: Audio| panic!("a stream that won't decode was handed over");
+        let cancel = AtomicBool::new(false);
+        let job = Job::new(&|_, _| {}, &cancel, Some(&ready));
+        let started = Instant::now();
+        let result = yt.save(&url, &[], Some(total), &path, None, &job);
+        assert!(matches!(result, Err(Error::NoStream(_))), "{result:?}");
+        let took = started.elapsed();
+        assert!(took < Duration::from_millis(400), "dropped after {took:?}");
+        assert!(!path.exists());
+        assert!(!download::part_path(&path).exists());
+        assert!(!job.given());
+        assert!(melo_stream::lookup(&path).is_none());
     }
 }

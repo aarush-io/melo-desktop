@@ -1,9 +1,8 @@
 //! Downloading a stream to a file.
 
 use std::fs::{self, File};
-use std::io::{BufWriter, Read, Write};
-use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
 use crate::http::Http;
 use crate::{Error, Result};
@@ -13,7 +12,9 @@ const CHUNK: u64 = 10 * 1024 * 1024;
 
 /// Downloads `url` to `dest`, through a temporary file so `dest` only ever holds a whole song.
 ///
-/// `progress` gets the bytes so far and the total, when known.
+/// `progress` gets the bytes so far and the total, when known. Every byte it counts is
+/// already in the file, so a reader can play the song while it arrives. The download stops
+/// with [`Error::Cancelled`] once `stop` says so.
 pub(crate) fn download(
     http: &Http,
     url: &str,
@@ -21,11 +22,11 @@ pub(crate) fn download(
     content_length: Option<u64>,
     dest: &Path,
     progress: &dyn Fn(u64, Option<u64>),
-    cancel: &AtomicBool,
+    stop: &dyn Fn() -> bool,
 ) -> Result<u64> {
-    let part = dest.with_extension("part");
+    let part = part_path(dest);
     let result =
-        fetch(http, url, headers, content_length, &part, progress, cancel).and_then(|written| {
+        fetch(http, url, headers, content_length, &part, progress, stop).and_then(|written| {
             fs::rename(&part, dest)?;
             Ok(written)
         });
@@ -35,6 +36,11 @@ pub(crate) fn download(
     result
 }
 
+/// Where [`download`] writes until the song is whole.
+pub(crate) fn part_path(dest: &Path) -> PathBuf {
+    dest.with_extension("part")
+}
+
 fn fetch(
     http: &Http,
     url: &str,
@@ -42,16 +48,18 @@ fn fetch(
     content_length: Option<u64>,
     part: &Path,
     progress: &dyn Fn(u64, Option<u64>),
-    cancel: &AtomicBool,
+    stop: &dyn Fn() -> bool,
 ) -> Result<u64> {
-    let mut out = BufWriter::new(File::create(part)?);
+    // Unbuffered: the copy already writes 64 KB at a time, and a reader must find on disk
+    // every byte that progress has reported.
+    let mut out = File::create(part)?;
     let mut written = 0u64;
     match content_length {
         Some(total) => {
             for (start, end) in chunks(total, CHUNK) {
                 let ranged = with_range(url, start, end);
                 let (_, mut body) = http.get_reader(&ranged, headers)?;
-                let got = copy(&mut body, &mut out, cancel, |n| {
+                let got = copy(&mut body, &mut out, stop, |n| {
                     progress(written + n, Some(total))
                 })?;
                 if got != end - start + 1 {
@@ -65,7 +73,7 @@ fn fetch(
         }
         None => {
             let (total, mut body) = http.get_reader(url, headers)?;
-            written = copy(&mut body, &mut out, cancel, |n| progress(n, total))?;
+            written = copy(&mut body, &mut out, stop, |n| progress(n, total))?;
             if total.is_some_and(|t| t != written) {
                 return Err(Error::Network("the download stopped early".into()));
             }
@@ -81,13 +89,13 @@ fn fetch(
 fn copy(
     from: &mut impl Read,
     to: &mut impl Write,
-    cancel: &AtomicBool,
+    stop: &dyn Fn() -> bool,
     progress: impl Fn(u64),
 ) -> Result<u64> {
     let mut buf = vec![0u8; 64 * 1024];
     let mut total = 0u64;
     loop {
-        if cancel.load(Ordering::Relaxed) {
+        if stop() {
             return Err(Error::Cancelled);
         }
         let n = match from.read(&mut buf) {
@@ -137,9 +145,8 @@ mod tests {
 
     #[test]
     fn copy_stops_when_cancelled() {
-        let cancel = AtomicBool::new(true);
         let mut out = Vec::new();
-        let r = copy(&mut &b"abc"[..], &mut out, &cancel, |_| {});
+        let r = copy(&mut &b"abc"[..], &mut out, &|| true, |_| {});
         assert!(matches!(r, Err(Error::Cancelled)));
     }
 }

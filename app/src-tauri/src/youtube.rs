@@ -2,13 +2,13 @@
 //! song's audio just before it plays.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use melo_models::{StreamQuality, Track, YouTubeSong};
 use melo_player::{Prepared, Preparer};
-use melo_youtube::{Quality, YouTube};
+use melo_youtube::{Audio, Quality, YouTube};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::{info, warn};
@@ -110,17 +110,25 @@ impl Preparer for Fetcher {
         let app = self.app.clone();
         let spawned = std::thread::Builder::new()
             .name("melo-youtube-fetch".into())
-            .spawn(move || done(fetch(&yt, &art_dir, &app, track)));
+            .spawn(move || fetch(&yt, &art_dir, &app, track, done));
         if let Err(e) = spawned {
             warn!(error = %e, "could not start a download");
         }
     }
 }
 
-/// Downloads the song (or takes it from the cache) and its cover.
-fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track) -> Prepared {
+/// Downloads the song (or takes it from the cache) and its cover. The song is handed to the
+/// player as soon as its first part has arrived and decodes, and plays while the rest
+/// downloads.
+fn fetch(
+    yt: &YouTube,
+    art_dir: &std::path::Path,
+    app: &AppHandle,
+    track: Track,
+    done: Box<dyn FnOnce(Prepared) + Send>,
+) {
     let Some(video_id) = track.video_id.clone() else {
-        return Ok(track);
+        return done(Ok(track));
     };
     let quality = app
         .try_state::<AppState>()
@@ -131,10 +139,12 @@ fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track)
         StreamQuality::Normal => Quality::Normal,
         StreamQuality::High => Quality::High,
     };
-    let last = std::sync::Mutex::new(Instant::now() - PROGRESS_EVERY);
+    let last = Mutex::new(Instant::now() - PROGRESS_EVERY);
     let progress = |received: u64, total: Option<u64>| {
         let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
-        if last.elapsed() >= PROGRESS_EVERY {
+        // The last one always goes, so the song's row stops showing a download.
+        let whole = total.is_some_and(|t| received >= t);
+        if whole || last.elapsed() >= PROGRESS_EVERY {
             *last = Instant::now();
             let _ = app.emit(
                 "youtube://download",
@@ -146,33 +156,74 @@ fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track)
             );
         }
     };
-    let audio = yt
-        .audio(&video_id, quality, &progress, &AtomicBool::new(false))
-        .map_err(|e| {
-            warn!(%video_id, error = %e, "YouTube song failed");
-            e.to_string()
-        })?;
-    info!(%video_id, "YouTube song ready");
-    let art = track
-        .art
-        .clone()
-        .or_else(|| cover(yt, art_dir, track.art_url.as_deref()?));
+    // The player hears once: when the song can start, or else when it's whole or failed.
+    let done = Mutex::new(Some(done));
+    let finish = |result: Prepared| {
+        if let Some(done) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            done(result);
+        }
+    };
+    std::thread::scope(|scope| {
+        // The cover comes alongside the song, so it doesn't hold up the start.
+        let cover_job = scope.spawn(|| {
+            track
+                .art
+                .clone()
+                .or_else(|| cover(yt, art_dir, track.art_url.as_deref()?))
+        });
+        let cover_job = Mutex::new(Some(cover_job));
+        let art = OnceLock::new();
+        let playable = |audio: &Audio| {
+            let art = art
+                .get_or_init(|| {
+                    let job = cover_job.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    job.and_then(|job| job.join().ok()).flatten()
+                })
+                .clone();
+            ready_track(&track, audio, art)
+        };
+        let ready = |audio: Audio| {
+            info!(%video_id, "YouTube song can start");
+            finish(Ok(playable(&audio)));
+        };
+        match yt.audio_streaming(
+            &video_id,
+            quality,
+            &progress,
+            &AtomicBool::new(false),
+            Some(&ready),
+        ) {
+            Ok(audio) => {
+                info!(%video_id, "YouTube song downloaded");
+                finish(Ok(playable(&audio)));
+            }
+            Err(e) => {
+                warn!(%video_id, error = %e, "YouTube song failed");
+                finish(Err(e.to_string()));
+            }
+        }
+    });
+}
+
+/// The track as the player gets it, playing from `audio`.
+fn ready_track(track: &Track, audio: &Audio, art: Option<String>) -> Track {
     // The file's own length wins: songs from some lists (such as the tiles of a Home mix)
     // come without one, and a refused video may have been swapped for its song version,
-    // which is often shorter than the video.
+    // which is often shorter than the video. A song still downloading gives its length from
+    // its header, which is among the first bytes.
     let duration_ms = melo_engine::Decoder::open(&audio.path)
         .ok()
         .and_then(|d| d.duration_ms())
         .filter(|ms| *ms > 0)
         .unwrap_or(track.duration_ms);
-    Ok(Track {
+    Track {
         path: audio.path.to_string_lossy().into_owned(),
         art,
         duration_ms,
         // Like YouTube itself, only turn loud songs down.
         gain_db: audio.loudness_db.map(|db| (-db).min(0.0)),
-        ..track
-    })
+        ..track.clone()
+    }
 }
 
 /// Saves a cover in the art cache, for the player bar and the OS media panel.

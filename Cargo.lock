@@ -2564,6 +2564,7 @@ dependencies = [
  "crossbeam-channel",
  "ebur128",
  "hound",
+ "melo-stream",
  "opus-pure",
  "rubato",
  "symphonia",
@@ -2634,11 +2635,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "melo-stream"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "melo-youtube"
 version = "0.1.0"
 dependencies = [
  "melo-engine",
  "melo-models",
+ "melo-stream",
  "rquickjs",
  "rustls",
  "serde_json",
