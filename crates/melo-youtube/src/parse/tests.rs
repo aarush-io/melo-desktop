@@ -420,3 +420,22 @@ fn reads_a_lyrics_page() {
     assert_eq!(lyrics.credit.as_deref(), Some("Source: Musixmatch"));
     assert!(!lyrics.is_synced());
 }
+
+#[test]
+fn your_own_playlists_can_be_played() {
+    // The editing header of a playlist you made has no play button.
+    let root = serde_json::json!({
+        "contents": {"twoColumnBrowseResultsRenderer": {
+            "tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+                {"musicEditablePlaylistDetailHeaderRenderer": {"header": {
+                    "musicResponsiveHeaderRenderer": {"title": {"runs": [{"text": "Mine"}]}}
+                }}}
+            ]}}}}],
+            "secondaryContents": {"sectionListRenderer": {"contents": []}}
+        }}
+    });
+    let page = page(&root, "VLPLmine123");
+    let header = page.header.unwrap();
+    assert_eq!(header.title, "Mine");
+    assert_eq!(header.play_playlist_id.as_deref(), Some("PLmine123"));
+}

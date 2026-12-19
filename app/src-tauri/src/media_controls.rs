@@ -111,6 +111,17 @@ fn seek_by(player: &Player, direction: SeekDirection, by: Duration) {
     player.seek(to);
 }
 
+/// The cover's address as the OS panel wants it. On Windows, souvlaki cuts `file://` off and
+/// opens what is left as a path, so a real file URL (`file:///C:/...`) would leave `/C:/...`,
+/// which Windows refuses as an invalid path (0x800700A1) and drops the whole update with it.
+fn cover_url(path: &std::path::Path) -> Option<String> {
+    if cfg!(windows) {
+        Some(format!("file://{}", path.display()))
+    } else {
+        Url::from_file_path(path).ok().map(String::from)
+    }
+}
+
 /// Shows the player's state in the OS. Safe to call from any thread.
 pub fn update(app: &AppHandle, state: &PlayerState) {
     let cover_url = state
@@ -118,8 +129,7 @@ pub fn update(app: &AppHandle, state: &PlayerState) {
         .as_ref()
         .and_then(|t| t.art.as_deref())
         .and_then(|art| app.try_state::<LibraryService>()?.art_path(art))
-        .and_then(|path| Url::from_file_path(path).ok())
-        .map(String::from);
+        .and_then(|path| cover_url(&path));
     let state = state.clone();
     let result = app.run_on_main_thread(move || {
         CONTROLS.with(|c| {

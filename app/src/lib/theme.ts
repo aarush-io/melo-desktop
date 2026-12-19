@@ -1,3 +1,5 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
 import type { Theme } from "./types";
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -26,7 +28,17 @@ export function onThemeChange(fn: () => void): () => void {
 export function applyTheme(theme: Theme): void {
   current = theme;
   document.documentElement.dataset.theme = resolve(theme);
+  syncTitleBar(theme);
   listeners.forEach((fn) => fn());
+}
+
+/** Gives the window's own title bar the same light or dark look; "system" lets the OS pick. */
+function syncTitleBar(theme: Theme): void {
+  if (!("__TAURI_INTERNALS__" in window)) return;
+  const native = theme === "system" ? null : theme === "light" ? "light" : "dark";
+  getCurrentWindow()
+    .setTheme(native)
+    .catch((e: unknown) => console.warn("could not set the title bar's theme", e));
 }
 
 darkQuery.addEventListener("change", () => applyTheme(current));

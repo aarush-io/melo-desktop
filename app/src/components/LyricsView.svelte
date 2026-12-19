@@ -130,12 +130,15 @@
     background: var(--surface-2);
   }
 
+  /* Sung lines fade back so the current one stands out. */
   li.past button {
-    color: var(--text-secondary);
+    color: var(--text-muted);
+    opacity: 0.55;
   }
 
   li.active button {
     color: var(--text-primary);
+    opacity: 1;
   }
 
   .word {

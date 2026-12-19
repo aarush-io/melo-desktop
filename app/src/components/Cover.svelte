@@ -8,6 +8,7 @@
     size = 48,
     label = "",
     round = false,
+    fit = "square",
   }: {
     art: string | null | undefined;
     /** A cover on the web, used when there is none in the cache. */
@@ -15,6 +16,8 @@
     size?: number | "fill";
     label?: string;
     round?: boolean;
+    /** "natural" keeps the picture's own shape, for a wide video thumbnail; only with "fill". */
+    fit?: "square" | "natural";
   } = $props();
   const px = $derived(size === "fill" ? null : `${size}px`);
   const src = $derived(artUrl(art) ?? url);
@@ -25,7 +28,11 @@
   });
 </script>
 
-<div class="cover" class:fill={size === "fill"} class:round style:width={px} style:height={px}>
+<div
+  class="cover"
+  class:fill={size === "fill"}
+  class:natural={size === "fill" && fit === "natural" && src && !failed}
+  class:round style:width={px} style:height={px}>
   {#if src && !failed}
     <img
       {src}
@@ -59,6 +66,16 @@
     width: 100%;
     aspect-ratio: 1;
     border-radius: var(--radius-md);
+  }
+
+  .natural {
+    aspect-ratio: auto;
+  }
+
+  .natural img {
+    height: auto;
+    max-height: 52vh;
+    object-fit: contain;
   }
 
   .fill.round {

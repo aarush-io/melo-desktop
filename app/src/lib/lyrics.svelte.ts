@@ -1,5 +1,7 @@
 // Lyrics for the song playing, fetched once per song while something shows them.
 
+import { untrack } from "svelte";
+
 import { lyrics as fetchLyrics } from "./api";
 import { playerStore } from "./player.svelte";
 import type { Lyrics, Track } from "./types";
@@ -31,8 +33,10 @@ class LyricsStore {
 
   /** Call while a view shows lyrics; the returned function says it stopped. */
   watch(): () => void {
-    this.viewers++;
-    return () => this.viewers--;
+    // Views call this from an effect: reading the count there would make that effect
+    // depend on it and run again forever.
+    untrack(() => this.viewers++);
+    return () => untrack(() => this.viewers--);
   }
 
   private async load(key: string, track: Track) {

@@ -749,6 +749,16 @@ pub(crate) fn page(root: &Value, browse_id: &str) -> YouTubePage {
         }
     }
 
+    // Your own playlists have an editing header with no play button, but the page's own id
+    // names the playlist: without this they'd only offer Radio.
+    if kind == YouTubePageKind::Playlist
+        && let Some(h) = header.as_mut()
+        && h.play_playlist_id.is_none()
+        && let Some(id) = browse_id.strip_prefix("VL").filter(|id| !id.is_empty())
+    {
+        h.play_playlist_id = Some(id.to_string());
+    }
+
     if kind == YouTubePageKind::Album
         && let Some(h) = &header
     {

@@ -89,6 +89,33 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let crash = $state<CrashInfo | null>(null);
+
+  /** Clears the passing messages: they belong to the screen they came up on. */
+  function clearMessages() {
+    notice = null;
+    error = null;
+    youtube.error = null;
+    dismissedError = playerStore.state.error;
+  }
+
+  // Passing messages go away on their own after a while, and when you move to another screen,
+  // so they never pile up.
+  $effect(() => {
+    void screen;
+    void openPage;
+    return () => clearMessages();
+  });
+  function expire(clear: () => void, ms: number) {
+    const timer = setTimeout(clear, ms);
+    return () => clearTimeout(timer);
+  }
+  $effect(() => (notice ? expire(() => (notice = null), 8000) : undefined));
+  $effect(() => (error ? expire(() => (error = null), 12000) : undefined));
+  $effect(() => (youtube.error ? expire(() => (youtube.error = null), 12000) : undefined));
+  $effect(() => {
+    const shown = playerError;
+    return shown ? expire(() => (dismissedError = shown), 12000) : undefined;
+  });
   let update = $state<UpdateInfo | null>(null);
   let updating = $state(false);
 
@@ -254,48 +281,6 @@
   </nav>
 
   <main class="content" bind:this={content}>
-    <div class="notices">
-      {#if crash}
-        <div class="error-box" role="alert">
-          <span class="grow">Melo closed unexpectedly last time. Exporting the logs helps find out why.</span>
-          <button class="secondary" onclick={sendLogs}>Export logs</button>
-          <button class="text-button" onclick={closeCrash}>Dismiss</button>
-        </div>
-      {/if}
-      {#if update}
-        <div class="notice-box" role="status">
-          <span class="grow">Melo {update.version} is ready to install.</span>
-          <button class="primary" disabled={updating} onclick={runUpdate}
-            >{updating ? "Installing" : "Install and restart"}</button
-          >
-          <button class="text-button" onclick={() => (update = null)}>Later</button>
-        </div>
-      {/if}
-      {#if notice}
-        <div class="notice-box" role="status">
-          <span class="grow">{notice}</span>
-          <button class="text-button" onclick={() => (notice = null)}>Dismiss</button>
-        </div>
-      {/if}
-      {#if error}
-        <div class="error-box" role="alert">
-          <span class="grow">{error}</span>
-          <button class="text-button" onclick={() => (error = null)}>Dismiss</button>
-        </div>
-      {/if}
-      {#if playerError}
-        <div class="error-box" role="alert">
-          <span class="grow">{playerError}</span>
-          <button class="text-button" onclick={() => (dismissedError = playerError)}>Dismiss</button>
-        </div>
-      {/if}
-      {#if youtube.error}
-        <div class="error-box" role="alert">
-          <span class="grow">{youtube.error}</span>
-          <button class="text-button" onclick={() => (youtube.error = null)}>Dismiss</button>
-        </div>
-      {/if}
-    </div>
     <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
     {#if openPage}
       <YouTubePage browse={openPage} {backLabel} />
@@ -328,6 +313,49 @@
   {#if stage}
     <NowPlaying onclose={() => (stage = false)} />
   {/if}
+
+    <div class="notices" aria-live="polite">
+    {#if crash}
+      <div class="error-box" role="alert">
+        <span class="grow">Melo closed unexpectedly last time. Exporting the logs helps find out why.</span>
+        <button class="secondary" onclick={sendLogs}>Export logs</button>
+        <button class="text-button" onclick={closeCrash}>Dismiss</button>
+      </div>
+    {/if}
+    {#if update}
+      <div class="notice-box" role="status">
+        <span class="grow">Melo {update.version} is ready to install.</span>
+        <button class="primary" disabled={updating} onclick={runUpdate}
+          >{updating ? "Installing" : "Install and restart"}</button
+        >
+        <button class="text-button" onclick={() => (update = null)}>Later</button>
+      </div>
+    {/if}
+    {#if notice}
+      <div class="notice-box" role="status">
+        <span class="grow">{notice}</span>
+        <button class="text-button" onclick={() => (notice = null)}>Dismiss</button>
+      </div>
+    {/if}
+    {#if error}
+      <div class="error-box" role="alert">
+        <span class="grow">{error}</span>
+        <button class="text-button" onclick={() => (error = null)}>Dismiss</button>
+      </div>
+    {/if}
+    {#if playerError}
+      <div class="error-box" role="alert">
+        <span class="grow">{playerError}</span>
+        <button class="text-button" onclick={() => (dismissedError = playerError)}>Dismiss</button>
+      </div>
+    {/if}
+    {#if youtube.error}
+      <div class="error-box" role="alert">
+        <span class="grow">{youtube.error}</span>
+        <button class="text-button" onclick={() => (youtube.error = null)}>Dismiss</button>
+      </div>
+    {/if}
+  </div>
 
   <PlayerBar {panel} onpanel={togglePanel} onexpand={() => (stage = !stage)} />
 </div>
@@ -401,13 +429,39 @@
     padding: var(--space-6);
   }
 
+  /* Messages float above the page, bottom right, so they never push it down under the
+     pointer. */
   .notices {
+    position: fixed;
+    right: var(--space-5);
+    bottom: calc(var(--player-height) + var(--space-4));
+    z-index: 40;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+    width: min(440px, calc(100vw - var(--sidebar-width) - var(--space-7)));
+    pointer-events: none;
   }
 
-  .notices:not(:empty) {
-    margin-bottom: var(--space-4);
+  .notices > :global(*) {
+    pointer-events: auto;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
+    animation: toast-in var(--duration-normal) var(--ease-emphasized);
+  }
+
+  /* Solid, so the page under them doesn't show through. */
+  .notices > :global(.error-box) {
+    background: color-mix(in srgb, var(--danger) 18%, var(--surface-1));
+  }
+
+  .notices > :global(.notice-box) {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
+  }
+
+  @keyframes toast-in {
+    from {
+      transform: translateY(8px);
+      opacity: 0;
+    }
   }
 </style>

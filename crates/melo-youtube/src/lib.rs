@@ -304,9 +304,8 @@ impl YouTube {
             let attempt = stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
                 .and_then(|mut info| {
                     info.formats.retain(|f| f.scrambled.is_none());
-                    let format = stream::choose(&info.formats, quality).ok_or_else(|| {
-                        Error::NoStream(format!("{} offered no AAC audio", client.name))
-                    })?;
+                    let format = stream::choose(&info.formats, quality)
+                        .ok_or_else(|| info.no_stream(client.name))?;
                     let headers = [("User-Agent", client.user_agent)];
                     let bytes = download::download(
                         &self.http,
@@ -369,6 +368,18 @@ impl YouTube {
                 "YouTube only plays this song to signed-in adults. Sign in to YouTube Music in Settings to play it".into(),
             ));
         }
+        let summary = failures
+            .iter()
+            .map(|(client, e)| format!("{client}: {e}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        // The full story goes to the log; the person gets one sentence.
+        warn!(video_id, %summary, "no client gave a playable stream");
+        if age_check {
+            return Err(Error::Unplayable(
+                "YouTube won't let Melo play this age-restricted song yet".into(),
+            ));
+        }
         // When every client gives the same refusal from YouTube, that refusal is the answer.
         let same_refusal = failures.first().is_some_and(|(_, first)| {
             matches!(first, Error::Unplayable(_) | Error::BotCheck)
@@ -379,12 +390,7 @@ impl YouTube {
         if same_refusal {
             return Err(failures.swap_remove(0).1);
         }
-        let summary = failures
-            .iter()
-            .map(|(client, e)| format!("{client}: {e}"))
-            .collect::<Vec<_>>()
-            .join("; ");
-        Err(Error::NoStream(summary))
+        Err(Error::NoStream("the details are in the log".into()))
     }
 
     /// The song's audio through YouTube's TV app, signed in when there is a session.
@@ -419,7 +425,7 @@ impl YouTube {
             session.as_ref(),
         )?;
         let format = stream::choose(&info.formats, quality)
-            .ok_or_else(|| Error::NoStream("the TV app offered no AAC audio".into()))?;
+            .ok_or_else(|| info.no_stream(stream::TV.name))?;
         let (n, sig) = stream::challenges(format);
         let n_list: Vec<&str> = n.as_deref().into_iter().collect();
         let sig_list: Vec<&str> = sig.as_deref().into_iter().collect();

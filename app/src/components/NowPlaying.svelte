@@ -19,12 +19,13 @@
 <section class="stage" aria-label="Now playing">
   <div class="glow" aria-hidden="true"></div>
   <header>
-    <button class="icon-button" title="Close (Esc)" onclick={onclose}><Icon name="down" /></button>
+    <button class="secondary close" title="Close (Esc)" onclick={onclose}><Icon name="down" size={18} /> Close</button>
   </header>
   {#if track}
     <div class="body">
       <div class="now">
-        <div class="art"><Cover art={track.art} url={track.art_url} size="fill" label={track.album ?? ""} /></div>
+        <!-- A video's thumbnail is wide: show it whole rather than cropped to a square. -->
+        <div class="art"><Cover art={track.art} url={track.art_url} size="fill" fit="natural" label={track.album ?? ""} /></div>
         <h1>{track.title}</h1>
         <p class="artist">{track.artist}</p>
         {#if track.album}<p class="album">{track.album}</p>{/if}
@@ -70,8 +71,16 @@
 
   header {
     position: relative;
+    z-index: 1;
     display: flex;
-    padding: var(--space-4) var(--space-5);
+    flex: none;
+    padding: var(--space-5) var(--space-6) var(--space-3);
+  }
+
+  .close {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
   }
 
   .body {
@@ -94,7 +103,6 @@
 
   .art {
     width: min(100%, 52vh);
-    aspect-ratio: 1;
     margin-bottom: var(--space-4);
   }
 

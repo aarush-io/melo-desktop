@@ -151,9 +151,19 @@ fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track)
         .art
         .clone()
         .or_else(|| cover(yt, art_dir, track.art_url.as_deref()?));
+    // Songs from some lists, such as the tiles of a Home mix, come without a length: read it
+    // from the file, so the progress bar works.
+    let duration_ms = if track.duration_ms == 0 {
+        melo_library::tags::read(&audio.path)
+            .map(|t| t.duration_ms)
+            .unwrap_or(0)
+    } else {
+        track.duration_ms
+    };
     Ok(Track {
         path: audio.path.to_string_lossy().into_owned(),
         art,
+        duration_ms,
         // Like YouTube itself, only turn loud songs down.
         gain_db: audio.loudness_db.map(|db| (-db).min(0.0)),
         ..track

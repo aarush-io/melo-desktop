@@ -4,7 +4,8 @@
   import MediaTile from "../components/MediaTile.svelte";
   import Icon from "../components/Icon.svelte";
   import TrackList from "../components/TrackList.svelte";
-  import YouTubeLibrary from "../components/youtube/YouTubeLibrary.svelte";
+  import YouTubeLibrary, { libraryParts } from "../components/youtube/YouTubeLibrary.svelte";
+  import { youtube } from "../lib/youtube.svelte";
   import {
     addLibraryFolder,
     albumTracks,
@@ -20,13 +21,14 @@
   import { albumLength } from "../lib/format";
   import type { Album, Folder, ScanProgress, Track } from "../lib/types";
 
+  /** A local tab, or "youtube" with the part of the YouTube Music library it shows. */
   type Tab = "albums" | "songs" | "folders" | "youtube";
   const tabs: { id: Tab; label: string }[] = [
     { id: "albums", label: "Albums" },
     { id: "songs", label: "Songs" },
     { id: "folders", label: "Folders" },
-    { id: "youtube", label: "YouTube Music" },
   ];
+  let part = $state(0);
 
   let tab = $state<Tab>("albums");
   let albums = $state<Album[]>([]);
@@ -132,7 +134,9 @@
     />
   {:else}
     <header class="screen-head"><h1>Library</h1></header>
-    <div class="tab-strip" role="tablist">
+    <!-- One row of tabs: your files, then your YouTube Music library. -->
+    <div class="tab-rows">
+      <div class="tab-strip" role="tablist" aria-label="On this computer">
         {#each tabs as t (t.id)}
           <button
             role="tab"
@@ -141,6 +145,30 @@
             onclick={() => (tab = t.id)}>{t.label}</button
           >
         {/each}
+      </div>
+      <div class="tab-strip" role="tablist" aria-label="YouTube Music">
+        <span class="group-label">YouTube Music</span>
+        {#if youtube.session.signed_in}
+          {#each libraryParts as p, i (p.label)}
+            <button
+              role="tab"
+              aria-selected={tab === "youtube" && part === i}
+              class:selected={tab === "youtube" && part === i}
+              onclick={() => {
+                tab = "youtube";
+                part = i;
+              }}>{p.label}</button
+            >
+          {/each}
+        {:else}
+          <button
+            role="tab"
+            aria-selected={tab === "youtube"}
+            class:selected={tab === "youtube"}
+            onclick={() => (tab = "youtube")}>Sign in</button
+          >
+        {/if}
+      </div>
     </div>
 
     {#if scan}
@@ -153,7 +181,7 @@
     {/if}
 
     {#if tab === "youtube"}
-      <YouTubeLibrary />
+      <YouTubeLibrary {part} />
     {:else if loaded && folders.length === 0}
       <div class="empty-state">
         <Icon name="folder" size={40} />
@@ -206,6 +234,22 @@
 </section>
 
 <style>
+  .tab-rows {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .group-label {
+    align-self: center;
+    padding: 0 var(--space-2) 0 var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
   .scan,
   .muted {
     color: var(--text-muted);

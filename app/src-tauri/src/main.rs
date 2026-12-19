@@ -27,11 +27,12 @@ use tracing::{error, info, warn};
 fn main() {
     let app = tauri::Builder::default()
         // First, so a second launch hands over its link and quits before doing anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             info!("Melo was started again; showing the open window");
             links::show_main(app);
-            // On Windows and Linux a clicked link arrives as an argument of the new launch.
-            links::open(app, argv.into_iter().filter(|a| a.starts_with("melo://")));
+            // A link in the new launch's arguments is not handled here: with its deep-link
+            // feature, this plugin passes it on to the deep-link plugin, whose `on_open_url`
+            // below acts on it. Handling it here too would open every link twice.
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())

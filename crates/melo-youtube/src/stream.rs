@@ -155,6 +155,29 @@ pub struct PlayerInfo {
     /// How much louder than YouTube's reference level the song is, in dB.
     pub loudness_db: Option<f32>,
     pub duration_ms: Option<u64>,
+    /// Every audio stream the reply listed, usable or not, such as "251 audio/webm (no
+    /// address)", for the log when none can be played.
+    pub offered: Vec<String>,
+    /// The reply only offers YouTube's own streaming protocol (SABR) for some streams.
+    pub sabr: bool,
+}
+
+impl PlayerInfo {
+    /// The error for a reply with no stream Melo can play, saying why in the log's terms.
+    pub fn no_stream(&self, client: &str) -> Error {
+        if self.offered.is_empty() {
+            if self.sabr {
+                return Error::NoStream(format!(
+                    "{client} only offered YouTube's own streaming protocol, which Melo can't read yet"
+                ));
+            }
+            return Error::NoStream(format!("{client} offered no audio at all"));
+        }
+        Error::NoStream(format!(
+            "{client} offered no AAC audio (it offered {})",
+            self.offered.join(", ")
+        ))
+    }
 }
 
 /// How good a stream to pick.
@@ -277,11 +300,37 @@ pub fn parse_player(root: &Value) -> Result<PlayerInfo> {
         .as_str()
         .and_then(|s| s.parse::<u64>().ok())
         .map(|s| s * 1000);
+    let offered = streaming["adaptiveFormats"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(describe_format)
+        .collect();
     Ok(PlayerInfo {
         formats,
         loudness_db,
         duration_ms,
+        offered,
+        sabr: streaming["serverAbrStreamingUrl"].is_string(),
     })
+}
+
+/// One audio stream of a reply in a few words, for the log.
+fn describe_format(f: &Value) -> Option<String> {
+    let mime_type = f["mimeType"].as_str()?;
+    if !mime_type.starts_with("audio/") {
+        return None;
+    }
+    let mime = mime_type.split(';').next().unwrap_or(mime_type);
+    let address = if f["url"].is_string() {
+        ""
+    } else if f["signatureCipher"].is_string() || f["cipher"].is_string() {
+        " (scrambled)"
+    } else {
+        " (no address)"
+    };
+    let itag = f["itag"].as_u64().unwrap_or(0);
+    Some(format!("{itag} {mime}{address}"))
 }
 
 fn parse_format(f: &Value) -> Option<AudioFormat> {
@@ -294,7 +343,9 @@ fn parse_format(f: &Value) -> Option<AudioFormat> {
     let (url, scrambled) = match f["url"].as_str() {
         Some(url) => (url.to_string(), None),
         None => {
-            let cipher = f["signatureCipher"].as_str()?;
+            let cipher = f["signatureCipher"]
+                .as_str()
+                .or_else(|| f["cipher"].as_str())?;
             let field = |name: &str| {
                 cipher
                     .split('&')
@@ -561,5 +612,33 @@ mod tests {
         )]))
         .unwrap();
         assert_eq!(choose(&info.formats, Quality::High), None);
+    }
+
+    #[test]
+    fn a_reply_without_aac_says_what_it_offered() {
+        let mut bare = format(251, "audio/webm; codecs=\"opus\"", 140_000);
+        bare.as_object_mut().unwrap().remove("url");
+        let mut root = response(vec![bare]);
+        root["streamingData"]["serverAbrStreamingUrl"] = json!("https://example.invalid/sabr");
+        let info = parse_player(&root).unwrap();
+        assert!(info.sabr);
+        assert!(choose(&info.formats, Quality::High).is_none());
+        assert_eq!(
+            info.no_stream("TVHTML5").to_string(),
+            "YouTube didn't offer a stream Melo can play (TVHTML5 offered no AAC audio \
+             (it offered 251 audio/webm (no address)))"
+        );
+
+        let empty = parse_player(&json!({
+            "playabilityStatus": { "status": "OK" },
+            "streamingData": { "serverAbrStreamingUrl": "https://example.invalid/sabr" },
+        }))
+        .unwrap();
+        assert!(
+            empty
+                .no_stream("TVHTML5")
+                .to_string()
+                .contains("own streaming protocol")
+        );
     }
 }

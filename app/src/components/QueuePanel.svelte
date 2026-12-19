@@ -57,7 +57,7 @@
             drop(i);
           }}
         >
-          <button class="row" ondblclick={() => player.jump(i)} title="Double-click to play">
+          <button class="row" onclick={() => player.jump(i)} title="Play">
             <Cover art={track.art} url={track.art_url} size={36} />
             <span class="meta">
               <span class="title">{track.title}</span>
