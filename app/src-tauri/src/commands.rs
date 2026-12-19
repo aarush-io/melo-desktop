@@ -1239,3 +1239,92 @@ pub fn downloads_play(
     hand_to_player(&app, tracks, start, action);
     Ok(())
 }
+
+// --------------------------------------------------------------------------------- Backups --
+
+/// The sections of the last backup restored here that only Melo for Android uses, written
+/// back in the next backup so nothing is lost on the way from a phone and back.
+fn kept_backup_path(app: &AppHandle) -> std::path::PathBuf {
+    app.state::<AppState>()
+        .paths
+        .data_dir
+        .join("android-backup.json")
+}
+
+/// Asks where to save, then writes a backup Melo for Android can restore.
+/// Returns where it was saved, or `None` if the user cancelled.
+#[tauri::command]
+pub async fn backup_export(app: AppHandle) -> CommandResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .set_title("Back up Melo")
+                .set_file_name("melo-backup.json")
+                .add_filter("Melo backup", &["json"])
+                .blocking_save_file()
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let settings = app
+        .state::<AppState>()
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .settings()?;
+    let kept = std::fs::read_to_string(kept_backup_path(&app))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok());
+    let content = melo_backup::export(&settings, kept.as_ref());
+    std::fs::write(&path, content)
+        .map_err(|e| CommandError::Message(format!("Could not save the backup: {e}")))?;
+    info!("backup saved");
+    Ok(Some(path.display().to_string()))
+}
+
+/// Asks for a backup from either app and restores it. Returns the settings now in use, or
+/// `None` if the user cancelled.
+#[tauri::command]
+pub async fn backup_import(app: AppHandle) -> CommandResult<Option<Settings>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .set_title("Restore a Melo backup")
+                .add_filter("Melo backup", &["json"])
+                .blocking_pick_file()
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| CommandError::Message(format!("Could not read the backup: {e}")))?;
+    let current = app
+        .state::<AppState>()
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .settings()?;
+    let restored = melo_backup::restore(&content, &current)
+        .map_err(|e| CommandError::Message(e.to_string()))?;
+    let kept = serde_json::to_string(&restored.kept).unwrap_or_default();
+    if let Err(e) = std::fs::write(kept_backup_path(&app), kept) {
+        warn!(error = %e, "could not keep the phone's backup sections");
+    }
+    info!("backup restored");
+    let state = app.state::<AppState>();
+    save_settings(app.clone(), state, restored.settings).map(Some)
+}

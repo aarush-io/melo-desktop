@@ -560,3 +560,15 @@ export function onSavingProgress(
     ? listen<SavingProgress>("downloads://progress", (e) => handler(e.payload))
     : noop();
 }
+
+// Backups, in the format Melo for Android reads.
+
+/** Asks where to save a backup. Returns where it went, or null if cancelled. */
+export async function backupExport(): Promise<string | null> {
+  return isTauri() ? invoke<string | null>("backup_export") : null;
+}
+
+/** Asks for a backup and restores it. Returns the settings now in use, or null if cancelled. */
+export async function backupImport(): Promise<Settings | null> {
+  return isTauri() ? invoke<Settings | null>("backup_import") : null;
+}

@@ -203,6 +203,8 @@ fn main() {
             commands::crash_report,
             commands::dismiss_crash,
             commands::export_logs,
+            commands::backup_export,
+            commands::backup_import,
             commands::check_update,
             commands::install_update,
             commands::youtube_play_id,

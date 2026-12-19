@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
+    backupExport,
+    backupImport,
     checkUpdate,
     getAppInfo,
     installUpdate,
@@ -106,6 +108,32 @@
   let updateState = $state<UpdateState | null>(null);
   let updateBusy = $state(false);
   let updateError = $state<string | null>(null);
+
+  let backupBusy = $state(false);
+  let backupNote = $state<string | null>(null);
+  let backupError = $state<string | null>(null);
+
+  async function backup(restore: boolean) {
+    backupBusy = true;
+    backupNote = null;
+    backupError = null;
+    try {
+      if (restore) {
+        const restored = await backupImport();
+        if (restored) {
+          onchange(restored);
+          backupNote = "Backup restored.";
+        }
+      } else {
+        const path = await backupExport();
+        if (path) backupNote = `Backup saved to ${path}`;
+      }
+    } catch (e) {
+      backupError = String(e);
+    } finally {
+      backupBusy = false;
+    }
+  }
 
   async function lookForUpdate() {
     updateBusy = true;
@@ -404,6 +432,28 @@
         />
       </label>
     </div>
+  </div>
+
+  <div>
+    <h2 class="section-title">Backup</h2>
+    <div class="card-group">
+      <div class="card-row">
+        <span>
+          Back up
+          <small>Save your settings and equalizer to a file that Melo for Android can restore too</small>
+        </span>
+        <button class="secondary" disabled={backupBusy} onclick={() => backup(false)}>Back up</button>
+      </div>
+      <div class="card-row">
+        <span>
+          Restore
+          <small>Use a backup from this computer or from Melo for Android. Accounts aren't in backups</small>
+        </span>
+        <button class="secondary" disabled={backupBusy} onclick={() => backup(true)}>Restore</button>
+      </div>
+    </div>
+    {#if backupNote}<p class="notice-box below" role="status">{backupNote}</p>{/if}
+    {#if backupError}<p class="error-box below" role="alert">{backupError}</p>{/if}
   </div>
 
   <div>

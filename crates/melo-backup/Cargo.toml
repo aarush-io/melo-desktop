@@ -1,0 +1,16 @@
+[package]
+name = "melo-backup"
+description = "Melo Desktop backups, in the format Melo for Android reads and writes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+melo-models.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -2545,6 +2545,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "melo-backup"
+version = "0.1.0"
+dependencies = [
+ "melo-models",
+ "serde_json",
+]
+
+[[package]]
 name = "melo-desktop"
 version = "0.1.0"
 dependencies = [
@@ -2552,6 +2560,7 @@ dependencies = [
  "crossbeam-channel",
  "discord-rich-presence",
  "keyring",
+ "melo-backup",
  "melo-engine",
  "melo-library",
  "melo-lyrics",
