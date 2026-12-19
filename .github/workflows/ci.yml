@@ -1,9 +1,26 @@
+# Checks the app on every change that can affect it. Changes to only the docs, the
+# packaging files or the update service skip it (the update service has its own workflow).
+# Pull requests check Rust on Linux only; merges to main check Windows and macOS too.
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "services/**"
+      - "packaging/**"
+      - ".github/workflows/update-service.yml"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/release.yml"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "services/**"
+      - "packaging/**"
+      - ".github/workflows/update-service.yml"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 concurrency:
@@ -39,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -86,18 +103,3 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --locked check
-
-  update-service:
-    name: Update service
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: services/update-service
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      # No dependencies to install: the service, its admin command and its tests use only
-      # what Node and Cloudflare Workers provide.
-      - run: npm test
