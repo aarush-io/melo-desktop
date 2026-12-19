@@ -14,8 +14,9 @@ use tracing::{info, warn};
 use crate::secret_store::SecretStore;
 use crate::state::AppState;
 
-/// The cache kind of Spotify-to-YouTube matches, keyed by Spotify URI.
-const MATCH_CACHE: &str = "spotify_match";
+/// The cache kind of Spotify-to-YouTube matches, keyed by Spotify URI. Renamed when matching
+/// changes, so matches made the old way are looked for again.
+const MATCH_CACHE: &str = "spotify_match_2";
 /// Matches are looked for again after this long, in case the video has gone.
 const MATCH_MAX_AGE_SECS: i64 = 90 * 24 * 60 * 60;
 /// YouTube Music songs looked at for each Spotify song.
