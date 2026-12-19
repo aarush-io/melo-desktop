@@ -33,6 +33,8 @@ const INSTALLERS = [
   { test: /\.deb$/, label: "Linux .deb package", os: "linux", updates: false },
   { test: /\.rpm$/, label: "Linux .rpm package", os: "linux", updates: false },
 ];
+/** Where GitHub's short-lived release file links point. */
+const FILE_HOSTS = "https://*.githubusercontent.com";
 const OS_NAMES = { windows: "Windows", mac: "macOS", linux: "Linux" };
 
 export default {
@@ -488,7 +490,10 @@ ${body}
     status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'",
+      // A download is a form sent here that answers with a redirect to GitHub's own link;
+      // browsers check form-action against every hop of that redirect, so GitHub's file
+      // host has to be allowed too, or the button silently does nothing.
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${FILE_HOSTS}`,
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
       "Cache-Control": "no-store",
