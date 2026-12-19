@@ -1,10 +1,68 @@
-# Melo Desktop
+<div align="center">
 
-Melo for Windows, macOS and Linux, built on a Rust core with a Tauri shell.
+# Melo for Desktop
 
-This is the desktop sibling of [Melo for Android](https://github.com/aarush-io/melo). It plays your own music, YouTube Music and Spotify, with synced lyrics, an equalizer, downloads for offline listening, Melo Together rooms, scrobbling, add-ons and backups that move to and from the Android app. The UI is in English, German, Spanish, French, Italian and Brazilian Portuguese.
+**Your music, YouTube Music and Spotify in one fast, quiet player.**
+Windows · macOS · Linux
 
-## Layout
+[![CI](https://github.com/aarush-io/melo-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/aarush-io/melo-desktop/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-1.0.0-3ddc97)
+![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)
+![Rust](https://img.shields.io/badge/core-Rust-orange)
+![Tauri](https://img.shields.io/badge/shell-Tauri%20v2-24c8db)
+
+</div>
+
+Melo is the desktop sibling of [Melo for Android](https://github.com/aarush-io/melo). A Rust core does the playing and a Svelte UI sits on top, so it starts quickly and stays light. Backups move to and from the Android app, and both apps share the same Melo Together rooms.
+
+## Features
+
+| | |
+|---|---|
+| **Play anything** | Files on your computer, YouTube Music, and your Spotify library and Liked Songs (matched to YouTube Music). Songs start while they are still downloading. |
+| **Sounds right** | Gapless playback, crossfade, a graphic equalizer with presets, and bit-perfect output. |
+| **Lyrics** | Synced lyrics from LRCLIB. The line being sung is brightest, with a full-screen mode. |
+| **Home that knows you** | Pins in the sidebar, Speed Dial, Jump back in, Quick picks, and right-click menus on every song, album, artist and playlist. |
+| **Offline** | Downloads with tags and lyrics, and an offline mode. |
+| **Together** | Listen in sync with friends in Melo Together rooms, shared with Melo for Android. |
+| **Scrobbling** | Last.fm, Libre.fm and ListenBrainz. |
+| **Make it yours** | Light, Dark and Black themes, colour from the cover, a mini-player, global hotkeys, a command palette (Ctrl+K) and add-ons. |
+| **Your language** | English, German, Spanish, French, Italian and Brazilian Portuguese. |
+
+## Install
+
+Packages for Windows, macOS and Linux are built by CI on every change. They are kept as workflow artifacts for 14 days and are not signed yet. A Flatpak and a winget manifest live in [`packaging/`](packaging/).
+
+## Build from source
+
+You need Rust (stable, 1.92 or newer), Node.js 22 and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. On Debian or Ubuntu:
+
+```sh
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev build-essential
+```
+
+Then:
+
+```sh
+cd app
+npm ci
+npm run tauri dev      # run the app with live reload
+```
+
+`npm run dev` alone serves the UI in a browser with settings kept in memory, which is handy for styling work.
+
+To build packages:
+
+```sh
+npx tauri build                                        # packages for this system
+npx tauri build --target universal-apple-darwin        # macOS, Intel and Apple silicon
+```
+
+Output lands in `target/release/bundle/`.
+
+## How it is put together
+
+All logic lives in the `crates/` workspace, which never imports Tauri. The shell only turns UI calls into core calls and core events into UI updates.
 
 ```
 crates/
@@ -22,33 +80,13 @@ crates/
   melo-addons/    add-on search and Direct Source Stream
   melo-backup/    backups in the Android app's format
 app/              Svelte 5 + TypeScript UI, built with Vite
-  src/styles/     design tokens (tokens.css) and base styles
-  src/locales/    translations, keyed by the English text
   src-tauri/      the Tauri v2 shell: IPC commands, logging, app state
 packaging/        Flatpak and winget manifests
 ```
 
-All logic lives in the `crates/` workspace, which never imports Tauri. The shell only turns UI calls into core calls and core events into UI updates.
+## Contributing
 
-## Getting started
-
-You need Rust (stable, 1.92 or newer), Node.js 22 and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. On Debian or Ubuntu:
-
-```sh
-sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev build-essential
-```
-
-Then:
-
-```sh
-cd app
-npm ci
-npm run tauri dev      # run the app with live reload
-```
-
-`npm run dev` alone serves the UI in a browser, with settings kept in memory, which is handy for styling work.
-
-## Checks
+Run the same checks CI does before you push:
 
 ```sh
 cd app && npm run check && npm run build && cd ..
@@ -57,19 +95,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI runs the same checks on Windows, macOS and Linux, checks every crate's licence with `cargo-deny`, and builds installable packages for each system. Packages are kept as workflow artifacts for 14 days. They are not signed yet.
+CI runs them on Windows, macOS and Linux and checks every crate's licence with `cargo-deny`.
 
-## Building packages
+Schema changes are SQL files in `crates/melo-library/migrations/`, named `V<number>__<name>.sql`, run in order at startup. Never edit a migration that has shipped; add a new one.
 
-```sh
-cd app
-npx tauri build                                        # packages for this system
-npx tauri build --target universal-apple-darwin        # macOS, Intel and Apple silicon
-```
-
-Output lands in `target/release/bundle/` (or `target/<target>/release/bundle/`).
-
-## Where Melo keeps its files
+<details>
+<summary><b>Where Melo keeps its files</b></summary>
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
@@ -78,15 +109,18 @@ Output lands in `target/release/bundle/` (or `target/<target>/release/bundle/`).
 
 Set `MELO_LOG` (same syntax as `RUST_LOG`, for example `MELO_LOG=debug`) for more detail.
 
-## Database changes
+</details>
 
-Schema changes are SQL files in `crates/melo-library/migrations/`, named `V<number>__<name>.sql`. They run in order when the app starts. Never edit a migration that has shipped; add a new one.
+<details>
+<summary><b>Working with Melo for Android</b></summary>
 
-## Working with Melo for Android
-
-- **Spotify protocol notes** live in the Android repo's [`protocol/`](https://github.com/aarush-io/melo/tree/main/protocol) folder. That is the single reference; this repo links to it rather than copying it.
-- **The AutoMix analyzer** (`native/` in the Android repo) and shared JSON test fixtures will be pulled in as a git submodule pinned to a Melo release, when the milestones that use them start.
+- **Spotify protocol notes** live in the Android repo's [`protocol/`](https://github.com/aarush-io/melo/tree/main/protocol) folder, the single reference.
+- **The AutoMix analyzer** and shared JSON test fixtures will come in as a git submodule pinned to a Melo release.
 - **Backends** (Melo Together and the stats API) are shared as they are; the desktop app reports itself as platform `pc`.
+
+</details>
+
+See the [changelog](CHANGELOG.md) for what is new.
 
 ## Licence
 
