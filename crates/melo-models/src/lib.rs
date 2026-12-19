@@ -17,7 +17,7 @@ pub use library::{Album, Folder, ScanProgress, Track};
 pub use link::MeloLink;
 pub use lyrics::{LyricLine, LyricWord, Lyrics, LyricsSource};
 pub use player::{PlaybackStatus, PlayerState, QueueView, Repeat, SleepTimer};
-pub use settings::{Hotkeys, Settings, StreamQuality, Theme};
+pub use settings::{Hotkeys, Settings, StreamQuality, SurfaceStyle, Theme};
 pub use spotify::{SpotifyPlaylist, SpotifySearch, SpotifySession, SpotifySignIn, SpotifySong};
 pub use youtube::{
     YouTubeAccount, YouTubeBrowse, YouTubeCard, YouTubeCardKind, YouTubeHeader, YouTubeItem,

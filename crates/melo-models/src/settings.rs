@@ -18,6 +18,19 @@ pub enum Theme {
     Black,
 }
 
+/// How bars, panels and cards are drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SurfaceStyle {
+    /// Plain colours.
+    #[default]
+    Solid,
+    /// Liquid Glass: see-through over the playing song's cover.
+    Glass,
+    /// Like glass, but more frosted, for easier reading.
+    Frost,
+}
+
 /// Preferred streaming quality.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -73,6 +86,7 @@ impl Hotkeys {
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
+    pub surface_style: SurfaceStyle,
     /// Tint the player with a colour taken from the cover art.
     pub colour_from_cover: bool,
     /// Keep loudness even between tracks.
@@ -122,6 +136,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::System,
+            surface_style: SurfaceStyle::Solid,
             colour_from_cover: true,
             normalize_volume: true,
             stream_quality: StreamQuality::High,

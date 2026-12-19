@@ -116,3 +116,43 @@
     --duration-slow: 0ms;
   }
 }
+
+/* Liquid Glass. Surfaces turn see-through over a blurred backdrop of the playing song's
+   cover (drawn by App.svelte); frost lets less through, for easier reading. */
+[data-surface="glass"] {
+  --glass-alpha: 52%;
+}
+
+[data-surface="frost"] {
+  --glass-alpha: 78%;
+}
+
+[data-theme="light"]:is([data-surface="glass"], [data-surface="frost"]) {
+  --bg: transparent;
+  --glass-base: #f6f5fa;
+  --glass-veil: rgb(246 245 250 / 45%);
+  --surface-1: rgb(255 255 255 / var(--glass-alpha));
+  --surface-2: rgb(255 255 255 / calc(var(--glass-alpha) - 18%));
+  --surface-3: rgb(228 225 238 / var(--glass-alpha));
+  --border: rgb(255 255 255 / 55%);
+}
+
+[data-theme="dark"]:is([data-surface="glass"], [data-surface="frost"]) {
+  --bg: transparent;
+  --glass-base: #121118;
+  --glass-veil: rgb(18 17 24 / 50%);
+  --surface-1: rgb(27 26 35 / var(--glass-alpha));
+  --surface-2: rgb(255 255 255 / 8%);
+  --surface-3: rgb(255 255 255 / 13%);
+  --border: rgb(255 255 255 / 10%);
+}
+
+[data-theme="black"]:is([data-surface="glass"], [data-surface="frost"]) {
+  --bg: transparent;
+  --glass-base: #000000;
+  --glass-veil: rgb(0 0 0 / 62%);
+  --surface-1: rgb(11 11 14 / var(--glass-alpha));
+  --surface-2: rgb(255 255 255 / 7%);
+  --surface-3: rgb(255 255 255 / 11%);
+  --border: rgb(255 255 255 / 8%);
+}

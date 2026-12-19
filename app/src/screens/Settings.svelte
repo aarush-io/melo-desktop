@@ -30,6 +30,7 @@
     AppInfo,
     Settings,
     StreamQuality,
+    SurfaceStyle,
     Theme,
     UpdateState,
     YouTubeAccount,
@@ -57,6 +58,12 @@
     { value: "light", label: "Light" },
     { value: "dark", label: "Dark" },
     { value: "black", label: "Black" },
+  ];
+
+  const looks: { value: SurfaceStyle; label: string }[] = [
+    { value: "solid", label: "Solid" },
+    { value: "glass", label: "Glass" },
+    { value: "frost", label: "Frost" },
   ];
 
   const qualities: { value: StreamQuality; label: string; hint: string }[] = [
@@ -290,6 +297,22 @@
               aria-checked={settings.theme === theme.value}
               class:selected={settings.theme === theme.value}
               onclick={() => set("theme", theme.value)}>{theme.label}</button
+            >
+          {/each}
+        </div>
+      </div>
+      <div class="card-row">
+        <span id="look-label">
+          Look
+          <small>Glass and Frost let the playing song's cover show through the bars and cards</small>
+        </span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="look-label">
+          {#each looks as look (look.value)}
+            <button
+              role="radio"
+              aria-checked={settings.surface_style === look.value}
+              class:selected={settings.surface_style === look.value}
+              onclick={() => set("surface_style", look.value)}>{look.label}</button
             >
           {/each}
         </div>

@@ -41,6 +41,8 @@ export interface Settings {
   scrobble_primary_artist_only: boolean;
   /** Play only what is downloaded and send nothing over the network. */
   offline_mode: boolean;
+  /** How bars, panels and cards are drawn. Glass and frost show the cover through them. */
+  surface_style: SurfaceStyle;
   /** Whether the hotkeys work while another app is in front. */
   global_hotkeys: boolean;
   hotkeys: Hotkeys;
@@ -65,6 +67,8 @@ export const defaultHotkeys: Hotkeys = {
   volume_down: "CmdOrCtrl+Alt+Minus",
   mini_player: "CmdOrCtrl+Alt+KeyM",
 };
+
+export type SurfaceStyle = "solid" | "glass" | "frost";
 
 export interface AppInfo {
   version: string;
@@ -99,6 +103,7 @@ export const defaultSettings: Settings = {
   scrobble_now_playing: true,
   scrobble_primary_artist_only: false,
   offline_mode: false,
+  surface_style: "solid",
   global_hotkeys: true,
   hotkeys: { ...defaultHotkeys },
 };

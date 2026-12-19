@@ -7,6 +7,7 @@
   import QueuePanel from "./components/QueuePanel.svelte";
   import { setAccent } from "./lib/accent";
   import {
+    artUrl,
     coverColour,
     crashReport,
     dismissCrash,
@@ -138,6 +139,14 @@
   let updating = $state(false);
 
   $effect(() => applyTheme(settings.theme));
+  $effect(() => {
+    document.documentElement.dataset.surface = settings.surface_style;
+  });
+  const glass = $derived(settings.surface_style !== "solid");
+  const backdrop = $derived.by(() => {
+    const t = playerStore.state.track;
+    return t ? (artUrl(t.art) ?? t.art_url) : null;
+  });
 
   // The accent follows the cover playing, when that setting is on.
   const art = $derived(playerStore.state.track?.art ?? null);
@@ -284,6 +293,14 @@
 
 <svelte:window {onkeydown} onpointerdown={() => (pointing = true)} />
 
+{#if glass}
+  <!-- Liquid Glass: the cover playing, blurred, behind every see-through surface. -->
+  <div class="backdrop" aria-hidden="true">
+    {#if backdrop}<img src={backdrop} alt="" referrerpolicy="no-referrer" />{/if}
+    <span class="veil"></span>
+  </div>
+{/if}
+
 <div class="shell" class:with-panel={panel !== null}>
   <nav class="sidebar" aria-label="Main">
     <div class="brand">Melo</div>
@@ -393,6 +410,33 @@
 </div>
 
 <style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 55%),
+      radial-gradient(circle at 85% 85%, color-mix(in srgb, var(--accent-strong) 35%, transparent), transparent 50%),
+      var(--glass-base);
+  }
+
+  .backdrop img {
+    position: absolute;
+    inset: -15%;
+    width: 130%;
+    height: 130%;
+    object-fit: cover;
+    filter: blur(80px) saturate(1.5);
+    transition: opacity var(--duration-slow) var(--ease-standard);
+  }
+
+  .veil {
+    position: absolute;
+    inset: 0;
+    background: var(--glass-veil);
+  }
+
   .shell {
     display: grid;
     grid-template-columns: var(--sidebar-width) 1fr;
