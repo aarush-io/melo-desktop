@@ -21,6 +21,15 @@ pub fn user_agent() -> String {
     )
 }
 
+/// A reply read as bytes.
+#[derive(Debug, Clone)]
+pub struct RawReply {
+    pub status: u16,
+    pub body: Vec<u8>,
+    /// Seconds the server asked to wait, with a 429.
+    pub retry_after: Option<u64>,
+}
+
 #[derive(Clone)]
 pub struct Http {
     agent: Agent,
@@ -110,6 +119,65 @@ impl Http {
             });
         }
         Ok(res.body_mut().with_config().limit(limit).read_to_vec()?)
+    }
+
+    /// Sends raw bytes (or nothing, for a GET) and returns the status, the reply's bytes and
+    /// the `Retry-After` seconds, if the server sent any. Error statuses are returned, not
+    /// raised, so callers can read protocol replies that come with them.
+    pub fn raw(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+    ) -> Result<RawReply> {
+        let res = match (method, body) {
+            ("GET", _) => {
+                let mut req = self.agent.get(url);
+                for (k, v) in headers {
+                    req = req.header(*k, *v);
+                }
+                req.call()?
+            }
+            (_, body) => {
+                let mut req = match method {
+                    "PUT" => self.agent.put(url),
+                    "DELETE" => {
+                        let mut req = self.agent.delete(url).force_send_body();
+                        for (k, v) in headers {
+                            req = req.header(*k, *v);
+                        }
+                        let res = req.send(body.unwrap_or_default())?;
+                        return Self::raw_reply(res);
+                    }
+                    _ => self.agent.post(url),
+                };
+                for (k, v) in headers {
+                    req = req.header(*k, *v);
+                }
+                req.send(body.unwrap_or_default())?
+            }
+        };
+        Self::raw_reply(res)
+    }
+
+    fn raw_reply(mut res: ureq::http::Response<ureq::Body>) -> Result<RawReply> {
+        let status = res.status().as_u16();
+        let retry_after = res
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse().ok());
+        let body = res
+            .body_mut()
+            .with_config()
+            .limit(MAX_BODY_BYTES)
+            .read_to_vec()?;
+        Ok(RawReply {
+            status,
+            body,
+            retry_after,
+        })
     }
 
     fn read<T: DeserializeOwned>(mut res: ureq::http::Response<ureq::Body>) -> Result<Option<T>> {

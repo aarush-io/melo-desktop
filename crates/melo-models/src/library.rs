@@ -34,6 +34,10 @@ pub struct Track {
     /// The cover's web address, shown until `art` is saved.
     #[serde(default)]
     pub art_url: Option<String>,
+    /// Set for a Spotify song, which plays through its match on YouTube Music: `video_id` is
+    /// filled in when the match is found.
+    #[serde(default)]
+    pub spotify_uri: Option<String>,
 }
 
 /// Tracks grouped by album title and album artist.

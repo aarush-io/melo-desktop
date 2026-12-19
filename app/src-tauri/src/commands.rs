@@ -2,7 +2,8 @@
 //! `app/src/lib/types.ts` in step with these types.
 
 use melo_models::{
-    Album, Folder, Lyrics, PlayerState, QueueView, Repeat, Settings, Track, YouTubeAccount,
+    Album, Folder, Lyrics, PlayerState, QueueView, Repeat, Settings, SpotifyPlaylist,
+    SpotifySearch, SpotifySession, SpotifySignIn, SpotifySong, Track, YouTubeAccount,
     YouTubeBrowse, YouTubeMore, YouTubePage, YouTubeSearchFilter, YouTubeSession, YouTubeSong,
 };
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,7 @@ use tracing::{info, warn};
 
 use crate::library::LibraryService;
 use crate::playback::Playback;
+use crate::spotify::SpotifyService;
 use crate::state::AppState;
 use crate::youtube::YouTubeService;
 
@@ -788,4 +790,111 @@ mod tests {
         assert!(info["schema_version"].as_i64().unwrap() >= 1);
         assert!(dir.path().join("data").join("melo.db").exists());
     }
+}
+
+/// Runs a Spotify request off the main thread.
+async fn spotify<T: Send + 'static>(
+    app: AppHandle,
+    what: &'static str,
+    f: impl FnOnce(&SpotifyService) -> melo_spotify::Result<T> + Send + 'static,
+) -> CommandResult<T> {
+    tauri::async_runtime::spawn_blocking(move || f(&app.state::<SpotifyService>()))
+        .await
+        .map_err(|_| CommandError::Stopped)?
+        .inspect_err(|e| warn!(error = %e, "Spotify {what} failed"))
+        .map_err(|e| CommandError::Message(spotify_message(&e)))
+}
+
+/// What to tell the person when a Spotify request fails.
+fn spotify_message(e: &melo_spotify::Error) -> String {
+    match e {
+        melo_spotify::Error::SignInRequired => "Sign in to Spotify again in Settings".into(),
+        melo_spotify::Error::Refused(reason) => reason.clone(),
+        melo_spotify::Error::RateLimited(_) => {
+            "Spotify asked Melo to slow down. Try again in a minute".into()
+        }
+        other => format!("Spotify isn't answering right now ({other})"),
+    }
+}
+
+#[tauri::command]
+pub fn spotify_session(app: AppHandle) -> SpotifySession {
+    app.state::<SpotifyService>().state()
+}
+
+/// Starts signing in to Spotify with an email address. Spotify emails a code.
+#[tauri::command]
+pub async fn spotify_sign_in(app: AppHandle, email: String) -> CommandResult<SpotifySignIn> {
+    spotify(app, "sign-in", move |s| {
+        s.session
+            .sign_in_with_email(&email)
+            .map(crate::spotify::sign_in_step)
+    })
+    .await
+}
+
+/// Sends the code Spotify emailed.
+#[tauri::command]
+pub async fn spotify_enter_code(app: AppHandle, code: String) -> CommandResult<SpotifySignIn> {
+    spotify(app, "sign-in code", move |s| {
+        s.session
+            .enter_code(&code)
+            .map(crate::spotify::sign_in_step)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn spotify_sign_out(app: AppHandle) {
+    app.state::<SpotifyService>().session.sign_out();
+    info!("signed out of Spotify");
+}
+
+#[tauri::command]
+pub async fn spotify_liked(app: AppHandle) -> CommandResult<Vec<SpotifySong>> {
+    spotify(app, "Liked Songs", |s| s.session.liked_songs()).await
+}
+
+#[tauri::command]
+pub async fn spotify_playlists(app: AppHandle) -> CommandResult<Vec<SpotifyPlaylist>> {
+    spotify(app, "playlists", |s| s.session.playlists()).await
+}
+
+/// A playlist and its songs.
+#[derive(Debug, Clone, Serialize)]
+pub struct SpotifyPlaylistPage {
+    pub playlist: SpotifyPlaylist,
+    pub songs: Vec<SpotifySong>,
+}
+
+#[tauri::command]
+pub async fn spotify_playlist(app: AppHandle, uri: String) -> CommandResult<SpotifyPlaylistPage> {
+    spotify(app, "playlist", move |s| {
+        let (playlist, songs) = s.session.playlist(&uri, PLAYLIST_LIMIT)?;
+        Ok(SpotifyPlaylistPage { playlist, songs })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn spotify_search(app: AppHandle, query: String) -> CommandResult<SpotifySearch> {
+    spotify(app, "search", move |s| s.session.search(&query)).await
+}
+
+/// Plays or queues Spotify songs. Each is matched on YouTube Music and fetched just before
+/// its turn, so this returns at once.
+#[tauri::command]
+pub fn spotify_play(
+    app: AppHandle,
+    songs: Vec<SpotifySong>,
+    start: Option<usize>,
+    action: YouTubeAction,
+) -> CommandResult<()> {
+    let tracks = songs
+        .iter()
+        .filter(|s| s.uri.starts_with("spotify:track:"))
+        .map(crate::spotify::queued_track)
+        .collect();
+    hand_to_player(&app, tracks, start.unwrap_or(0), action);
+    Ok(())
 }

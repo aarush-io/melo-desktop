@@ -101,7 +101,7 @@ struct Fetcher {
 
 impl Preparer for Fetcher {
     fn ready(&self, track: &Track) -> bool {
-        track.video_id.is_none() || !track.path.is_empty()
+        !track.path.is_empty() || (track.video_id.is_none() && track.spotify_uri.is_none())
     }
 
     fn prepare(&self, track: Track, done: Box<dyn FnOnce(Prepared) + Send>) {
@@ -127,6 +127,14 @@ fn fetch(
     track: Track,
     done: Box<dyn FnOnce(Prepared) + Send>,
 ) {
+    // A Spotify song plays through its match on YouTube Music.
+    let mut track = track;
+    if track.video_id.is_none() && track.spotify_uri.is_some() {
+        match crate::spotify::find_match(yt, app, &track) {
+            Ok(video_id) => track.video_id = Some(video_id),
+            Err(e) => return done(Err(e)),
+        }
+    }
     let Some(video_id) = track.video_id.clone() else {
         return done(Ok(track));
     };
@@ -245,7 +253,7 @@ fn cover(yt: &YouTube, art_dir: &std::path::Path, url: &str) -> Option<String> {
 
 /// Library tracks have positive ids; YouTube songs get a negative one from their video id,
 /// the same every time.
-fn track_id(video_id: &str) -> i64 {
+pub fn track_id(video_id: &str) -> i64 {
     // FNV-1a, which is stable across runs and builds, unlike the standard hasher.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for b in video_id.bytes() {

@@ -13,6 +13,8 @@ mod logging;
 mod lyrics;
 mod media_controls;
 mod playback;
+mod secret_store;
+mod spotify;
 mod state;
 mod stats;
 mod tray;
@@ -50,6 +52,7 @@ fn main() {
             let db_path = paths.database();
             let art_dir = paths.art_dir();
             app.manage(lyrics::LyricsService::new());
+            app.manage(spotify::SpotifyService::new(&paths.data_dir));
             app.manage(updates::Updates::default());
             app.manage(youtube::YouTubeService::new(
                 paths.youtube_dir(),
@@ -121,6 +124,15 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::spotify_session,
+            commands::spotify_sign_in,
+            commands::spotify_enter_code,
+            commands::spotify_sign_out,
+            commands::spotify_liked,
+            commands::spotify_playlists,
+            commands::spotify_playlist,
+            commands::spotify_search,
+            commands::spotify_play,
             commands::get_settings,
             commands::save_settings,
             commands::app_info,
