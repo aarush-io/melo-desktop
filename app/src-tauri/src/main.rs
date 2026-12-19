@@ -66,6 +66,7 @@ fn main() {
                 paths.cache_dir.join("addons"),
             ));
             app.manage(updates::Updates::default());
+            app.manage(updates::BetaToken::new(&paths.data_dir));
             app.manage(youtube::YouTubeService::new(
                 paths.youtube_dir(),
                 art_dir.clone(),
@@ -239,6 +240,11 @@ fn main() {
             commands::backup_import,
             commands::check_update,
             commands::install_update,
+            commands::whats_new,
+            commands::beta_status,
+            commands::join_beta,
+            commands::set_update_channel,
+            commands::find_stable_to_go_back,
             commands::youtube_play_id,
             commands::youtube_search,
             commands::youtube_suggestions,

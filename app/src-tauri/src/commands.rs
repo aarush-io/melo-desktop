@@ -3,8 +3,9 @@
 
 use melo_models::{
     Album, Folder, Lyrics, PlayerState, QueueView, Repeat, Settings, SpotifyPlaylist,
-    SpotifySearch, SpotifySession, SpotifySignIn, SpotifySong, Track, YouTubeAccount,
-    YouTubeBrowse, YouTubeMore, YouTubePage, YouTubeSearchFilter, YouTubeSession, YouTubeSong,
+    SpotifySearch, SpotifySession, SpotifySignIn, SpotifySong, Track, UpdateChannel,
+    YouTubeAccount, YouTubeBrowse, YouTubeMore, YouTubePage, YouTubeSearchFilter, YouTubeSession,
+    YouTubeSong,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -553,6 +554,60 @@ pub async fn install_update(app: AppHandle) -> CommandResult<()> {
     crate::updates::install(&app)
         .await
         .map_err(|e| CommandError::Message(format!("could not install the update: {e}")))
+}
+
+/// The notes of the update that just installed this version, once.
+#[tauri::command]
+pub fn whats_new(app: AppHandle) -> Option<crate::updates::UpdateInfo> {
+    crate::updates::whats_new(&app)
+}
+
+/// Whether this build offers the private beta, and whether this computer has joined.
+#[tauri::command]
+pub fn beta_status(app: AppHandle) -> crate::updates::BetaStatus {
+    crate::updates::beta_status(&app)
+}
+
+/// Joins the private beta with a code and switches to beta updates. Returns the settings
+/// as stored.
+#[tauri::command]
+pub async fn join_beta(app: AppHandle, code: String) -> CommandResult<Settings> {
+    let joining = app.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::updates::join(&joining, &code))
+        .await
+        .map_err(|_| CommandError::Stopped)?
+        .map_err(CommandError::Message)?;
+    let state = app.state::<AppState>();
+    update_settings(&state, |s| s.update_channel = UpdateChannel::Beta)?;
+    Ok(state.settings())
+}
+
+/// Moves between stable and beta updates. Beta needs a computer that joined with a code;
+/// leaving keeps its place, so it can come back without a new code.
+#[tauri::command]
+pub fn set_update_channel(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    channel: UpdateChannel,
+) -> CommandResult<Settings> {
+    if channel == UpdateChannel::Beta && !crate::updates::beta_status(&app).joined {
+        return Err(CommandError::Message(
+            "join the beta with a code first".into(),
+        ));
+    }
+    update_settings(&state, |s| s.update_channel = channel)?;
+    info!(?channel, "update channel changed");
+    Ok(state.settings())
+}
+
+/// Finds the newest stable version to go back to from a beta, ready to install.
+#[tauri::command]
+pub async fn find_stable_to_go_back(
+    app: AppHandle,
+) -> CommandResult<Option<crate::updates::UpdateInfo>> {
+    crate::updates::check_stable_to_go_back(&app)
+        .await
+        .map_err(|e| CommandError::Message(format!("could not look for the stable version: {e}")))
 }
 
 // YouTube Music

@@ -4,7 +4,11 @@
   import {
     backupExport,
     backupImport,
+    betaStatus,
     checkUpdate,
+    findStableToGoBack,
+    joinBeta,
+    setUpdateChannel,
     getAppInfo,
     hotkeyProblems,
     onHotkeysChanged,
@@ -30,10 +34,12 @@
   } from "../lib/types";
   import type {
     AppInfo,
+    BetaStatus,
     Settings,
     StreamQuality,
     SurfaceStyle,
     Theme,
+    UpdateChannel,
     UpdateState,
     YouTubeAccount,
   } from "../lib/types";
@@ -50,9 +56,11 @@
   } = $props();
 
   let info = $state<AppInfo | null>(null);
+  let beta = $state<BetaStatus | null>(null);
 
   onMount(async () => {
     info = await getAppInfo().catch(() => null);
+    beta = await betaStatus().catch(() => null);
   });
 
   const themes: { value: Theme; label: string }[] = [
@@ -112,7 +120,11 @@
   const privacyToggles: ToggleRow[] = [
     { key: "discord_presence", label: "Discord presence", hint: "Show what you're playing in Discord while it's open" },
     { key: "live_count", label: "Live listener count", hint: "Count this app in Melo's live total. Sends only a random id" },
-    { key: "check_updates", label: "Look for updates", hint: "Check for a new version of Melo when it starts" },
+    {
+      key: "check_updates",
+      label: "Look for updates",
+      hint: "Check for a new version of Melo when it starts and every few hours",
+    },
   ];
 
   const scrobbleToggles: ToggleRow[] = [
@@ -215,6 +227,52 @@
       updateError = String(e);
       updateBusy = false;
     }
+  }
+
+  const channels: { value: UpdateChannel; label: string }[] = [
+    { value: "stable", label: "Stable" },
+    { value: "beta", label: "Beta" },
+  ];
+  let betaCode = $state("");
+  let betaNote = $state<string | null>(null);
+
+  async function betaStep(run: () => Promise<void>) {
+    updateBusy = true;
+    updateError = null;
+    betaNote = null;
+    try {
+      await run();
+    } catch (e) {
+      updateError = String(e);
+    } finally {
+      updateBusy = false;
+    }
+  }
+
+  function joinTheBeta() {
+    void betaStep(async () => {
+      onchange(await joinBeta(betaCode));
+      betaCode = "";
+      beta = await betaStatus();
+      betaNote = t("You're on the beta. Melo will offer each new beta as it comes out.");
+      updateState = await checkUpdate();
+    });
+  }
+
+  function chooseChannel(channel: UpdateChannel) {
+    if (channel === settings.update_channel) return;
+    void betaStep(async () => {
+      onchange(await setUpdateChannel(channel));
+      updateState = null;
+    });
+  }
+
+  function goBackToStable() {
+    void betaStep(async () => {
+      const stable = await findStableToGoBack();
+      if (stable) updateState = { configured: true, available: stable };
+      else betaNote = t("No stable version is out yet. Melo will move to one when it comes out.");
+    });
   }
 
   let accounts = $state<YouTubeAccount[] | null>(null);
@@ -626,7 +684,68 @@
       {#if info}
         <div class="card-row">
           <span>{t("Version")}</span>
-          <span class="value">{info.version}</span>
+          <span class="value"
+            >{info.version}{#if beta?.prerelease}<span class="beta-tag">{t("Beta")}</span>{/if}</span
+          >
+        </div>
+      {/if}
+      {#if beta?.offered && !beta.joined}
+        <div class="card-row">
+          <span>
+            {t("Join the private beta")}
+            <small>{t("Get test versions of Melo before they're released. Enter the code you were given in the Melo Discord")}</small>
+          </span>
+          <form
+            class="beta-join"
+            onsubmit={(e) => {
+              e.preventDefault();
+              joinTheBeta();
+            }}
+          >
+            <input
+              type="text"
+              placeholder={t("Beta code")}
+              aria-label={t("Beta code")}
+              autocomplete="off"
+              spellcheck="false"
+              bind:value={betaCode}
+            />
+            <button class="primary" type="submit" disabled={updateBusy || !betaCode.trim()}>{t("Join")}</button>
+          </form>
+        </div>
+      {/if}
+      {#if beta?.offered && beta.joined}
+        <div class="card-row">
+          <span id="channel-label">
+            {t("Updates from")}
+            <small>
+              {#if settings.update_channel === "beta"}
+                {t("Each beta as it comes out, and stable versions once they're newer")}
+              {:else}
+                {t("Released versions only. You can switch back to Beta without a new code")}
+              {/if}
+            </small>
+          </span>
+          <div class="tab-strip" role="radiogroup" aria-labelledby="channel-label">
+            {#each channels as channel (channel.value)}
+              <button
+                role="radio"
+                aria-checked={settings.update_channel === channel.value}
+                class:selected={settings.update_channel === channel.value}
+                disabled={updateBusy}
+                onclick={() => chooseChannel(channel.value)}>{t(channel.label)}</button
+              >
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#if beta?.prerelease && settings.update_channel === "stable" && !updateState?.available}
+        <div class="card-row">
+          <span>
+            {t("Go back to the stable version now")}
+            <small>{t("Install the newest stable version, even though it's older than this beta")}</small>
+          </span>
+          <button class="secondary" disabled={updateBusy} onclick={goBackToStable}>{t("Go back")}</button>
         </div>
       {/if}
       <div class="card-row">
@@ -668,11 +787,31 @@
         </div>
       {/if}
     </div>
+    {#if betaNote}<p class="notice-box below" role="status">{betaNote}</p>{/if}
     {#if updateError}<p class="error-box below" role="alert">{updateError}</p>{/if}
   </div>
 </section>
 
 <style>
+  .beta-tag {
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .beta-join {
+    display: flex;
+    gap: 8px;
+  }
+
+  .beta-join input {
+    width: 12rem;
+  }
+
   .trouble {
     color: var(--danger);
   }

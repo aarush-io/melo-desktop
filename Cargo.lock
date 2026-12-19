@@ -2623,6 +2623,7 @@ dependencies = [
  "melo-spotify",
  "melo-together",
  "melo-youtube",
+ "semver",
  "serde",
  "serde_json",
  "souvlaki",

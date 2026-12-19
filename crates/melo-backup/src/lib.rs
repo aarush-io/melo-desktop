@@ -83,7 +83,8 @@ pub fn export(settings: &Settings, kept: Option<&Object>) -> String {
 }
 
 /// Reads a backup made by either app. Nothing changes until the caller uses the result.
-/// This computer's choice about the live listener count stays as it is.
+/// This computer's choices about the live listener count and the update channel stay as
+/// they are: a beta place belongs to one computer.
 pub fn restore(content: &str, current: &Settings) -> Result<Restored, Error> {
     let Ok(Value::Object(mut root)) = serde_json::from_str::<Value>(content) else {
         return Err(Error::NotJson);
@@ -102,6 +103,7 @@ pub fn restore(content: &str, current: &Settings) -> Result<Restored, Error> {
     apply_android_settings(&object(root.get("settings")), &mut settings);
     apply_android_equalizer(&object(root.get("equalizer")), &mut settings);
     settings.live_count = current.live_count;
+    settings.update_channel = current.update_channel;
     root.remove("format");
     root.remove("version");
     Ok(Restored {

@@ -41,6 +41,18 @@ pub enum StreamQuality {
     High,
 }
 
+/// Which builds of Melo this copy updates to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateChannel {
+    /// Released versions only.
+    #[default]
+    Stable,
+    /// Test versions too, for people with a private beta code. Melo still moves on to a
+    /// stable version once it is newer than the newest beta.
+    Beta,
+}
+
 /// Keys that control Melo from any app, each an accelerator such as `CmdOrCtrl+Alt+KeyP`
 /// (`CmdOrCtrl` is Cmd on macOS and Ctrl elsewhere), or empty for none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,8 +116,11 @@ pub struct Settings {
     pub repeat: crate::player::Repeat,
     /// Count this app in Melo's live listener count. Sends only a random install id.
     pub live_count: bool,
-    /// Look for a new version of Melo at start.
+    /// Look for a new version of Melo at start and every few hours.
     pub check_updates: bool,
+    /// Stable versions only, or betas too. Beta counts only once this copy has joined the
+    /// private beta with a code.
+    pub update_channel: UpdateChannel,
     /// How long one song fades into the next, in seconds; 0 for none.
     pub crossfade_secs: u8,
     pub eq_enabled: bool,
@@ -152,6 +167,7 @@ impl Default for Settings {
             repeat: crate::player::Repeat::Off,
             live_count: true,
             check_updates: true,
+            update_channel: UpdateChannel::Stable,
             crossfade_secs: 0,
             eq_enabled: false,
             eq_preset: "flat".into(),
@@ -193,6 +209,15 @@ mod tests {
         assert_eq!(parsed.theme, Theme::Dark);
         assert_eq!(parsed.stream_quality, StreamQuality::High);
         assert!(parsed.normalize_volume);
+        assert_eq!(parsed.update_channel, UpdateChannel::Stable);
+    }
+
+    #[test]
+    fn the_update_channel_is_stored_by_name() {
+        let parsed: Settings = serde_json::from_str(r#"{"update_channel":"beta"}"#).unwrap();
+        assert_eq!(parsed.update_channel, UpdateChannel::Beta);
+        let json = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(json["update_channel"], "beta");
     }
 
     #[test]

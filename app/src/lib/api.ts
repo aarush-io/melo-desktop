@@ -5,12 +5,14 @@ import {
   emptyPlayerState,
   type Album,
   type AppInfo,
+  type BetaStatus,
   type CrashInfo,
   type Lyrics,
   type MeloLink,
   type Pin,
   type PinItem,
   type Play,
+  type UpdateChannel,
   type UpdateInfo,
   type UpdateState,
   type Folder,
@@ -205,6 +207,31 @@ export async function checkUpdate(): Promise<UpdateState> {
 
 export async function installUpdate(): Promise<void> {
   if (isTauri()) await invoke("install_update");
+}
+
+/** The notes of the update that just installed this version, once. */
+export async function whatsNew(): Promise<UpdateInfo | null> {
+  return isTauri() ? invoke<UpdateInfo | null>("whats_new") : null;
+}
+
+export async function betaStatus(): Promise<BetaStatus> {
+  return isTauri()
+    ? invoke<BetaStatus>("beta_status")
+    : { offered: false, joined: false, prerelease: false };
+}
+
+/** Joins the private beta with a code. Returns the settings as stored. */
+export async function joinBeta(code: string): Promise<Settings> {
+  return invoke<Settings>("join_beta", { code });
+}
+
+export async function setUpdateChannel(channel: UpdateChannel): Promise<Settings> {
+  return invoke<Settings>("set_update_channel", { channel });
+}
+
+/** The newest stable version to go back to from a beta, ready to install. */
+export async function findStableToGoBack(): Promise<UpdateInfo | null> {
+  return isTauri() ? invoke<UpdateInfo | null>("find_stable_to_go_back") : null;
 }
 
 export function onUpdate(

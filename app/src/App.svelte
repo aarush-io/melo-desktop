@@ -23,6 +23,7 @@
     miniPlayer,
     onLink,
     onUpdate,
+    whatsNew,
     player,
     saveSettings,
     youtubePlayId,
@@ -146,6 +147,8 @@
     return shown ? expire(() => (dismissedError = shown), 12000) : undefined;
   });
   let update = $state<UpdateInfo | null>(null);
+  /** The update that just installed this version, shown once. */
+  let installed = $state<UpdateInfo | null>(null);
   let updating = $state(false);
 
   $effect(() => applyTheme(settings.theme));
@@ -186,6 +189,9 @@
       .catch((e) => (error = t("Could not load settings: {error}", { error: String(e) })));
     crashReport()
       .then((c) => (crash = c))
+      .catch(() => {});
+    whatsNew()
+      .then((w) => (installed = w))
       .catch(() => {});
     const disconnect = Promise.all([
       playerStore.connect(),
@@ -478,6 +484,15 @@
         <button class="text-button" onclick={() => (update = null)}>{t("Later")}</button>
       </div>
     {/if}
+    {#if installed}
+      <div class="notice-box whats-new" role="status">
+        <span class="grow">
+          {t("Melo {version} is installed.", { version: installed.version })}
+          {#if installed.notes}<small>{installed.notes}</small>{/if}
+        </span>
+        <button class="text-button" onclick={() => (installed = null)}>{t("Dismiss")}</button>
+      </div>
+    {/if}
     {#if notice}
       <div class="notice-box" role="status">
         <span class="grow">{notice}</span>
@@ -524,6 +539,15 @@
 {/if}
 
 <style>
+  .whats-new small {
+    display: block;
+    margin-top: 4px;
+    max-height: 8rem;
+    overflow-y: auto;
+    white-space: pre-line;
+    opacity: 0.8;
+  }
+
   .backdrop {
     position: fixed;
     inset: 0;
