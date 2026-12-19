@@ -4,7 +4,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use melo_models::{SpotifySession, SpotifySignIn, SpotifySong, Track, YouTubeSong};
+use melo_models::{
+    SpotifySession, SpotifySignIn, SpotifySong, Track, YouTubeItem, YouTubeSearchFilter,
+    YouTubeSong,
+};
 use melo_spotify::{Session, SignIn, StoredCredential};
 use melo_youtube::YouTube;
 use serde_json::json;
@@ -104,16 +107,39 @@ pub fn find_matches(yt: &YouTube, app: &AppHandle, track: &Track) -> Result<Vec<
         duration_ms: track.duration_ms,
         ..SpotifySong::default()
     };
-    // Each query adds its songs to the pool, until one of them is a sure match.
-    let mut pool: Vec<YouTubeSong> = Vec::new();
+    // Each query adds its songs to the pool, until one of them is a sure match. When no song
+    // matches at all, music videos are looked at too: many film songs are on YouTube Music
+    // only as the label's video.
+    let mut pool: Vec<(YouTubeSong, bool)> = Vec::new();
     let mut ranked = Vec::new();
     let mut failed = None;
-    for query in melo_spotify::matching::queries(&song) {
-        match yt.search(&query) {
+    let searches = melo_spotify::matching::queries(&song)
+        .into_iter()
+        .map(|q| (q, false))
+        .chain([(melo_spotify::matching::video_query(&song), true)]);
+    for (query, videos) in searches {
+        if videos && !ranked.is_empty() {
+            break;
+        }
+        let found = if videos {
+            yt.search_filtered(&query, Some(YouTubeSearchFilter::Videos))
+                .map(|more| {
+                    more.items
+                        .into_iter()
+                        .filter_map(|i| match i {
+                            YouTubeItem::Song(s) => Some(s),
+                            YouTubeItem::Card(_) => None,
+                        })
+                        .collect::<Vec<_>>()
+                })
+        } else {
+            yt.search(&query)
+        };
+        match found {
             Ok(found) => {
                 for s in found.into_iter().take(CANDIDATES) {
-                    if !pool.iter().any(|p| p.video_id == s.video_id) {
-                        pool.push(s);
+                    if !pool.iter().any(|(p, _)| p.video_id == s.video_id) {
+                        pool.push((s, videos));
                     }
                 }
             }
@@ -138,8 +164,16 @@ pub fn find_matches(yt: &YouTube, app: &AppHandle, track: &Track) -> Result<Vec<
         // What was offered, so a missed match can be looked into from the logs.
         let offered: Vec<String> = pool
             .iter()
-            .take(8)
-            .map(|s| format!("{} | {} | {}s", s.title, s.artist, s.duration_ms / 1000))
+            .take(12)
+            .map(|(s, video)| {
+                let kind = if *video { "video" } else { "song" };
+                format!(
+                    "{} | {} | {}s | {kind}",
+                    s.title,
+                    s.artist,
+                    s.duration_ms / 1000
+                )
+            })
             .collect();
         warn!(
             %uri,
@@ -154,7 +188,7 @@ pub fn find_matches(yt: &YouTube, app: &AppHandle, track: &Track) -> Result<Vec<
     let ids: Vec<String> = ranked
         .iter()
         .take(3)
-        .map(|(i, _)| pool[*i].video_id.clone())
+        .map(|(i, _)| pool[*i].0.video_id.clone())
         .collect();
     info!(%uri, video_id = %ids[0], others = ids.len() - 1, "matched a Spotify song on YouTube Music");
     Ok(ids)
@@ -170,13 +204,14 @@ pub fn remember_match(app: &AppHandle, uri: &str, video_id: &str) {
     }
 }
 
-fn candidates(pool: &[YouTubeSong]) -> Vec<melo_spotify::matching::Candidate<'_>> {
+fn candidates(pool: &[(YouTubeSong, bool)]) -> Vec<melo_spotify::matching::Candidate<'_>> {
     pool.iter()
-        .map(|s| melo_spotify::matching::Candidate {
+        .map(|(s, video)| melo_spotify::matching::Candidate {
             title: &s.title,
             artist: &s.artist,
             album: s.album.as_deref(),
             duration_ms: s.duration_ms,
+            video: *video,
         })
         .collect()
 }

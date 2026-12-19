@@ -17,6 +17,9 @@ pub struct Candidate<'a> {
     pub album: Option<&'a str>,
     /// 0 when unknown.
     pub duration_ms: u64,
+    /// A music video rather than a song: its "artist" is the channel, and its title usually
+    /// names the singers, the film and more.
+    pub video: bool,
 }
 
 /// Words that name a different version of a recording. "Edit" isn't one: a radio edit is
@@ -57,6 +60,13 @@ const MATCH: f32 = 60.0;
 pub const SURE: f32 = 85.0;
 /// Longer than this apart and it's a different recording.
 const MAX_GAP_MS: u64 = 15_000;
+/// A music video may run longer than its song, with an opening scene or credits.
+const MAX_VIDEO_EXTRA_MS: u64 = 40_000;
+/// Videos score a little lower, so a song with the same audio wins.
+const VIDEO_WEIGHT: f32 = 0.9;
+/// The share of an artist's name that must be found for the artist to count, so a shared
+/// surname ("Singh") alone isn't enough.
+const ARTIST_FOUND: f32 = 0.75;
 /// How many of the song's artists to search with, one at a time.
 const QUERY_ARTISTS: usize = 3;
 
@@ -72,10 +82,41 @@ pub fn queries(song: &SpotifySong) -> Vec<String> {
         .take(QUERY_ARTISTS)
         .map(|artist| format!("{title} {artist}"))
         .collect();
+    // A film song by its film: "Saware Phantom".
+    if let Some(film) = film(&song.title) {
+        out.push(format!("{title} {film}"));
+    }
     out.push(title);
     let mut seen = HashSet::new();
     out.retain(|q| seen.insert(q.to_lowercase()));
     out
+}
+
+/// What to search YouTube's music videos for, when no song matched: many film songs are on
+/// YouTube Music only as the label's video.
+pub fn video_query(song: &SpotifySong) -> String {
+    let title = base_title(&song.title);
+    let film = film(&song.title)
+        .map(|f| format!(" {f}"))
+        .unwrap_or_default();
+    match song.artists.first() {
+        Some(artist) => format!("{title}{film} {artist}"),
+        None => format!("{title}{film}"),
+    }
+}
+
+/// The film in a title such as `Saware (From "Phantom")`.
+fn film(title: &str) -> Option<String> {
+    let lower = title.to_lowercase();
+    let at = lower
+        .find("from \"")
+        .or_else(|| lower.find("from \u{201c}"))?;
+    let rest = &title[at..];
+    let open = rest.find(['"', '\u{201c}'])?;
+    let rest = &rest[open + rest[open..].chars().next()?.len_utf8()..];
+    let close = rest.find(['"', '\u{201d}'])?;
+    let film = rest[..close].trim();
+    (!film.is_empty()).then(|| film.to_string())
 }
 
 /// The first query.
@@ -104,11 +145,20 @@ pub fn best(song: &SpotifySong, candidates: &[Candidate<'_>]) -> Option<usize> {
 /// How well `candidate` matches `song`, out of about 100, or `None` when it's clearly a
 /// different recording.
 pub fn score(song: &SpotifySong, candidate: &Candidate<'_>) -> Option<f32> {
-    // Length first: the surest sign of a different recording.
-    let gap = (song.duration_ms > 0 && candidate.duration_ms > 0)
-        .then(|| song.duration_ms.abs_diff(candidate.duration_ms));
-    if gap.is_some_and(|g| g > MAX_GAP_MS) {
-        return None;
+    // Length first: the surest sign of a different recording. A video may run longer than
+    // its song, but not shorter.
+    let known = song.duration_ms > 0 && candidate.duration_ms > 0;
+    let gap = known.then(|| song.duration_ms.abs_diff(candidate.duration_ms));
+    if let Some(g) = gap {
+        let too_far = if candidate.video {
+            candidate.duration_ms + 5_000 < song.duration_ms
+                || candidate.duration_ms > song.duration_ms + MAX_VIDEO_EXTRA_MS
+        } else {
+            g > MAX_GAP_MS
+        };
+        if too_far {
+            return None;
+        }
     }
 
     // Different versions: a word like "remix" in one title (or album) but not the other.
@@ -122,32 +172,42 @@ pub fn score(song: &SpotifySong, candidate: &Candidate<'_>) -> Option<f32> {
         candidate.title,
         candidate.album.unwrap_or("")
     ));
+    // A clip is only told apart by its length; with both lengths known, the length check
+    // above has already decided ("1 Min Music" can be the whole song).
+    let (mut wanted_versions, mut offered_versions) = (wanted_versions, offered_versions);
+    if known {
+        wanted_versions.remove("clip");
+        offered_versions.remove("clip");
+    }
     if wanted_versions != offered_versions {
         return None;
     }
 
-    let title = title_likeness(&base_title(&song.title), &base_title(candidate.title));
+    let title = if candidate.video {
+        // "Full Video: Saware | Phantom | Arijit Singh": every word of the song's title must
+        // be there, in a title that says much more.
+        let wanted = words(&base_title(&song.title));
+        if wanted.is_empty() {
+            0.0
+        } else {
+            shared(&wanted, &words(candidate.title))
+        }
+    } else {
+        title_likeness(&base_title(&song.title), &base_title(candidate.title))
+    };
 
     let offered_artists = words(candidate.artist);
-    let artist = song
-        .artists
-        .iter()
-        .map(|a| words(a))
-        .filter(|a| !a.is_empty())
-        .map(|a| shared(&a, &offered_artists))
-        .fold(0.0f32, f32::max);
+    let artist = best_artist(song, &offered_artists);
     // An artist credited in YouTube's title instead ("Song (feat. X)") still counts, but
-    // only after "feat." or "with": a film's name in "(From …)" is not an artist.
-    let artist = if artist < 0.5 {
-        let featured = words(featured(candidate.title));
-        let in_title = song
-            .artists
-            .iter()
-            .map(|a| words(a))
-            .filter(|a| !a.is_empty() && a.is_subset(&featured))
-            .map(|_| 0.8)
-            .fold(0.0f32, f32::max);
-        artist.max(in_title)
+    // only after "feat." or "with": a film's name in "(From …)" is not an artist. A video's
+    // title names its singers anywhere.
+    let artist = if artist < 1.0 {
+        let place = if candidate.video {
+            words(candidate.title)
+        } else {
+            words(featured(candidate.title))
+        };
+        artist.max(best_artist(song, &place) * 0.8)
     } else {
         artist
     };
@@ -159,14 +219,37 @@ pub fn score(song: &SpotifySong, candidate: &Candidate<'_>) -> Option<f32> {
         None => 0.5,
     };
 
-    if title < 0.5 || artist < 0.5 {
+    if artist < 0.5 {
+        return None;
+    }
+    if candidate.video && title < 1.0 {
+        return None;
+    }
+    if title < 0.5 {
         return None;
     }
     // Without a length to go by, the title has to say it plainly.
     if gap.is_none() && title < 0.8 {
         return None;
     }
-    Some(title * 50.0 + artist * 30.0 + length * 20.0)
+    let total = title * 50.0 + artist * 30.0 + length * 20.0;
+    Some(if candidate.video {
+        total * VIDEO_WEIGHT
+    } else {
+        total
+    })
+}
+
+/// How well the best-credited of the song's artists is found in `offered`, 0 to 1. An
+/// artist counts only when most of the name is there.
+fn best_artist(song: &SpotifySong, offered: &HashSet<String>) -> f32 {
+    song.artists
+        .iter()
+        .map(|a| words(a))
+        .filter(|a| !a.is_empty())
+        .map(|a| shared(&a, offered))
+        .filter(|found| *found >= ARTIST_FOUND)
+        .fold(0.0f32, f32::max)
 }
 
 /// How alike two titles are, 0 to 1: by whole words, or letter by letter, since a Hindi or
@@ -187,7 +270,7 @@ fn shared(wanted: &HashSet<String>, offered: &HashSet<String>) -> f32 {
                 || (w.chars().count() >= 4
                     && offered
                         .iter()
-                        .any(|o| o.chars().count() >= 4 && bigram_dice(w, o) >= 0.7))
+                        .any(|o| o.chars().count() >= 4 && bigram_dice(w, o) >= 0.65))
         })
         .count();
     found as f32 / wanted.len() as f32
@@ -340,6 +423,14 @@ mod tests {
             artist,
             album: None,
             duration_ms: ms,
+            video: false,
+        }
+    }
+
+    fn v<'a>(title: &'a str, channel: &'a str, ms: u64) -> Candidate<'a> {
+        Candidate {
+            video: true,
+            ..c(title, channel, ms)
         }
     }
 
@@ -434,6 +525,48 @@ mod tests {
             queries(&s),
             ["Sunflower Post Malone", "Sunflower Swae Lee", "Sunflower"]
         );
+        let film = song("Saware (From \"Phantom\")", &["Arijit Singh"], 0);
+        assert_eq!(
+            queries(&film),
+            ["Saware Arijit Singh", "Saware Phantom", "Saware"]
+        );
+        assert_eq!(video_query(&film), "Saware Phantom Arijit Singh");
+    }
+
+    #[test]
+    fn a_shared_surname_is_not_the_same_artist() {
+        let s = song("Sawan Aaya Hai", &["Tony Kakkar", "Arijit Singh"], 289_000);
+        assert_eq!(
+            score(&s, &c("Bhole Tera Sawan Aaya Hai", "Moni Singh", 290_000)),
+            None
+        );
+        assert!(score(&s, &c("Sawan Aaya Hai", "Arijit Singh", 289_000)).is_some());
+    }
+
+    #[test]
+    fn a_film_song_can_match_its_music_video() {
+        let s = song("Saware (From \"Phantom\")", &["Arijit Singh"], 321_000);
+        let video = v(
+            "Saware Full Video Song | Phantom | Saif Ali Khan, Katrina Kaif | Arijit Singh",
+            "T-Series",
+            340_000,
+        );
+        assert!(score(&s, &video).is_some());
+        // Not one that is shorter than the song, or about another song.
+        assert_eq!(
+            score(&s, &v("Saware | Arijit Singh", "T-Series", 200_000)),
+            None
+        );
+        assert_eq!(
+            score(
+                &s,
+                &v("Gerua Full Video | Arijit Singh", "T-Series", 330_000)
+            ),
+            None
+        );
+        // A song with the same audio wins over the video.
+        let song_version = c("Saware", "Arijit Singh", 321_000);
+        assert_eq!(best(&s, &[video, song_version]), Some(1));
     }
 
     #[test]
@@ -471,6 +604,15 @@ mod tests {
         assert_eq!(
             score(&s, &c("Manmarziyaan (1 Min Music)", "Keshav Tyohar", 0)),
             None
+        );
+        // Unless the song is itself that short.
+        let s = song("Manmarziyaan", &["Keshav Tyohar"], 60_000);
+        assert!(
+            score(
+                &s,
+                &c("Manmarziyaan ( 1 Min Music)", "Keshav Tyohar", 61_000)
+            )
+            .is_some()
         );
     }
 
