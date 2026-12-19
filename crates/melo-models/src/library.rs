@@ -38,6 +38,20 @@ pub struct Track {
     /// filled in when the match is found.
     #[serde(default)]
     pub spotify_uri: Option<String>,
+    /// Set for a song picked from an add-on's search; its file is saved at `path` once
+    /// fetched.
+    #[serde(default)]
+    pub addon: Option<AddonRef>,
+    /// What the audio is when it came from an add-on, such as "Lossless 24-bit 96.0 kHz".
+    #[serde(default)]
+    pub quality: Option<String>,
+}
+
+/// A song in one of the listener's add-ons.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddonRef {
+    pub addon_id: String,
+    pub track_id: String,
 }
 
 /// Tracks grouped by album title and album artist.

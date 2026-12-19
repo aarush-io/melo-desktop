@@ -13,7 +13,7 @@ pub mod spotify;
 pub mod youtube;
 
 pub use download::{Download, DownloadState};
-pub use library::{Album, Folder, ScanProgress, Track};
+pub use library::{AddonRef, Album, Folder, ScanProgress, Track};
 pub use link::MeloLink;
 pub use lyrics::{LyricLine, LyricWord, Lyrics, LyricsSource};
 pub use player::{PlaybackStatus, PlayerState, QueueView, Repeat, SleepTimer};

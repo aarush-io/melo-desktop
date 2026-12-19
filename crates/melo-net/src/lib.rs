@@ -5,7 +5,7 @@
 pub mod http;
 pub mod stats;
 
-pub use http::{Http, RawReply, user_agent};
+pub use http::{Download, Http, RawReply, user_agent};
 
 /// What can go wrong talking to a web service.
 #[derive(Debug, thiserror::Error)]

@@ -45,6 +45,8 @@ import {
   type Download,
   type SavingProgress,
   type HotkeyAction,
+  type AddonRow,
+  type AddonView,
 } from "./types";
 
 // Outside Tauri (plain `npm run dev` in a browser) the UI still runs, with
@@ -588,4 +590,45 @@ export async function hotkeyProblems(): Promise<Partial<Record<HotkeyAction, str
 
 export function onHotkeysChanged(handler: () => void): Promise<UnlistenFn> {
   return isTauri() ? listen("hotkeys://changed", () => handler()) : noop();
+}
+
+// Add-ons.
+
+export async function addonsList(): Promise<AddonView[]> {
+  return isTauri() ? invoke<AddonView[]>("addons_list") : [];
+}
+
+/** Asks the add-on at `url` what it is, and adds it. */
+export async function addonAdd(url: string): Promise<AddonView> {
+  if (!isTauri()) throw new Error("Add-ons need the desktop app.");
+  return invoke<AddonView>("addon_add", { url });
+}
+
+export async function addonRemove(id: string): Promise<void> {
+  if (isTauri()) await invoke("addon_remove", { id });
+}
+
+export async function addonSetEnabled(id: string, enabled: boolean): Promise<void> {
+  if (isTauri()) await invoke("addon_set_enabled", { id, enabled });
+}
+
+export async function addonSetQuality(id: string, value: string | null): Promise<void> {
+  if (isTauri()) await invoke("addon_set_quality", { id, value });
+}
+
+/** Moves an add-on one place up (-1) or down (1). */
+export async function addonMove(id: string, by: number): Promise<void> {
+  if (isTauri()) await invoke("addon_move", { id, by });
+}
+
+export async function addonSearch(query: string): Promise<AddonRow[]> {
+  return isTauri() ? invoke<AddonRow[]>("addon_search", { query }) : [];
+}
+
+export async function addonPlay(rows: AddonRow[], action: YouTubeAction, start = 0): Promise<void> {
+  if (isTauri()) await invoke("addon_play", { rows, start, action });
+}
+
+export function onAddonsChanged(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("addons://changed", () => handler()) : noop();
 }

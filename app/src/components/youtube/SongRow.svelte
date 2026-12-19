@@ -35,7 +35,8 @@
     onradio?: (() => void) | null;
     /** The Melo id its download is kept under, for rows that stand for another service's songs. */
     saveId?: string;
-    ondownload?: () => void;
+    /** null hides the download button. */
+    ondownload?: (() => void) | null;
   } = $props();
 
   let failed = $state(false);
@@ -145,7 +146,9 @@
     <button title="Add to queue" onclick={onenqueue ?? (() => youtube.play([song], "enqueue"))}
       ><Icon name="plus" size={18} /></button
     >
-    {#if saved?.state === "done"}
+    {#if ondownload === null}
+      <!-- This kind of song can't be downloaded. -->
+    {:else if saved?.state === "done"}
       <button title="Downloaded. Click to remove" onclick={() => downloads.remove(saved.id)}
         ><Icon name="check" size={18} /></button
       >

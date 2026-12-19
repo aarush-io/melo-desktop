@@ -41,6 +41,7 @@
   import { youtube } from "./lib/youtube.svelte";
   import { spotify } from "./lib/spotify.svelte";
   import { downloads } from "./lib/downloads.svelte";
+  import { addons } from "./lib/addons.svelte";
 
   type Screen = "home" | "search" | "library" | "together" | "settings";
 
@@ -182,6 +183,7 @@
       spotify.refreshSession().then(() => () => {}),
       together.connect(),
       downloads.connect(),
+      addons.connect(),
       onLink(openLink).then((u) => () => u()),
       onUpdate((u) => (update = u)).then((u) => () => u()),
     ]);

@@ -4,6 +4,7 @@
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod addons;
 mod commands;
 mod crash;
 mod discord;
@@ -60,6 +61,10 @@ fn main() {
             let art_dir = paths.art_dir();
             app.manage(lyrics::LyricsService::new());
             app.manage(spotify::SpotifyService::new(&paths.data_dir));
+            app.manage(addons::AddonService::new(
+                &paths.data_dir,
+                paths.cache_dir.join("addons"),
+            ));
             app.manage(updates::Updates::default());
             app.manage(youtube::YouTubeService::new(
                 paths.youtube_dir(),
@@ -216,6 +221,14 @@ fn main() {
             commands::export_logs,
             commands::backup_export,
             commands::mini_player,
+            commands::addons_list,
+            commands::addon_add,
+            commands::addon_remove,
+            commands::addon_set_enabled,
+            commands::addon_set_quality,
+            commands::addon_move,
+            commands::addon_search,
+            commands::addon_play,
             commands::hotkey_problems,
             commands::backup_import,
             commands::check_update,

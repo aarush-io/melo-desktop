@@ -2,19 +2,21 @@
 // survive switching screens.
 
 import {
+  addonSearch,
   spotifySearch,
   youtubeMore,
   youtubeSearch,
   youtubeSuggestions,
 } from "./api";
 import type {
+  AddonRow,
   SpotifySearch,
   YouTubeItem,
   YouTubeSearchFilter,
   YouTubeShelf,
 } from "./types";
 
-export type SearchTab = "all" | YouTubeSearchFilter | "spotify";
+export type SearchTab = "all" | YouTubeSearchFilter | "spotify" | "addons";
 
 class SearchStore {
   query = $state("");
@@ -28,6 +30,8 @@ class SearchStore {
   continuation = $state<string | null>(null);
   /** What the Spotify tab shows. */
   spotify = $state<SpotifySearch>({ songs: [], playlists: [] });
+  /** What the Add-ons tab shows. */
+  addonRows = $state<AddonRow[]>([]);
   suggestions = $state<string[]>([]);
   searching = $state(false);
   loadingMore = $state(false);
@@ -45,6 +49,13 @@ class SearchStore {
     this.error = null;
     this.suggestions = [];
     try {
+      if (tab === "addons") {
+        const found = await addonSearch(q);
+        if (ticket !== this.latest) return;
+        this.addonRows = found;
+        this.searched = q;
+        return;
+      }
       if (tab === "spotify") {
         const found = await spotifySearch(q);
         if (ticket !== this.latest) return;
@@ -60,7 +71,7 @@ class SearchStore {
       this.searched = q;
     } catch (e) {
       if (ticket === this.latest) {
-        const where = tab === "spotify" ? "Spotify" : "YouTube Music";
+        const where = tab === "spotify" ? "Spotify" : tab === "addons" ? "your add-ons" : "YouTube Music";
         this.error = `Could not search ${where}: ${String(e)}`;
       }
     } finally {

@@ -127,6 +127,10 @@ pub struct Settings {
     pub scrobble_primary_artist_only: bool,
     /// Play only what is downloaded and send nothing over the network.
     pub offline_mode: bool,
+    /// Play YouTube Music and Spotify songs from an add-on that holds the same recording.
+    pub direct_source_stream: bool,
+    /// How far an add-on copy's length may differ from the song's, in seconds (1 to 15).
+    pub addon_tolerance_secs: u8,
     /// Whether the keys in `hotkeys` work while another app is in front.
     pub global_hotkeys: bool,
     pub hotkeys: Hotkeys,
@@ -159,6 +163,8 @@ impl Default for Settings {
             scrobble_now_playing: true,
             scrobble_primary_artist_only: false,
             offline_mode: false,
+            direct_source_stream: false,
+            addon_tolerance_secs: 5,
             global_hotkeys: true,
             hotkeys: Hotkeys::default(),
         }

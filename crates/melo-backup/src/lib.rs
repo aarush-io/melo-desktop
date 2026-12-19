@@ -127,9 +127,16 @@ fn overlay(
     let mut as_kept = settings.clone();
     apply(kept, &mut as_kept);
     let theirs = view(&as_kept);
+    // A key the phone didn't write holds its default, which matches this app's.
+    let defaults = view(&Settings::default());
     let mut out = kept.clone();
     for (key, value) in mine {
-        if theirs.get(&key) != Some(&value) || !out.contains_key(&key) {
+        let differs = if kept.contains_key(&key) {
+            theirs.get(&key) != Some(&value)
+        } else {
+            kept.is_empty() || defaults.get(&key) != Some(&value)
+        };
+        if differs {
             out.insert(key, value);
         }
     }
@@ -164,6 +171,11 @@ fn android_settings(s: &Settings) -> Object {
     m.insert(
         "scrobblePrimaryArtistOnly".into(),
         s.scrobble_primary_artist_only.into(),
+    );
+    m.insert("directSourceStream".into(), s.direct_source_stream.into());
+    m.insert(
+        "addonLengthToleranceSec".into(),
+        s.addon_tolerance_secs.into(),
     );
     m
 }
@@ -207,6 +219,12 @@ fn apply_android_settings(a: &Object, s: &mut Settings) {
     }
     if let Some(on) = flag("scrobblePrimaryArtistOnly") {
         s.scrobble_primary_artist_only = on;
+    }
+    if let Some(on) = flag("directSourceStream") {
+        s.direct_source_stream = on;
+    }
+    if let Some(secs) = a.get("addonLengthToleranceSec").and_then(Value::as_u64) {
+        s.addon_tolerance_secs = secs.clamp(1, 15) as u8;
     }
 }
 

@@ -2584,6 +2584,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "melo-addons"
+version = "0.1.0"
+dependencies = [
+ "melo-net",
+ "melo-stream",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "melo-backup"
 version = "0.1.0"
 dependencies = [
@@ -2599,6 +2611,7 @@ dependencies = [
  "crossbeam-channel",
  "discord-rich-presence",
  "keyring",
+ "melo-addons",
  "melo-backup",
  "melo-engine",
  "melo-library",

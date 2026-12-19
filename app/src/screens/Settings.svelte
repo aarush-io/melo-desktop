@@ -21,6 +21,7 @@
   import Equalizer from "../components/Equalizer.svelte";
   import ScrobbleAccounts from "../components/settings/ScrobbleAccounts.svelte";
   import HotkeyField from "../components/settings/HotkeyField.svelte";
+  import AddonSettings from "../components/settings/AddonSettings.svelte";
   import { ctrl } from "../lib/keys";
   import {
     defaultHotkeys,
@@ -89,6 +90,7 @@
     | "scrobble_now_playing"
     | "scrobble_primary_artist_only"
     | "offline_mode"
+    | "direct_source_stream"
     | "global_hotkeys";
   type ToggleRow = { key: Toggle; label: string; hint: string };
   const appearanceToggles: ToggleRow[] = [
@@ -139,6 +141,13 @@
     { action: "volume_up", label: "Volume up" },
     { action: "volume_down", label: "Volume down" },
     { action: "mini_player", label: "Mini-player" },
+  ];
+  const addonToggles: ToggleRow[] = [
+    {
+      key: "direct_source_stream",
+      label: "Direct Source Stream",
+      hint: "Play YouTube Music and Spotify songs from an add-on when one holds the same recording, often lossless",
+    },
   ];
   const hotkeyToggle: ToggleRow[] = [
     {
@@ -398,6 +407,32 @@
       {/if}
     </div>
     {#if spotifyError}<p class="error-box below" role="alert">{spotifyError}</p>{/if}
+  </div>
+
+  <div>
+    <h2 class="section-title">Add-ons</h2>
+    <AddonSettings />
+    <div class="card-group below">
+      {@render toggleRows(addonToggles)}
+      <label class="card-row">
+        <span>
+          Length tolerance
+          <small>How far an add-on's copy may differ in length from the song and still count as it</small>
+        </span>
+        <span class="slider">
+          <input
+            type="range"
+            min="1"
+            max="15"
+            step="1"
+            value={settings.addon_tolerance_secs}
+            disabled={!settings.direct_source_stream}
+            onchange={(e) => set("addon_tolerance_secs", Number(e.currentTarget.value))}
+          />
+          <span class="value">{settings.addon_tolerance_secs} s</span>
+        </span>
+      </label>
+    </div>
   </div>
 
   <div>

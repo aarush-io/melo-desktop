@@ -6,6 +6,10 @@
   import SpotifySongRow from "../components/spotify/SpotifySongRow.svelte";
   import { searchStore as s, type SearchTab } from "../lib/search.svelte";
   import { spotify } from "../lib/spotify.svelte";
+  import { addons } from "../lib/addons.svelte";
+  import { playerStore } from "../lib/player.svelte";
+  import SongRow from "../components/youtube/SongRow.svelte";
+  import type { AddonRow, YouTubeSong } from "../lib/types";
 
   /** Bumped by the app to put the cursor in the search box. */
   let { focus = 0 }: { focus?: number } = $props();
@@ -26,12 +30,31 @@
     { id: "playlists", label: "Playlists" },
   ];
   // Spotify's results get their own tab once signed in to it.
-  const tabs = $derived(
-    spotify.session.signed_in ? [...youtubeTabs, { id: "spotify" as const, label: "Spotify" }] : youtubeTabs,
-  );
+  // Spotify's results get their own tab once signed in to it, and add-ons' once one is on.
+  const tabs = $derived([
+    ...youtubeTabs,
+    ...(spotify.session.signed_in ? [{ id: "spotify" as const, label: "Spotify" }] : []),
+    ...(addons.anyOn ? [{ id: "addons" as const, label: "Add-ons" }] : []),
+  ]);
   $effect(() => {
     if (!spotify.session.signed_in && s.tab === "spotify") s.tab = "all";
+    if (!addons.anyOn && s.tab === "addons") s.tab = "all";
   });
+
+  function addonSong(row: AddonRow): YouTubeSong {
+    return {
+      video_id: `addon:${row.addon_id}/${row.id}`,
+      title: row.title,
+      artist: row.artist,
+      artists: [{ name: row.artist, browse_id: null }],
+      album: row.hi_res ? `${row.album} · Hi-Res` : row.lossless ? `${row.album} · Lossless` : row.album,
+      album_id: null,
+      duration_ms: row.duration_ms,
+      thumbnail: row.artwork,
+      explicit: false,
+      set_video_id: null,
+    };
+  }
 
   /** The suggestion picked with the arrow keys, or -1 for what was typed. */
   let picked = $state(-1);
@@ -83,7 +106,9 @@
       ? s.shelves.length === 0
       : s.tab === "spotify"
         ? s.spotify.songs.length === 0 && s.spotify.playlists.length === 0
-        : s.items.length === 0,
+        : s.tab === "addons"
+          ? s.addonRows.length === 0
+          : s.items.length === 0,
   );
 </script>
 
@@ -148,6 +173,21 @@
         {#each s.shelves as shelf, i (i)}
           <Shelf {shelf} />
         {/each}
+      {:else if s.tab === "addons"}
+        <div class="spotify-part">
+          {#each s.addonRows as row, i (`${row.addon_id}/${row.id}`)}
+            <SongRow
+              song={addonSong(row)}
+              playing={playerStore.state.track?.addon?.track_id === row.id &&
+                playerStore.state.track?.addon?.addon_id === row.addon_id}
+              onplay={() => addons.play(s.addonRows, "play", i)}
+              onplaynext={() => addons.play([row], "play_next")}
+              onenqueue={() => addons.play([row], "enqueue")}
+              onradio={null}
+              ondownload={null}
+            />
+          {/each}
+        </div>
       {:else if s.tab === "spotify"}
         {#if s.spotify.songs.length > 0}
           <div class="spotify-part">

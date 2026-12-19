@@ -1286,9 +1286,16 @@ pub async fn backup_export(app: AppHandle) -> CommandResult<Option<String>> {
         .lock()
         .map_err(|_| CommandError::Poisoned)?
         .settings()?;
-    let kept = std::fs::read_to_string(kept_backup_path(&app))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok());
+    let mut kept: Option<serde_json::Map<String, serde_json::Value>> =
+        std::fs::read_to_string(kept_backup_path(&app))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok());
+    // This computer's add-ons, in the shape Melo for Android keeps them.
+    let addons = app.state::<crate::addons::AddonService>().all();
+    if let Ok(list) = serde_json::to_value(&addons) {
+        kept.get_or_insert_with(Default::default)
+            .insert("addons".into(), list);
+    }
     let content = melo_backup::export(&settings, kept.as_ref());
     std::fs::write(&path, content)
         .map_err(|e| CommandError::Message(format!("Could not save the backup: {e}")))?;
@@ -1327,7 +1334,18 @@ pub async fn backup_import(app: AppHandle) -> CommandResult<Option<Settings>> {
         .settings()?;
     let restored = melo_backup::restore(&content, &current)
         .map_err(|e| CommandError::Message(e.to_string()))?;
-    let kept = serde_json::to_string(&restored.kept).unwrap_or_default();
+    if let Some(list) = restored
+        .kept
+        .get("addons")
+        .and_then(|v| serde_json::from_value::<Vec<melo_addons::Addon>>(v.clone()).ok())
+    {
+        app.state::<crate::addons::AddonService>()
+            .replace_all(&app, list);
+    }
+    // Add-on addresses can hold tokens; they live in the encrypted add-on store, not here.
+    let mut kept_sections = restored.kept.clone();
+    kept_sections.remove("addons");
+    let kept = serde_json::to_string(&kept_sections).unwrap_or_default();
     if let Err(e) = std::fs::write(kept_backup_path(&app), kept) {
         warn!(error = %e, "could not keep the phone's backup sections");
     }
@@ -1354,4 +1372,76 @@ pub fn hotkey_problems(app: AppHandle) -> std::collections::BTreeMap<String, Str
     app.try_state::<crate::hotkeys::Hotkeys>()
         .map(|h| h.problems())
         .unwrap_or_default()
+}
+
+// ---------------------------------------------------------------------------------- Add-ons --
+
+#[tauri::command]
+pub fn addons_list(app: AppHandle) -> Vec<crate::addons::AddonView> {
+    app.state::<crate::addons::AddonService>().views()
+}
+
+/// Asks the add-on at `url` what it is and adds it. Slow: it waits for the add-on.
+#[tauri::command]
+pub async fn addon_add(app: AppHandle, url: String) -> CommandResult<crate::addons::AddonView> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::addons::AddonService>().add(&app, &url)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+    .map_err(CommandError::Message)
+}
+
+#[tauri::command]
+pub fn addon_remove(app: AppHandle, id: String) {
+    app.state::<crate::addons::AddonService>().remove(&app, &id);
+}
+
+#[tauri::command]
+pub fn addon_set_enabled(app: AppHandle, id: String, enabled: bool) {
+    app.state::<crate::addons::AddonService>()
+        .set_enabled(&app, &id, enabled);
+}
+
+#[tauri::command]
+pub fn addon_set_quality(app: AppHandle, id: String, value: Option<String>) {
+    app.state::<crate::addons::AddonService>()
+        .set_quality(&app, &id, value);
+}
+
+/// Moves an add-on one place up (-1) or down (1).
+#[tauri::command]
+pub fn addon_move(app: AppHandle, id: String, by: i32) {
+    app.state::<crate::addons::AddonService>()
+        .shift(&app, &id, by);
+}
+
+/// Searches every enabled add-on. Slow: add-ons look things up themselves.
+#[tauri::command]
+pub async fn addon_search(
+    app: AppHandle,
+    query: String,
+) -> CommandResult<Vec<crate::addons::AddonRow>> {
+    if app.state::<AppState>().settings().offline_mode {
+        return Ok(Vec::new());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let quality = app.state::<AppState>().settings().stream_quality;
+        app.state::<crate::addons::AddonService>()
+            .search(&query, quality)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)
+}
+
+/// Plays or queues songs from the add-ons' search; each file is fetched just before its turn.
+#[tauri::command]
+pub fn addon_play(
+    app: AppHandle,
+    rows: Vec<crate::addons::AddonRow>,
+    start: Option<usize>,
+    action: YouTubeAction,
+) {
+    let tracks = rows.iter().map(crate::addons::track_of).collect();
+    hand_to_player(&app, tracks, start.unwrap_or(0), action);
 }

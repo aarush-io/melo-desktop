@@ -21,6 +21,7 @@ melo-lyrics = { path = "crates/melo-lyrics" }
 melo-spotify = { path = "crates/melo-spotify" }
 melo-stream = { path = "crates/melo-stream" }
 melo-together = { path = "crates/melo-together" }
+melo-addons = { path = "crates/melo-addons" }
 melo-backup = { path = "crates/melo-backup" }
 melo-scrobble = { path = "crates/melo-scrobble" }
 

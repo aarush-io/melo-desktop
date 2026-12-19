@@ -81,6 +81,7 @@
       <div class="meta">
         <span class="title" title={track.title}>{track.title}</span>
         <span class="artist" title={track.artist}>{track.artist}</span>
+        {#if track.quality}<span class="quality" title={track.quality}>{track.quality}</span>{/if}
       </div>
     {:else}
       <span class="muted">Nothing playing</span>
@@ -178,6 +179,14 @@
 </footer>
 
 <style>
+  .quality {
+    color: var(--accent);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .player {
     grid-area: player;
     display: grid;

@@ -43,6 +43,10 @@ export interface Settings {
   offline_mode: boolean;
   /** How bars, panels and cards are drawn. Glass and frost show the cover through them. */
   surface_style: SurfaceStyle;
+  /** Play YouTube Music and Spotify songs from an add-on that holds the same recording. */
+  direct_source_stream: boolean;
+  /** How far an add-on copy's length may differ from the song's, in seconds (1 to 15). */
+  addon_tolerance_secs: number;
   /** Whether the hotkeys work while another app is in front. */
   global_hotkeys: boolean;
   hotkeys: Hotkeys;
@@ -104,6 +108,8 @@ export const defaultSettings: Settings = {
   scrobble_primary_artist_only: false,
   offline_mode: false,
   surface_style: "solid",
+  direct_source_stream: false,
+  addon_tolerance_secs: 5,
   global_hotkeys: true,
   hotkeys: { ...defaultHotkeys },
 };
@@ -138,6 +144,36 @@ export interface Track {
   art_url?: string | null;
   /** Set for a Spotify song. It plays through its match on YouTube Music. */
   spotify_uri?: string | null;
+  /** Set for a song from one of the listener's add-ons. */
+  addon?: { addon_id: string; track_id: string } | null;
+  /** What the audio is, when it came from an add-on: "Lossless 24-bit 96.0 kHz from …". */
+  quality?: string | null;
+}
+
+/** An add-on as Settings shows it. Its address is never sent to the screen, only its host. */
+export interface AddonView {
+  id: string;
+  name: string;
+  version: string;
+  host: string;
+  enabled: boolean;
+  picked_quality: string | null;
+  quality_options: { value: string; label: string }[];
+  allow_downloads: boolean;
+}
+
+/** One song from an add-on's search. */
+export interface AddonRow {
+  addon_id: string;
+  addon_name: string;
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration_ms: number;
+  artwork: string | null;
+  lossless: boolean;
+  hi_res: boolean;
 }
 
 export interface Album {
