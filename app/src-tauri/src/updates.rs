@@ -340,7 +340,8 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
 /// The notes of the update that installed this version, once: the first time this version
 /// asks after the update.
 pub fn whats_new(app: &AppHandle) -> Option<UpdateInfo> {
-    let db = app.state::<AppState>().db.lock().ok()?;
+    let state = app.state::<AppState>();
+    let db = state.db.lock().ok()?;
     let saved: UpdateInfo = db.cached("app", "whats_new", i64::MAX).ok()??;
     if saved.version != env!("CARGO_PKG_VERSION") {
         // An install that didn't finish; the next install replaces it.
