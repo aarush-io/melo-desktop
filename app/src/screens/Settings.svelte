@@ -15,6 +15,7 @@
   import { spotify } from "../lib/spotify.svelte";
   import SpotifySignInForm from "../components/spotify/SpotifySignInForm.svelte";
   import Equalizer from "../components/Equalizer.svelte";
+  import ScrobbleAccounts from "../components/settings/ScrobbleAccounts.svelte";
   import type {
     AppInfo,
     Settings,
@@ -67,7 +68,9 @@
     | "close_to_tray"
     | "discord_presence"
     | "live_count"
-    | "check_updates";
+    | "check_updates"
+    | "scrobble_now_playing"
+    | "scrobble_primary_artist_only";
   type ToggleRow = { key: Toggle; label: string; hint: string };
   const appearanceToggles: ToggleRow[] = [
     { key: "colour_from_cover", label: "Colour from the cover", hint: "Tint Melo with the colour of the album art playing" },
@@ -83,6 +86,15 @@
     { key: "discord_presence", label: "Discord presence", hint: "Show what you're playing in Discord while it's open" },
     { key: "live_count", label: "Live listener count", hint: "Count this app in Melo's live total. Sends only a random id" },
     { key: "check_updates", label: "Look for updates", hint: "Check for a new version of Melo when it starts" },
+  ];
+
+  const scrobbleToggles: ToggleRow[] = [
+    { key: "scrobble_now_playing", label: "Show what's playing now", hint: "Tell the services about a song as it starts" },
+    {
+      key: "scrobble_primary_artist_only",
+      label: "First artist only",
+      hint: "Send only the first credited artist, for songs with several",
+    },
   ];
 
   let updateState = $state<UpdateState | null>(null);
@@ -347,6 +359,14 @@
           },
         ])}
       {/if}
+    </div>
+  </div>
+
+  <div>
+    <h2 class="section-title">Scrobbling</h2>
+    <div class="card-group">
+      <ScrobbleAccounts />
+      {@render toggleRows(scrobbleToggles)}
     </div>
   </div>
 

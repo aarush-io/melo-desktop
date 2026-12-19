@@ -39,6 +39,9 @@ import {
   type RoomPreview,
   type RoomState,
   type TogetherLinks,
+  type ScrobbleAccount,
+  type ScrobbleService,
+  type ScrobbleServiceInfo,
 } from "./types";
 
 // Outside Tauri (plain `npm run dev` in a browser) the UI still runs, with
@@ -469,4 +472,45 @@ export function onTogetherEnded(handler: (r: RoomEndReason) => void): Promise<Un
   return isTauri()
     ? listen<RoomEndReason>("together://ended", (e) => handler(e.payload))
     : noop();
+}
+
+// Scrobbling.
+
+export async function scrobbleServices(): Promise<ScrobbleServiceInfo[]> {
+  return isTauri() ? invoke<ScrobbleServiceInfo[]>("scrobble_services") : [];
+}
+
+export async function scrobbleAccounts(): Promise<ScrobbleAccount[]> {
+  return isTauri() ? invoke<ScrobbleAccount[]>("scrobble_accounts") : [];
+}
+
+/** Opens the service's page to allow Melo; the account shows up once allowed. */
+export async function scrobbleWebSignIn(
+  service: ScrobbleService,
+  apiKey: string | null = null,
+  apiSecret: string | null = null,
+): Promise<void> {
+  if (!isTauri()) return notInApp();
+  await invoke("scrobble_web_sign_in", { service, apiKey, apiSecret });
+}
+
+export async function scrobbleListenBrainz(token: string): Promise<string> {
+  if (!isTauri()) return notInApp();
+  return invoke<string>("scrobble_listenbrainz", { token });
+}
+
+export async function scrobbleSetEnabled(service: ScrobbleService, enabled: boolean): Promise<void> {
+  if (isTauri()) await invoke("scrobble_set_enabled", { service, enabled });
+}
+
+export async function scrobbleSignOut(service: ScrobbleService): Promise<void> {
+  if (isTauri()) await invoke("scrobble_sign_out", { service });
+}
+
+export function onScrobbleAccounts(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("scrobble://accounts", () => handler()) : noop();
+}
+
+export function onScrobbleError(handler: (message: string) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<string>("scrobble://error", (e) => handler(e.payload)) : noop();
 }

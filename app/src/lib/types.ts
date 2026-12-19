@@ -35,6 +35,12 @@ export interface Settings {
   together_server: string;
   /** The name others see in a Together room; empty for this computer's name. */
   together_name: string;
+  /** Tell the scrobbling services what is playing as it starts. */
+  scrobble_now_playing: boolean;
+  /** Send only the first credited artist. */
+  scrobble_primary_artist_only: boolean;
+  /** Play only what is downloaded and send nothing over the network. */
+  offline_mode: boolean;
 }
 
 export interface AppInfo {
@@ -67,6 +73,9 @@ export const defaultSettings: Settings = {
   bit_perfect: false,
   together_server: "",
   together_name: "",
+  scrobble_now_playing: true,
+  scrobble_primary_artist_only: false,
+  offline_mode: false,
 };
 
 export type Repeat = "off" | "all" | "one";
@@ -511,4 +520,26 @@ export type RoomEndReason = "ended" | "removed" | "gone";
 export interface TogetherLinks {
   web: string;
   app: string;
+}
+
+// Scrobbling.
+
+export type ScrobbleService = "lastfm" | "librefm" | "listenbrainz";
+
+export interface ScrobbleServiceInfo {
+  service: ScrobbleService;
+  label: string;
+  /** Signs in on the service's website; otherwise with a token. */
+  web_sign_in: boolean;
+  /** This build carries a key for it. */
+  has_key: boolean;
+}
+
+export interface ScrobbleAccount {
+  service: ScrobbleService;
+  label: string;
+  username: string;
+  enabled: boolean;
+  /** Listens waiting to be sent. */
+  pending: number;
 }

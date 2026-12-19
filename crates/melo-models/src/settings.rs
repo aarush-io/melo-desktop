@@ -67,6 +67,12 @@ pub struct Settings {
     pub together_server: String,
     /// The name others see in a Together room; empty for this computer's name.
     pub together_name: String,
+    /// Tell the scrobbling services what is playing as it starts.
+    pub scrobble_now_playing: bool,
+    /// Send only the first credited artist, for services that split joint credits badly.
+    pub scrobble_primary_artist_only: bool,
+    /// Play only what is downloaded and send nothing over the network.
+    pub offline_mode: bool,
 }
 
 impl Default for Settings {
@@ -92,6 +98,9 @@ impl Default for Settings {
             bit_perfect: false,
             together_server: String::new(),
             together_name: String::new(),
+            scrobble_now_playing: true,
+            scrobble_primary_artist_only: false,
+            offline_mode: false,
         }
     }
 }

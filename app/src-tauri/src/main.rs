@@ -13,6 +13,7 @@ mod logging;
 mod lyrics;
 mod media_controls;
 mod playback;
+mod scrobble;
 mod secret_store;
 mod spotify;
 mod state;
@@ -86,6 +87,7 @@ fn main() {
             let together = together::TogetherService::start(app.handle().clone(), &data_dir);
             together.set_name(&settings.together_name);
             app.manage(together);
+            app.manage(scrobble::Scrobbler::start(app.handle().clone(), &data_dir));
             app.state::<together::TogetherService>().restore();
             youtube_session::restore(app.handle());
             app.state::<youtube::YouTubeService>().prepare_in_background();
@@ -131,6 +133,12 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::preview_sound,
+            commands::scrobble_services,
+            commands::scrobble_accounts,
+            commands::scrobble_web_sign_in,
+            commands::scrobble_listenbrainz,
+            commands::scrobble_set_enabled,
+            commands::scrobble_sign_out,
             commands::together_state,
             commands::together_create,
             commands::together_join,

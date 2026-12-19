@@ -1095,3 +1095,60 @@ fn parse_invite(text: &str) -> melo_together::Result<melo_together::RoomInvite> 
         status: 0,
     })
 }
+
+// ------------------------------------------------------------------------------ Scrobbling --
+
+#[tauri::command]
+pub fn scrobble_services() -> Vec<crate::scrobble::ServiceView> {
+    crate::scrobble::Scrobbler::services()
+}
+
+#[tauri::command]
+pub fn scrobble_accounts(app: AppHandle) -> Vec<crate::scrobble::AccountView> {
+    app.state::<crate::scrobble::Scrobbler>().views()
+}
+
+/// Opens Last.fm's or Libre.fm's page to allow Melo; the account appears once allowed.
+#[tauri::command]
+pub async fn scrobble_web_sign_in(
+    app: AppHandle,
+    service: melo_scrobble::Service,
+    api_key: Option<String>,
+    api_secret: Option<String>,
+) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::scrobble::Scrobbler>().web_sign_in(
+            &app,
+            service,
+            api_key.as_deref().unwrap_or_default(),
+            api_secret.as_deref().unwrap_or_default(),
+        )
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+    .map_err(CommandError::Message)
+}
+
+/// Connects ListenBrainz with the person's token. Returns their ListenBrainz name.
+#[tauri::command]
+pub async fn scrobble_listenbrainz(app: AppHandle, token: String) -> CommandResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::scrobble::Scrobbler>()
+            .connect_listenbrainz(&app, &token)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+    .map_err(CommandError::Message)
+}
+
+#[tauri::command]
+pub fn scrobble_set_enabled(app: AppHandle, service: melo_scrobble::Service, enabled: bool) {
+    app.state::<crate::scrobble::Scrobbler>()
+        .set_enabled(&app, service, enabled);
+}
+
+#[tauri::command]
+pub fn scrobble_sign_out(app: AppHandle, service: melo_scrobble::Service) {
+    app.state::<crate::scrobble::Scrobbler>()
+        .sign_out(&app, service);
+}

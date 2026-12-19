@@ -25,6 +25,7 @@ melo-net.workspace = true
 melo-player.workspace = true
 melo-spotify.workspace = true
 melo-together.workspace = true
+melo-scrobble.workspace = true
 melo-youtube.workspace = true
 serde.workspace = true
 serde_json.workspace = true

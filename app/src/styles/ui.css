@@ -303,6 +303,7 @@ button.secondary:disabled {
 select,
 input[type="text"],
 input[type="email"],
+input[type="password"],
 input[type="search"],
 input[type="url"],
 input[type="number"] {
