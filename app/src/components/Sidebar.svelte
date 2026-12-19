@@ -1,12 +1,13 @@
 <script lang="ts">
-  // The sidebar: Melo's mark, the main screens, and Together and Settings at the foot.
-  // It folds to a rail of icons by button, Ctrl+B, or when the window is narrow.
+  // The sidebar: the main screens, the listener's pins, and Together and Settings at the
+  // foot. It folds to a rail of icons from the title bar, by Ctrl+B, or when the window is
+  // narrow.
   import { t } from "../lib/i18n.svelte";
   import { ctrl } from "../lib/keys";
   import { layout, SIDEBAR_MAX, SIDEBAR_MIN } from "../lib/layout.svelte";
   import { nav, type Screen } from "../lib/nav.svelte";
-  import Brand from "./Brand.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
+  import Pins from "./Pins.svelte";
   import Splitter from "./Splitter.svelte";
 
   let {
@@ -45,20 +46,10 @@
 {/snippet}
 
 <nav class="sidebar" class:rail={layout.rail} aria-label={t("Main")}>
-  <div class="top">
-    <span class="brand"><Brand wordmark={!layout.rail} size={30} /></span>
-    {#if layout.windowWidth >= 1000}
-      <button
-        class="icon-button fold"
-        title={layout.sidebarFolded ? t("Show the sidebar ({key})", { key: `${ctrl}+B` }) : t("Fold the sidebar ({key})", { key: `${ctrl}+B` })}
-        aria-pressed={layout.sidebarFolded}
-        onclick={() => layout.toggleSidebar()}><Icon name="sidebar" size={18} /></button
-      >
-    {/if}
-  </div>
   {#each main as entry (entry.id)}
     {@render item(entry)}
   {/each}
+  <Pins />
   <span class="grow"></span>
   {#each foot as entry (entry.id)}
     {@render item(entry)}
@@ -88,25 +79,8 @@
     border-right: 1px solid var(--border);
   }
 
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--space-1) var(--space-1) var(--space-5) var(--space-3);
-  }
-
-  .rail .top {
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-1) 0 var(--space-4);
-  }
-
-  .brand {
-    display: flex;
-  }
-
   .grow {
-    flex: 1;
+    flex: 1 0 var(--space-4);
   }
 
   .nav-item {

@@ -639,3 +639,45 @@ export interface SavingProgress {
   received: number;
   total: number | null;
 }
+
+/** Something pinned to the sidebar and Speed Dial: enough to show it and open it. */
+export type PinItem =
+  | {
+      source: "youtube";
+      kind: YouTubeCardKind;
+      title: string;
+      subtitle: string | null;
+      art_url: string | null;
+      browse: YouTubeBrowse;
+      play_playlist_id: string | null;
+    }
+  | {
+      source: "spotify";
+      kind: "playlist";
+      title: string;
+      subtitle: string | null;
+      art_url: string | null;
+      playlist: SpotifyPlaylist;
+    }
+  | {
+      source: "local";
+      kind: "album";
+      title: string;
+      subtitle: string | null;
+      art: string | null;
+      album_id: number;
+    };
+
+export interface Pin {
+  key: string;
+  item: PinItem;
+}
+
+/** A song from the play log: the track as it played, when, and how often. */
+export interface Play {
+  key: string;
+  item: Track;
+  /** Seconds since 1970. */
+  played_at: number;
+  count: number;
+}

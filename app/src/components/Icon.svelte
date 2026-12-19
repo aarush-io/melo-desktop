@@ -43,6 +43,11 @@
     trash: "M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13",
     history: "M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9M12 8v4.5l3 2",
     sidebar: "M4 5h16v14H4zM9.5 5v14",
+    pin: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7",
+    more: "M4.8 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M17.2 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0",
+    minimize: "M6 12h12",
+    maximize: "M6.5 6.5h11v11h-11z",
+    restore: "M6.5 9.5h8v8h-8zM9.5 9.5v-3h8v8h-3",
     command: "M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z",
   } as const;
   export type IconName = keyof typeof paths;

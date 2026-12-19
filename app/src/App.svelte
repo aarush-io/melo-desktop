@@ -4,7 +4,8 @@
   import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import Splitter from "./components/Splitter.svelte";
-  import TopBar from "./components/TopBar.svelte";
+  import ContextMenu from "./components/ContextMenu.svelte";
+  import TitleBar from "./components/TitleBar.svelte";
   import LyricsPanel from "./components/LyricsPanel.svelte";
   import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
@@ -50,6 +51,8 @@
   import { ctrl } from "./lib/keys";
   import { layout, PANEL_MAX, PANEL_MIN } from "./lib/layout.svelte";
   import { nav, type Screen } from "./lib/nav.svelte";
+  import { pinStore } from "./lib/pins.svelte";
+  import { appWindow } from "./lib/window.svelte";
 
   const screenLabels: Record<Screen, string> = {
     home: "Home",
@@ -87,7 +90,6 @@
     void spotify.open?.playlist.uri;
     content?.scrollTo({ top: 0 });
   });
-  let scrolled = $state(false);
 
   let panel = $state<Panel | null>(null);
   let stage = $state(false);
@@ -191,6 +193,8 @@
       together.connect(),
       downloads.connect(),
       addons.connect(),
+      pinStore.connect(),
+      appWindow.connect(),
       onLink(openLink).then((u) => () => u()),
       onUpdate((u) => (update = u)).then((u) => () => u()),
     ]);
@@ -405,8 +409,9 @@
     }}
   />
 
-  <main class="content" bind:this={content} onscroll={() => (scrolled = (content?.scrollTop ?? 0) > 4)}>
-    <TopBar {scrolled} {searchFocus} onpalette={() => (palette = true)} />
+  <TitleBar {searchFocus} onpalette={() => (palette = true)} />
+
+  <main class="content" bind:this={content}>
     <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
     {#if openPage}
       <YouTubePage browse={openPage} {backLabel} />
@@ -507,6 +512,8 @@
   <PlayerBar {panel} {stage} onpanel={togglePanel} onexpand={() => (stage = !stage)} />
 </div>
 
+<ContextMenu />
+
 {#if palette}
   <CommandPalette {commands} onsearch={paletteSearch} onclose={() => (palette = false)} />
 {/if}
@@ -543,8 +550,9 @@
   .shell {
     display: grid;
     grid-template-columns: var(--sidebar-now) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) var(--player-height);
+    grid-template-rows: var(--titlebar-height) minmax(0, 1fr) var(--player-height);
     grid-template-areas:
+      "titlebar titlebar"
       "sidebar content"
       "player player";
     height: 100%;
@@ -553,6 +561,7 @@
   .shell.with-panel {
     grid-template-columns: var(--sidebar-now) minmax(0, 1fr) var(--panel-now);
     grid-template-areas:
+      "titlebar titlebar titlebar"
       "sidebar content panel"
       "player player player";
   }
@@ -572,7 +581,7 @@
   /* In a narrow window the panel floats over the page instead of squeezing it. */
   .panel-slot.floating {
     position: fixed;
-    top: 0;
+    top: var(--titlebar-height);
     right: 0;
     bottom: var(--player-height);
     z-index: 25;
@@ -588,7 +597,7 @@
   .content {
     grid-area: content;
     overflow-y: auto;
-    padding: 0 var(--page-gutter) var(--space-7);
+    padding: var(--space-5) var(--page-gutter) var(--space-7);
   }
 
   /* Messages float above the page, bottom right, so they never push it down under the

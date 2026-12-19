@@ -2,6 +2,7 @@
   import { t } from "../lib/i18n.svelte";
   import { onMount } from "svelte";
   import Cover from "../components/Cover.svelte";
+  import { albumPin, pinEntry, pinStore } from "../lib/pins.svelte";
   import MediaTile from "../components/MediaTile.svelte";
   import Icon from "../components/Icon.svelte";
   import TrackList from "../components/TrackList.svelte";
@@ -72,6 +73,18 @@
       onLibraryChanged(() => void load()),
     ]);
     return () => void unlisten.then((u) => u.forEach((f) => f()));
+  });
+
+  // A pinned album picked in the sidebar.
+  $effect(() => {
+    const id = pinStore.albumToOpen;
+    if (id == null || !loaded) return;
+    pinStore.albumToOpen = null;
+    const album = albums.find((a) => a.id === id);
+    if (album) {
+      tab = "albums";
+      void openAlbum(album);
+    }
   });
 
   async function openAlbum(album: Album) {
@@ -234,6 +247,11 @@
             art={album.art}
             onopen={() => openAlbum(album)}
             onplay={() => play(player.playAlbum(album.id, 0))}
+            menu={() => [
+              { label: t("Play"), icon: "play", run: () => play(player.playAlbum(album.id, 0)) },
+              { label: t("Open"), icon: "forward", run: () => void openAlbum(album) },
+              pinEntry(albumPin(album)),
+            ]}
           />
         {/each}
       </div>

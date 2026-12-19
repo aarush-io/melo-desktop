@@ -12,6 +12,16 @@
 - **Back and Forward** through the screens and pages you opened, with Alt+Left and
   Alt+Right or the mouse's side buttons. Alt+1, 2 and 3 open Home, Search and Library.
 - **Command palette**: Ctrl+K finds anything Melo can do, or searches for what you typed.
+- **Melo's own title bar** across the top of the window: the mark, the sidebar button,
+  Back and Forward, the search field and the mini-player on the left; commands, history,
+  your account, a menu of the rest and the window buttons on the right. Drag it to move
+  the window and double-click it to maximize. macOS keeps its own window buttons.
+- **Pins**: pin albums, artists and playlists from YouTube Music, Spotify or this computer
+  to the sidebar. Click one to open it, drag them into order, right-click to unpin.
+- **Right-click menus** on songs, albums, artists and playlists: play next, add to queue,
+  start a radio, download, go to the artist or album, copy the link, pin.
+- Melo keeps a log of what you play, on this computer only, for Home's coming "Recently
+  played" and "Most played".
 
 ## 1.0.0
 

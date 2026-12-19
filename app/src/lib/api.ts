@@ -8,6 +8,9 @@ import {
   type CrashInfo,
   type Lyrics,
   type MeloLink,
+  type Pin,
+  type PinItem,
+  type Play,
   type UpdateInfo,
   type UpdateState,
   type Folder,
@@ -631,4 +634,48 @@ export async function addonPlay(rows: AddonRow[], action: YouTubeAction, start =
 
 export function onAddonsChanged(handler: () => void): Promise<UnlistenFn> {
   return isTauri() ? listen("addons://changed", () => handler()) : noop();
+}
+
+// Pins and the play log. Outside Melo's window (the UI in a browser) pins live in memory.
+
+let memoryPins: Pin[] = [];
+
+export async function pins(): Promise<Pin[]> {
+  return isTauri() ? invoke<Pin[]>("pins") : [...memoryPins];
+}
+
+export async function pin(key: string, item: PinItem): Promise<void> {
+  if (isTauri()) return invoke("pin", { key, item });
+  const at = memoryPins.findIndex((p) => p.key === key);
+  if (at >= 0) memoryPins[at] = { key, item };
+  else memoryPins = [...memoryPins, { key, item }];
+}
+
+export async function unpin(key: string): Promise<void> {
+  if (isTauri()) return invoke("unpin", { key });
+  memoryPins = memoryPins.filter((p) => p.key !== key);
+}
+
+export async function movePin(key: string, to: number): Promise<void> {
+  if (isTauri()) return invoke("move_pin", { key, to });
+  const from = memoryPins.findIndex((p) => p.key === key);
+  if (from < 0) return;
+  const [moved] = memoryPins.splice(from, 1);
+  if (moved) memoryPins.splice(Math.min(to, memoryPins.length), 0, moved);
+}
+
+export function onPinsChanged(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("pins://changed", () => handler()) : noop();
+}
+
+export async function recentPlays(limit: number): Promise<Play[]> {
+  return isTauri() ? invoke<Play[]>("recent_plays", { limit }) : [];
+}
+
+export async function mostPlayed(limit: number): Promise<Play[]> {
+  return isTauri() ? invoke<Play[]>("most_played", { limit }) : [];
+}
+
+export function onPlaysChanged(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("plays://changed", () => handler()) : noop();
 }

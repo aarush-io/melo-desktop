@@ -43,7 +43,7 @@
 <style>
   .stage {
     position: fixed;
-    inset: 0 0 var(--player-height) 0;
+    inset: var(--titlebar-height) 0 var(--player-height) 0;
     z-index: 30;
     display: flex;
     flex-direction: column;

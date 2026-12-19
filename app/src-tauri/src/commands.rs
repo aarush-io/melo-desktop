@@ -1447,3 +1447,84 @@ pub fn addon_play(
     let tracks = rows.iter().map(crate::addons::track_of).collect();
     hand_to_player(&app, tracks, start.unwrap_or(0), action);
 }
+
+// Pins and the play log.
+
+/// Tells every window the pins changed, so the sidebar and Home show the new list.
+fn pins_changed<R: Runtime>(app: &AppHandle<R>) {
+    use tauri::Emitter;
+    let _ = app.emit("pins://changed", ());
+}
+
+#[tauri::command]
+pub fn pins(state: State<'_, AppState>) -> CommandResult<Vec<melo_library::Pin>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.pins()?)
+}
+
+#[tauri::command]
+pub fn pin<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    key: String,
+    item: serde_json::Value,
+) -> CommandResult<()> {
+    state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .pin(&key, &item)?;
+    pins_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn unpin<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    key: String,
+) -> CommandResult<()> {
+    state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .unpin(&key)?;
+    pins_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn move_pin<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    key: String,
+    to: usize,
+) -> CommandResult<()> {
+    state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .move_pin(&key, to)?;
+    pins_changed(&app);
+    Ok(())
+}
+
+/// The songs played lately, each once, newest first.
+#[tauri::command]
+pub fn recent_plays(
+    state: State<'_, AppState>,
+    limit: usize,
+) -> CommandResult<Vec<melo_library::Play>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.recent_plays(limit.min(500))?)
+}
+
+/// The songs played most often.
+#[tauri::command]
+pub fn most_played(
+    state: State<'_, AppState>,
+    limit: usize,
+) -> CommandResult<Vec<melo_library::Play>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.most_played(limit.min(500))?)
+}
