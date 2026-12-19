@@ -293,7 +293,7 @@ fn opus_in_webm_decodes_to_the_tone() {
     assert!((990..=1010).contains(&length), "{length} ms");
     let mut left = Vec::new();
     while let Some(block) = decoder.next_block().unwrap() {
-        left.extend(block.chunks_exact(2).map(|f| f[0]));
+        left.extend(block.as_chunks::<2>().0.iter().map(|f| f[0]));
     }
     // About a second, with the encoder's pre-skip taken off.
     assert!(
