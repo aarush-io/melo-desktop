@@ -11,5 +11,21 @@ CREATE TABLE IF NOT EXISTS codes (
   system TEXT,
   -- When that computer last looked for a beta.
   last_seen TEXT,
-  revoked_at TEXT
+  revoked_at TEXT,
+  -- Codes the Discord bot hands out: who asked, and when the code lapses if it isn't used
+  -- to join by then. Codes made with admin.js have neither and never lapse.
+  discord_id TEXT,
+  expires_at TEXT,
+  -- When a bot code lapsed unused, and when the bot was told to take the tester role away.
+  lapsed_at TEXT,
+  role_removed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS codes_discord ON codes (discord_id);
+
+-- People who asked the bot for a code while all the beta's places were taken.
+CREATE TABLE IF NOT EXISTS waitlist (
+  discord_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
+  joined_at TEXT NOT NULL
 );

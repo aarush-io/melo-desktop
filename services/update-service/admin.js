@@ -74,10 +74,12 @@ switch (command) {
   }
   case "list": {
     const { codes } = await call("GET", "/admin/codes");
-    const shown = args.includes("--unused") ? codes.filter((c) => !c.used_at && !c.revoked_at) : codes;
+    const expired = (c) => !c.used_at && (c.lapsed_at || (c.expires_at && c.expires_at <= new Date().toISOString()));
+    const state = (c) => (c.revoked_at ? "turned off" : c.used_at ? "used" : expired(c) ? "expired" : "unused");
+    const shown = args.includes("--unused") ? codes.filter((c) => state(c) === "unused") : codes;
     const rows = shown.map((c) => [
       c.code,
-      c.revoked_at ? "turned off" : c.used_at ? "used" : "unused",
+      state(c),
       c.note,
       c.system ?? "",
       day(c.last_seen),

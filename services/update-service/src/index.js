@@ -13,11 +13,13 @@
 //   GET  /  and  POST /                 a page where a tester enters their code to download
 //   POST /get                           a download from that page
 //   GET|POST /admin/codes, POST /admin/note, POST /admin/revoke   for ADMIN_TOKEN only
+//   POST /bot/claim, POST /bot/sweep, GET /bot/status   for the Discord bot (BETA_BOT_TOKEN)
 //
-// Bindings (see wrangler.toml): DB (D1, schema.sql), BUILDS_REPO, and the secrets
-// GITHUB_TOKEN and ADMIN_TOKEN.
+// Bindings (see wrangler.toml): DB (D1, schema.sql), BUILDS_REPO, BETA_LIMIT,
+// CODE_EXPIRY_DAYS, and the secrets GITHUB_TOKEN, ADMIN_TOKEN and BETA_BOT_TOKEN.
 
 import { MARK_PATH, WORDMARK_PATH } from "./brand.js";
+import { bot } from "./bot.js";
 
 /** Letters and digits that can't be mistaken for one another: no I, L, O, U, 0 or 1. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
@@ -63,6 +65,7 @@ async function route(request, env) {
   if (path === "/" && method === "POST") return downloadPage(request, env);
   if (path === "/get" && method === "POST") return pageDownload(request, env);
   if (path.startsWith("/admin/")) return admin(request, env, path, method);
+  if (path.startsWith("/bot/")) return bot(request, env, path, method);
   return json({ error: "not found" }, 404);
 }
 
@@ -97,16 +100,16 @@ function newToken() {
     .replace(/=+$/, "");
 }
 
-async function sha256(text) {
+export async function sha256(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function now() {
+export function now() {
   return new Date().toISOString();
 }
 
-function bearer(request) {
+export function bearer(request) {
   const header = request.headers.get("Authorization") ?? "";
   const match = /^Bearer\s+(\S+)$/i.exec(header);
   return match ? match[1] : null;
@@ -122,16 +125,22 @@ async function activate(request, env) {
   // One statement, so two computers using the same code at once can't both win.
   const won = await env.DB.prepare(
     `UPDATE codes SET used_at = ?1, token_hash = ?2, system = ?3, last_seen = ?1
-     WHERE code = ?4 AND used_at IS NULL AND revoked_at IS NULL RETURNING code`,
+     WHERE code = ?4 AND used_at IS NULL AND revoked_at IS NULL
+       AND (expires_at IS NULL OR expires_at > ?1) RETURNING code`,
   )
     .bind(at, await sha256(token), system, code)
     .first();
   if (won) return json({ token });
-  const row = await env.DB.prepare("SELECT used_at, revoked_at FROM codes WHERE code = ?1")
+  const row = await env.DB.prepare(
+    "SELECT used_at, revoked_at, expires_at FROM codes WHERE code = ?1",
+  )
     .bind(code)
     .first();
   if (!row) return json({ error: "there is no such code" }, 404);
   if (row.revoked_at) return json({ error: "that code has been turned off" }, 403);
+  if (!row.used_at && row.expires_at && row.expires_at <= at) {
+    return json({ error: "that code has expired; ask the Melo bot for a new one" }, 403);
+  }
   return json({ error: "that code has already been used" }, 409);
 }
 
@@ -152,8 +161,11 @@ async function device(request, env) {
 async function liveCode(env, input) {
   const code = normalizeCode(input);
   if (!code) return null;
-  const row = await env.DB.prepare("SELECT code FROM codes WHERE code = ?1 AND revoked_at IS NULL")
-    .bind(code)
+  const row = await env.DB.prepare(
+    `SELECT code FROM codes WHERE code = ?1 AND revoked_at IS NULL
+       AND (used_at IS NOT NULL OR expires_at IS NULL OR expires_at > ?2)`,
+  )
+    .bind(code, now())
     .first();
   return row ? code : null;
 }
@@ -275,7 +287,7 @@ async function form(request) {
 async function downloadPage(request, env) {
   const { code: typed } = await form(request);
   const code = await liveCode(env, typed);
-  if (!code) return page(codeForm("That code isn't right, or it has been turned off."), 403);
+  if (!code) return page(codeForm("That code isn't right, has expired or has been turned off."), 403);
   const newest = await release(env);
   if (!newest) {
     return page(`
@@ -365,7 +377,7 @@ export function systemOf(request) {
 async function pageDownload(request, env) {
   const { code: typed, name } = await form(request);
   const code = await liveCode(env, typed);
-  if (!code) return page(codeForm("That code isn't right, or it has been turned off."), 403);
+  if (!code) return page(codeForm("That code isn't right, has expired or has been turned off."), 403);
   const file = asset(await release(env), name);
   if (!file || !INSTALLERS.some((k) => k.test.test(file.name))) {
     return page(`
@@ -512,11 +524,16 @@ function escape(text) {
 
 // Admin
 
-async function isAdmin(request, env) {
+function isAdmin(request, env) {
+  return holdsSecret(request, env.ADMIN_TOKEN);
+}
+
+/** Whether the request's bearer token is this secret. */
+export async function holdsSecret(request, secret) {
   const given = bearer(request);
-  if (!env.ADMIN_TOKEN || !given) return false;
+  if (!secret || !given) return false;
   // Compare hashes, so the time taken says nothing about the token.
-  const [a, b] = await Promise.all([sha256(given), sha256(env.ADMIN_TOKEN)]);
+  const [a, b] = await Promise.all([sha256(given), sha256(secret)]);
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
@@ -528,7 +545,8 @@ async function admin(request, env, path, method) {
 
   if (path === "/admin/codes" && method === "GET") {
     const { results } = await env.DB.prepare(
-      `SELECT code, note, created_at, used_at, system, last_seen, revoked_at
+      `SELECT code, note, created_at, used_at, system, last_seen, revoked_at, discord_id,
+              expires_at, lapsed_at
        FROM codes ORDER BY created_at, code`,
     ).all();
     return json({ codes: results });
@@ -580,7 +598,7 @@ async function admin(request, env, path, method) {
   return json({ error: "not found" }, 404);
 }
 
-function json(value, status = 200, headers = {}) {
+export function json(value, status = 200, headers = {}) {
   return new Response(JSON.stringify(value), {
     status,
     headers: { "Content-Type": "application/json", ...headers },
