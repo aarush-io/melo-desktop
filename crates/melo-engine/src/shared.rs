@@ -33,6 +33,8 @@ pub(crate) struct Shared {
     pub ended_seq: AtomicU64,
     pub ended_id: AtomicI64,
     pub underruns: AtomicU64,
+    pub eq: crate::eq::EqControl,
+    pub crossfade_ms: AtomicU32,
 }
 
 impl Shared {
@@ -48,6 +50,8 @@ impl Shared {
             ended_seq: AtomicU64::new(0),
             ended_id: AtomicI64::new(0),
             underruns: AtomicU64::new(0),
+            eq: crate::eq::EqControl::new(),
+            crossfade_ms: AtomicU32::new(0),
         }
     }
 

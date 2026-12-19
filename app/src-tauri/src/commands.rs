@@ -62,7 +62,7 @@ pub fn save_settings<R: Runtime>(
         settings.volume = (now.volume * 100.0).round() as u8;
         settings.shuffle = now.shuffle;
         settings.repeat = now.repeat;
-        playback.player.set_normalize(settings.normalize_volume);
+        crate::playback::apply_sound(&playback.player, &settings);
     }
     if let Some(discord) = app.try_state::<crate::discord::Discord>() {
         discord.set_enabled(settings.discord_presence);
@@ -789,6 +789,14 @@ mod tests {
         let info = call(&webview, "app_info", json!({}));
         assert!(info["schema_version"].as_i64().unwrap() >= 1);
         assert!(dir.path().join("data").join("melo.db").exists());
+    }
+}
+
+/// Lets the sound settings be heard while a slider moves, before they are saved.
+#[tauri::command]
+pub fn preview_sound(app: AppHandle, settings: Settings) {
+    if let Some(playback) = app.try_state::<crate::playback::Playback>() {
+        crate::playback::apply_sound(&playback.player, &settings);
     }
 }
 

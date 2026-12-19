@@ -124,6 +124,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::preview_sound,
             commands::spotify_session,
             commands::spotify_sign_in,
             commands::spotify_enter_code,

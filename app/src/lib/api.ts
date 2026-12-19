@@ -43,6 +43,11 @@ export async function getSettings(): Promise<Settings> {
   return invoke<Settings>("get_settings");
 }
 
+/** Lets sound settings be heard while a slider moves, without saving them. */
+export async function previewSound(settings: Settings): Promise<void> {
+  if (isTauri()) await invoke("preview_sound", { settings });
+}
+
 export async function saveSettings(settings: Settings): Promise<Settings> {
   if (!isTauri()) {
     browserSettings = { ...settings };

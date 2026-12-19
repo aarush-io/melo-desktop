@@ -9,6 +9,7 @@
 //! what it hears through [`EngineEvent`]s.
 
 mod decode;
+mod eq;
 mod loudness;
 mod opus;
 mod output;
@@ -26,11 +27,15 @@ use std::time::Duration;
 use crossbeam_channel::{Sender, bounded, unbounded};
 
 pub use decode::{Decoder, check_playable};
+pub use eq::{EQ_BANDS_HZ, EQ_MAX_DB, EqSettings};
 pub use loudness::{Loudness, analyze_loudness};
 pub use render::Renderer;
 
 use shared::Shared;
 use worker::{Cmd, Worker};
+
+/// The longest crossfade, in ms.
+pub const MAX_CROSSFADE_MS: u32 = 12_000;
 
 /// Blocks waiting for the device. At 48 kHz and typical packet sizes this is well over a second.
 const QUEUE_CHUNKS: usize = 48;
@@ -55,6 +60,9 @@ pub struct TrackSource {
     pub path: PathBuf,
     /// Loudness correction in dB, 0 for none.
     pub gain_db: f32,
+    /// The album, when known. Back-to-back songs from one album never crossfade, so an
+    /// album that runs from song to song keeps doing so.
+    pub album: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -197,6 +205,19 @@ impl Engine {
 
     pub fn position_ms(&self) -> u64 {
         self.shared.position_ms()
+    }
+
+    /// How long one song fades into the next, 0 for none. Songs still run on without a gap
+    /// when it's 0. Applies from the next change of song.
+    pub fn set_crossfade(&self, ms: u32) {
+        self.shared
+            .crossfade_ms
+            .store(ms.min(MAX_CROSSFADE_MS), Ordering::Relaxed);
+    }
+
+    /// Turns the equalizer on with these settings, or off with `None`. Heard at once.
+    pub fn set_equalizer(&self, eq: Option<EqSettings>) {
+        self.shared.eq.set(eq);
     }
 
     /// Whether a device is open and taking audio.

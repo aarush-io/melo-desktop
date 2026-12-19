@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender};
 
+use crate::eq::Equalizer;
 use crate::shared::{Chunk, ChunkKind, Shared};
 
 /// Feeds the output device. One exists per open output stream.
@@ -19,6 +20,7 @@ pub struct Renderer {
     cur: Option<Chunk>,
     /// Index into `cur.samples`.
     pos: usize,
+    eq: Equalizer,
 }
 
 impl Renderer {
@@ -29,6 +31,7 @@ impl Renderer {
             shared,
             cur: None,
             pos: 0,
+            eq: Equalizer::new(),
         }
     }
 
@@ -60,6 +63,10 @@ impl Renderer {
             self.drop_current();
         }
         let volume = self.shared.volume();
+        self.eq.update(
+            &self.shared.eq,
+            self.shared.out_rate.load(Ordering::Relaxed),
+        );
         let mut written = 0;
         while written < frames {
             if !self.ensure_chunk(epoch, wait) {
@@ -69,8 +76,11 @@ impl Renderer {
             let available = (chunk.samples.len() - self.pos) / 2;
             let take = available.min(frames - written);
             for i in 0..take {
-                let l = chunk.samples[self.pos + i * 2] * volume;
-                let r = chunk.samples[self.pos + i * 2 + 1] * volume;
+                let (l, r) = self.eq.process(
+                    chunk.samples[self.pos + i * 2],
+                    chunk.samples[self.pos + i * 2 + 1],
+                );
+                let (l, r) = (l * volume, r * volume);
                 let frame = &mut out[(written + i) * channels..(written + i + 1) * channels];
                 if channels == 1 {
                     frame[0] = ((l + r) * 0.5).clamp(-1.0, 1.0);

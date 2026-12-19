@@ -43,6 +43,26 @@ struct Deck {
     out_frame: u64,
 }
 
+impl Deck {
+    /// Output frames left before the end, when the file says how long it is.
+    fn frames_left(&self, out_rate: u32) -> Option<u64> {
+        let total = self.decoder.duration_ms()? * u64::from(out_rate) / 1000;
+        Some(total.saturating_sub(self.out_frame))
+    }
+}
+
+/// The song on its way out during a crossfade, mixed under the one coming in.
+struct Fade {
+    out: Deck,
+    /// Its decoded frames waiting to be mixed, interleaved stereo.
+    waiting: VecDeque<f32>,
+    /// It has no more audio.
+    drained: bool,
+    /// Frames the fade lasts, and frames already mixed.
+    length: u64,
+    done: u64,
+}
+
 pub(crate) struct Worker {
     cmd_rx: Receiver<Cmd>,
     chunk_tx: Sender<Chunk>,
@@ -56,6 +76,7 @@ pub(crate) struct Worker {
     /// need it back.
     previous: Option<(u64, TrackSource)>,
     pending: VecDeque<Chunk>,
+    fade: Option<Fade>,
     /// The epoch stamped on new chunks. It moves only when a command that replaces the audio
     /// is handled, so blocks decoded before that are still marked old.
     epoch: u64,
@@ -80,6 +101,7 @@ impl Worker {
             next: None,
             previous: None,
             pending: VecDeque::new(),
+            fade: None,
             epoch: 1,
         }
     }
@@ -178,6 +200,8 @@ impl Worker {
     fn flush(&mut self, epoch: u64) {
         self.epoch = self.epoch.max(epoch);
         self.pending.clear();
+        // A load, seek or stop ends a crossfade where it is.
+        self.fade = None;
     }
 
     fn open(&mut self, source: TrackSource, seq: u64, start_ms: u64) -> Option<Deck> {
@@ -246,36 +270,22 @@ impl Worker {
         }
     }
 
-    /// Decodes one block of the current deck, moving to the next deck at the end.
+    /// Decodes one block of the current deck, moving to the next deck at the end, or
+    /// fading into it when a crossfade is set.
     fn produce(&mut self) {
+        self.maybe_start_fade();
         let mut buf = self.recycle_rx.try_recv().unwrap_or_default();
         buf.clear();
         let epoch = self.epoch;
+        let events = self.events.clone();
         let Some(deck) = self.current.as_mut() else {
             return;
         };
-        let finished = match deck.decoder.next_block() {
-            Ok(Some(block)) => {
-                deck.resampler.push(block, &mut buf);
-                false
-            }
-            Ok(None) => {
-                deck.resampler.finish(&mut buf);
-                true
-            }
-            Err(e) => {
-                tracing::warn!(track = deck.source.id, error = %e, "decoding stopped early");
-                (self.events)(EngineEvent::TrackFailed {
-                    id: deck.source.id,
-                    message: e.to_string(),
-                });
-                deck.resampler.finish(&mut buf);
-                true
-            }
-        };
-        if deck.gain != 1.0 {
-            for s in &mut buf {
-                *s *= deck.gain;
+        let finished = decode_block(deck, &mut buf, &events);
+        if let Some(fade) = self.fade.as_mut() {
+            mix_fade(fade, &mut buf, &events);
+            if fade.done >= fade.length || (fade.drained && fade.waiting.is_empty()) {
+                self.fade = None;
             }
         }
         if !buf.is_empty() {
@@ -291,6 +301,7 @@ impl Worker {
             deck.out_frame += frames;
         }
         if finished {
+            self.fade = None;
             let done = self.current.take().expect("current deck was checked above");
             self.previous = Some((done.seq, done.source.clone()));
             match self.next.take() {
@@ -310,6 +321,96 @@ impl Worker {
             }
         }
     }
+
+    /// Starts fading into the next song once the current one is within the crossfade of its
+    /// end. From then on the next song is the one playing, with the old one under it.
+    fn maybe_start_fade(&mut self) {
+        let fade_ms = self.shared.crossfade_ms.load(Ordering::Relaxed);
+        if fade_ms == 0 || self.fade.is_some() {
+            return;
+        }
+        let (Some(current), Some(next)) = (self.current.as_ref(), self.next.as_ref()) else {
+            return;
+        };
+        if current.source.album.is_some() && current.source.album == next.source.album {
+            return;
+        }
+        let out_rate = self.out_rate();
+        let fade_frames = u64::from(fade_ms) * u64::from(out_rate) / 1000;
+        let Some(left) = current.frames_left(out_rate) else {
+            return;
+        };
+        if left > fade_frames {
+            return;
+        }
+        let out = self.current.take().expect("checked above");
+        let next = self.next.take().expect("checked above");
+        let id = next.source.id;
+        self.current = Some(next);
+        self.previous = None;
+        self.fade = Some(Fade {
+            out,
+            waiting: VecDeque::new(),
+            drained: false,
+            length: left.max(1),
+            done: 0,
+        });
+        (self.events)(EngineEvent::NextTaken { id });
+    }
+}
+
+/// Decodes one block of `deck` into `buf`, resampled and with its gain. Returns whether the
+/// deck has finished.
+fn decode_block(deck: &mut Deck, buf: &mut Vec<f32>, events: &EventSink) -> bool {
+    let finished = match deck.decoder.next_block() {
+        Ok(Some(block)) => {
+            deck.resampler.push(block, buf);
+            false
+        }
+        Ok(None) => {
+            deck.resampler.finish(buf);
+            true
+        }
+        Err(e) => {
+            tracing::warn!(track = deck.source.id, error = %e, "decoding stopped early");
+            events(EngineEvent::TrackFailed {
+                id: deck.source.id,
+                message: e.to_string(),
+            });
+            deck.resampler.finish(buf);
+            true
+        }
+    };
+    if deck.gain != 1.0 {
+        for s in buf.iter_mut() {
+            *s *= deck.gain;
+        }
+    }
+    finished
+}
+
+/// Mixes the outgoing song under `buf`, the incoming one, along equal-power curves, so the
+/// loudness holds steady through the fade.
+fn mix_fade(fade: &mut Fade, buf: &mut [f32], events: &EventSink) {
+    let frames = buf.len() / 2;
+    let mut scratch = Vec::new();
+    while fade.waiting.len() < frames * 2 && !fade.drained {
+        scratch.clear();
+        fade.drained = decode_block(&mut fade.out, &mut scratch, events);
+        fade.waiting.extend(scratch.iter().copied());
+    }
+    for i in 0..frames {
+        let at = (fade.done + i as u64).min(fade.length) as f32 / fade.length as f32;
+        let angle = at * std::f32::consts::FRAC_PI_2;
+        let (gain_out, gain_in) = (angle.cos(), angle.sin());
+        let (l, r) = match (fade.waiting.pop_front(), fade.waiting.pop_front()) {
+            (Some(l), Some(r)) if at < 1.0 => (l * gain_out, r * gain_out),
+            _ => (0.0, 0.0),
+        };
+        buf[i * 2] = buf[i * 2] * gain_in + l;
+        buf[i * 2 + 1] = buf[i * 2 + 1] * gain_in + r;
+    }
+    fade.done += frames as u64;
 }
 
 pub(crate) fn db_to_gain(db: f32) -> f32 {
