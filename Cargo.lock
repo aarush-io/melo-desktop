@@ -2585,7 +2585,7 @@ dependencies = [
 
 [[package]]
 name = "melo-addons"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "melo-net",
  "melo-stream",
@@ -2597,7 +2597,7 @@ dependencies = [
 
 [[package]]
 name = "melo-backup"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "melo-models",
  "serde_json",
@@ -2605,7 +2605,7 @@ dependencies = [
 
 [[package]]
 name = "melo-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chacha20poly1305",
  "crossbeam-channel",
@@ -2644,7 +2644,7 @@ dependencies = [
 
 [[package]]
 name = "melo-engine"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "audioadapter-buffers",
  "cpal",
@@ -2663,7 +2663,7 @@ dependencies = [
 
 [[package]]
 name = "melo-library"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "lofty",
@@ -2680,7 +2680,7 @@ dependencies = [
 
 [[package]]
 name = "melo-lyrics"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "melo-models",
  "melo-net",
@@ -2691,7 +2691,7 @@ dependencies = [
 
 [[package]]
 name = "melo-models"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2699,7 +2699,7 @@ dependencies = [
 
 [[package]]
 name = "melo-net"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "melo-models",
  "rustls",
@@ -2712,7 +2712,7 @@ dependencies = [
 
 [[package]]
 name = "melo-player"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
  "hound",
@@ -2724,7 +2724,7 @@ dependencies = [
 
 [[package]]
 name = "melo-scrobble"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "md-5",
  "melo-net",
@@ -2737,7 +2737,7 @@ dependencies = [
 
 [[package]]
 name = "melo-spotify"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "melo-models",
  "melo-net",
@@ -2750,14 +2750,14 @@ dependencies = [
 
 [[package]]
 name = "melo-stream"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "melo-together"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "melo-net",
  "rustls",
@@ -2772,7 +2772,7 @@ dependencies = [
 
 [[package]]
 name = "melo-youtube"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "melo-engine",
  "melo-models",

@@ -2,7 +2,7 @@
 
 Melo for Windows, macOS and Linux, built on a Rust core with a Tauri shell.
 
-This is the desktop sibling of [Melo for Android](https://github.com/aarush-io/melo). It is early work: it plays your own music and YouTube Music, with synced lyrics.
+This is the desktop sibling of [Melo for Android](https://github.com/aarush-io/melo). It plays your own music, YouTube Music and Spotify, with synced lyrics, an equalizer, downloads for offline listening, Melo Together rooms, scrobbling, add-ons and backups that move to and from the Android app. The UI is in English, German, Spanish, French, Italian and Brazilian Portuguese.
 
 ## Layout
 
@@ -10,18 +10,25 @@ This is the desktop sibling of [Melo for Android](https://github.com/aarush-io/m
 crates/
   melo-models/    shared types with no platform code
   melo-library/   SQLite storage: migrations, settings and the music library
-  melo-engine/    decoding and gapless playback
+  melo-engine/    decoding, gapless playback, crossfade, the equalizer and output
   melo-stream/    reading a song file while it is still downloading
   melo-player/    the queue, shuffle and repeat
   melo-youtube/   YouTube Music search, pages and audio
+  melo-spotify/   Spotify sign-in, library and matching songs to YouTube Music
   melo-lyrics/    synced lyrics from LRCLIB
   melo-net/       Melo's own web services and the shared HTTP client
+  melo-together/  Melo Together rooms
+  melo-scrobble/  Last.fm, Libre.fm and ListenBrainz
+  melo-addons/    add-on search and Direct Source Stream
+  melo-backup/    backups in the Android app's format
 app/              Svelte 5 + TypeScript UI, built with Vite
   src/styles/     design tokens (tokens.css) and base styles
+  src/locales/    translations, keyed by the English text
   src-tauri/      the Tauri v2 shell: IPC commands, logging, app state
+packaging/        Flatpak and winget manifests
 ```
 
-All logic lives in the `crates/` workspace, which never imports Tauri. The shell only turns UI calls into core calls and core events into UI updates. More crates (`melo-spotify`, `melo-analysis`, `melo-os`) arrive with the milestones that need them.
+All logic lives in the `crates/` workspace, which never imports Tauri. The shell only turns UI calls into core calls and core events into UI updates.
 
 ## Getting started
 
