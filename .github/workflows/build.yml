@@ -3,13 +3,11 @@
 # signed packages for version tags.
 #
 # Packages take the longest of all checks, so pull requests build them only when they
-# change how Melo is packaged. Every merge to main builds them, and anyone with access can
-# start a build from the Actions tab.
+# change how Melo is packaged, and merges to main don't build them: release tags do. Anyone
+# with access can start a build from the Actions tab.
 name: Build
 
 on:
-  push:
-    branches: [main]
   pull_request:
     paths:
       - Cargo.toml
