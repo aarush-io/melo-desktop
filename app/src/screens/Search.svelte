@@ -12,16 +12,6 @@
   import SongRow from "../components/youtube/SongRow.svelte";
   import type { AddonRow, YouTubeSong } from "../lib/types";
 
-  /** Bumped by the app to put the cursor in the search box. */
-  let { focus = 0 }: { focus?: number } = $props();
-
-  let input: HTMLInputElement | undefined = $state();
-  $effect(() => {
-    void focus;
-    input?.focus();
-    input?.select();
-  });
-
   const youtubeTabs: { id: SearchTab; label: string }[] = [
     { id: "all", label: "All" },
     { id: "songs", label: "Songs" },
@@ -57,46 +47,6 @@
     };
   }
 
-  /** The suggestion picked with the arrow keys, or -1 for what was typed. */
-  let picked = $state(-1);
-  let suggestTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function oninput() {
-    picked = -1;
-    clearTimeout(suggestTimer);
-    suggestTimer = setTimeout(() => void s.suggest(s.query), 150);
-  }
-
-  function submit(e: SubmitEvent) {
-    e.preventDefault();
-    clearTimeout(suggestTimer);
-    const query = picked >= 0 ? (s.suggestions[picked] ?? s.query) : s.query;
-    picked = -1;
-    s.clearSuggestions();
-    void s.search(query);
-  }
-
-  function onkeydown(e: KeyboardEvent) {
-    if (s.suggestions.length === 0) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      picked = Math.min(s.suggestions.length - 1, picked + 1);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      picked = Math.max(-1, picked - 1);
-    } else if (e.key === "Escape") {
-      s.clearSuggestions();
-      picked = -1;
-    }
-  }
-
-  function choose(suggestion: string) {
-    clearTimeout(suggestTimer);
-    s.clearSuggestions();
-    picked = -1;
-    void s.search(suggestion);
-  }
-
   function pickTab(tab: SearchTab) {
     if (s.searched) void s.search(s.searched, tab);
     else s.tab = tab;
@@ -118,40 +68,6 @@
     <SpotifyPlaylistView page={spotify.open} back={t("Search")} />
   {:else}
   <header class="screen-head"><h1>{t("Search")}</h1></header>
-  <form class="box" onsubmit={submit} role="search">
-    <Icon name="search" size={20} />
-    <input
-      bind:this={input}
-      bind:value={s.query}
-      {oninput}
-      {onkeydown}
-      onblur={() => setTimeout(() => s.clearSuggestions(), 150)}
-      type="search"
-      placeholder={t("Search songs, albums, artists and playlists")}
-      aria-label={t("Search YouTube Music")}
-      aria-autocomplete="list"
-      autocomplete="off"
-      spellcheck="false"
-    />
-    {#if s.searching}
-      <span class="spinner" aria-label={t("Searching")}></span>
-    {/if}
-    {#if s.suggestions.length > 0}
-      <ul class="suggestions" role="listbox" aria-label={t("Suggestions")}>
-        {#each s.suggestions as suggestion, i (suggestion)}
-          <li role="option" aria-selected={picked === i}>
-            <button
-              type="button"
-              class:picked={picked === i}
-              onmousedown={(e) => e.preventDefault()}
-              onclick={() => choose(suggestion)}
-              ><Icon name="search" size={16} /> {suggestion}</button
-            >
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </form>
 
   <div class="tab-strip" role="tablist">
     {#each tabs as entry (entry.id)}
@@ -246,72 +162,6 @@
 </section>
 
 <style>
-  .box {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: 0 var(--space-4);
-    height: 48px;
-    border-radius: var(--radius-pill);
-    background: var(--surface-2);
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-  }
-
-  .box:focus-within {
-    border-color: var(--accent);
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: var(--text-md);
-  }
-
-  input::-webkit-search-cancel-button {
-    display: none;
-  }
-
-  .suggestions {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    right: 0;
-    z-index: 5;
-    margin: 0;
-    padding: var(--space-1);
-    list-style: none;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--surface-1);
-    box-shadow: var(--shadow-1);
-  }
-
-  .suggestions button {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    width: 100%;
-    padding: var(--space-2) var(--space-3);
-    border: none;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-primary);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .suggestions button:hover,
-  .suggestions button.picked {
-    background: var(--surface-2);
-  }
-
   .results {
     display: flex;
     flex-direction: column;
