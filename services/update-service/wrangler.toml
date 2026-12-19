@@ -12,7 +12,7 @@ BUILDS_REPO = "aarush-io/melo-builds"
 binding = "DB"
 database_name = "melo-updates"
 # Replace with the id that `npx wrangler d1 create melo-updates` prints.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "33e87c09-75ce-41ba-b9ec-55a6efb82913"
 
 # Secrets, set with `npx wrangler secret put NAME` and never written here:
 #   GITHUB_TOKEN  a fine-grained token that can only read melo-builds' contents
