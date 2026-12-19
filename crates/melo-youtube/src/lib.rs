@@ -95,6 +95,15 @@ const AUDIO_EXTENSIONS: [&str; 2] = ["m4a", "webm"];
 /// Opens a downloaded file the way the player will, and says why it can't play it.
 pub type PlayableCheck = Box<dyn Fn(&Path) -> std::result::Result<(), String> + Send + Sync>;
 
+/// Which of YouTube's clients to ask for a song's stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Route {
+    /// The clients whose addresses work as they come.
+    Plain,
+    /// The TV app, whose addresses have to be unscrambled first.
+    Tv,
+}
+
 /// One song being fetched: who hears how far it has got, whether it was cancelled, and
 /// where it goes once it can start playing (and whether it has gone).
 struct Job<'a> {
@@ -399,11 +408,23 @@ impl YouTube {
             }
         }
 
-        let (loudness_db, path) = match self.download_any(video_id, quality, &base, &job) {
-            Ok(found) => found,
-            Err(e) if !e.worth_another_try(&job) => return Err(e),
-            Err(e) => self.download_alternative(video_id, quality, &base, &job, e)?,
-        };
+        // Quickest first: the plain clients, then the song under another video through them,
+        // and only then the TV app, whose addresses take a few seconds to unscramble.
+        let (loudness_db, path) =
+            match self.download_any(video_id, quality, &base, &job, Route::Plain) {
+                Ok(found) => found,
+                Err(e) if !e.worth_another_try(&job) => return Err(e),
+                Err(refused) => match self.download_alternative(video_id, quality, &base, &job)? {
+                    Some(found) => found,
+                    None => self
+                        .download_any(video_id, quality, &base, &job, Route::Tv)
+                        .map_err(|tv| match tv {
+                            // The plain clients' refusal says more than a bare "no stream".
+                            Error::NoStream(_) => refused,
+                            tv => tv,
+                        })?,
+                },
+            };
         if let Some(db) = loudness_db {
             let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
         }
@@ -421,8 +442,7 @@ impl YouTube {
         quality: Quality,
         base: &Path,
         job: &Job<'_>,
-        refused: Error,
-    ) -> Result<(Option<f32>, PathBuf)> {
+    ) -> Result<Option<(Option<f32>, PathBuf)>> {
         let mut tried = vec![video_id.to_string()];
         // Asked one at a time, so the second is only asked when the first doesn't help.
         let song_version = || {
@@ -441,28 +461,34 @@ impl YouTube {
                 }
             };
             info!(video_id, %alternative, "trying another version of the song");
-            match self.download_any(&alternative, quality, base, job) {
-                Ok(found) => return Ok(found),
+            match self.download_any(&alternative, quality, base, job, Route::Plain) {
+                Ok(found) => return Ok(Some(found)),
                 Err(e) if !e.worth_another_try(job) => return Err(e),
                 Err(e) => warn!(video_id, %alternative, error = %e, "the other version failed too"),
             }
             tried.push(alternative);
         }
-        Err(refused)
+        Ok(None)
     }
 
     /// Downloads the song next to `base` (with the extension its stream needs) through the
-    /// first client that gives a stream Melo can play. Returns its loudness and where it is.
+    /// first client on `route` that gives a stream Melo can play. Returns its loudness and
+    /// where it is.
     fn download_any(
         &self,
         video_id: &str,
         quality: Quality,
         base: &Path,
         job: &Job<'_>,
+        route: Route,
     ) -> Result<(Option<f32>, PathBuf)> {
         let visitor = self.web_config().visitor_data;
         let mut failures = Vec::new();
-        for client in stream::CLIENTS {
+        let plain = match route {
+            Route::Plain => stream::CLIENTS,
+            Route::Tv => &[],
+        };
+        for client in plain {
             let attempt = stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
                 .and_then(|mut info| {
                     info.formats.retain(|f| f.scrambled.is_none());
@@ -498,14 +524,14 @@ impl YouTube {
         }
         // The TV app answers for songs the others refuse, such as age-restricted ones for a
         // signed-in account, but its addresses have to be unscrambled first.
-        match self.tv_audio(video_id, quality, base, job) {
-            Ok(found) => return Ok(found),
-            Err(e) if !e.worth_another_try(job) => return Err(e),
-            Err(e) => {
-                warn!(video_id, client = stream::TV.name, error = %e, "no stream from the TV app");
-                // A refusal that only the signed-in TV app gives, such as "sign in to confirm
-                // your age", is the most useful answer when the others only refused too.
-                failures.push((stream::TV.name, e));
+        if route == Route::Tv {
+            match self.tv_audio(video_id, quality, base, job) {
+                Ok(found) => return Ok(found),
+                Err(e) if !e.worth_another_try(job) => return Err(e),
+                Err(e) => {
+                    warn!(video_id, client = stream::TV.name, error = %e, "no stream from the TV app");
+                    failures.push((stream::TV.name, e));
+                }
             }
         }
         // Age-restricted songs only play for a signed-in account that YouTube knows is old
