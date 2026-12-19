@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>in.melo.Melo</id>
+  <name>Melo</name>
+  <summary>Play YouTube Music, Spotify and your own files in one player</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="io.github.aarush-io">
+    <name>Aarush</name>
+  </developer>
+  <description>
+    <p>
+      Melo is a music player for your own files, YouTube Music and Spotify, with synced
+      lyrics, an equalizer, downloads for offline listening and Melo Together, which lets
+      friends listen at the same moment on phones and computers.
+    </p>
+    <p>
+      Songs play in Melo's own player, with no ads. Backups move between Melo on the
+      computer and Melo for Android.
+    </p>
+  </description>
+  <launchable type="desktop-id">in.melo.Melo.desktop</launchable>
+  <url type="homepage">https://github.com/aarush-io/melo-desktop</url>
+  <url type="bugtracker">https://github.com/aarush-io/melo-desktop/issues</url>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Player</category>
+  </categories>
+  <provides>
+    <binary>melo</binary>
+  </provides>
+  <releases>
+    <release version="1.0.0" date="2026-12-19"/>
+  </releases>
+</component>

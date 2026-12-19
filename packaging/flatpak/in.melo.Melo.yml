@@ -1,0 +1,49 @@
+# Flatpak for Melo, built from the release's .deb. `update.sh <version>` fills in the
+# version's download and checksum below; build it with
+#   flatpak-builder --user --install --force-clean build in.melo.Melo.yml
+id: in.melo.Melo
+runtime: org.gnome.Platform
+runtime-version: "50"
+sdk: org.gnome.Sdk
+command: melo
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  - --share=network
+  - --socket=pulseaudio
+  # Music folders the listener adds, and where downloads and backups are saved.
+  - --filesystem=xdg-music
+  - --filesystem=xdg-download
+  # Tray icon, media keys and Discord presence.
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=org.mpris.MediaPlayer2.in.melo
+  - --own-name=in.melo.SingleInstance
+  - --filesystem=xdg-run/discord-ipc-0
+  # Accounts are kept in the system keyring.
+  - --talk-name=org.freedesktop.secrets
+
+modules:
+  - name: melo
+    buildsystem: simple
+    sources:
+      - type: file
+        dest-filename: melo.deb
+        url: https://github.com/aarush-io/melo-desktop/releases/download/v1.0.0/Melo_1.0.0_amd64.deb
+        sha256: 0000000000000000000000000000000000000000000000000000000000000000
+        only-arches: [x86_64]
+      - type: file
+        path: ../linux/in.melo.Melo.metainfo.xml
+    build-commands:
+      - ar -x melo.deb
+      - tar -xf data.tar.gz
+      - install -Dm755 usr/bin/melo /app/bin/melo
+      - |
+        for size in 32x32 128x128 256x256@2; do
+          src="usr/share/icons/hicolor/$size/apps/melo.png"
+          [ -f "$src" ] && install -Dm644 "$src" "/app/share/icons/hicolor/$size/apps/in.melo.Melo.png"
+        done
+      - install -Dm644 usr/share/applications/Melo.desktop /app/share/applications/in.melo.Melo.desktop
+      - desktop-file-edit --set-icon=in.melo.Melo /app/share/applications/in.melo.Melo.desktop
+      - install -Dm644 in.melo.Melo.metainfo.xml /app/share/metainfo/in.melo.Melo.metainfo.xml
