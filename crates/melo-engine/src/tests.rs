@@ -260,3 +260,15 @@ fn loudness_of_a_known_tone() {
         l.integrated_lufs
     );
 }
+
+#[test]
+fn a_file_the_engine_can_decode_passes_the_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let good = dir.path().join("tone.wav");
+    write_tone(&good, RATE, 0, RATE as u64);
+    assert!(check_playable(&good).is_ok());
+
+    let bad = dir.path().join("not-audio.m4a");
+    std::fs::write(&bad, b"this is not audio at all").unwrap();
+    assert!(check_playable(&bad).is_err());
+}

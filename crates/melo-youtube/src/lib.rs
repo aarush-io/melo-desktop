@@ -18,8 +18,8 @@ pub mod stream;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
 use melo_models::{
@@ -85,7 +85,12 @@ pub struct YouTube {
     audio_dir: PathBuf,
     /// The cache is trimmed back to this after each download.
     cache_limit: u64,
+    /// Says whether a downloaded file actually plays: see [`YouTube::set_playable_check`].
+    playable: OnceLock<PlayableCheck>,
 }
+
+/// Opens a downloaded file the way the player will, and says why it can't play it.
+pub type PlayableCheck = Box<dyn Fn(&Path) -> std::result::Result<(), String> + Send + Sync>;
 
 impl YouTube {
     /// `audio_dir` is where downloaded songs are kept, up to `cache_limit` bytes.
@@ -97,7 +102,29 @@ impl YouTube {
             auth: Mutex::new(None),
             audio_dir,
             cache_limit,
+            playable: OnceLock::new(),
         }
+    }
+
+    /// Sets the check run on every song before it's handed over. A stream YouTube labels as
+    /// plain AAC can still turn out to be one the engine can't decode; with this, such a file
+    /// is deleted and the next client, or another version of the song, is tried instead of
+    /// the song failing (and failing again from the cache every time after).
+    pub fn set_playable_check(&self, check: PlayableCheck) {
+        let _ = self.playable.set(check);
+    }
+
+    /// Runs the playable check on a file just saved or found in the cache. A file that fails
+    /// it is deleted.
+    fn verify(&self, path: &Path) -> Result<()> {
+        let Some(check) = self.playable.get() else {
+            return Ok(());
+        };
+        check(path).map_err(|reason| {
+            let _ = fs::remove_file(path);
+            let _ = fs::remove_file(path.with_extension("json"));
+            Error::NoStream(format!("the stream it gave won't decode: {reason}"))
+        })
     }
 
     /// Signs in, or out with `None`. Every request after this uses the session.
@@ -291,11 +318,17 @@ impl YouTube {
         let path = self.audio_dir.join(format!("{video_id}.m4a"));
         let meta_path = path.with_extension("json");
         if path.is_file() {
-            touch(&path);
-            return Ok(Audio {
-                loudness_db: read_loudness(&meta_path),
-                path,
-            });
+            match self.verify(&path) {
+                Ok(()) => {
+                    touch(&path);
+                    return Ok(Audio {
+                        loudness_db: read_loudness(&meta_path),
+                        path,
+                    });
+                }
+                // A file an earlier version saved that won't play: fetch it again.
+                Err(e) => warn!(video_id, error = %e, "dropped a cached song that won't play"),
+            }
         }
 
         let loudness_db = match self.download_any(video_id, quality, &path, progress, cancel) {
@@ -386,6 +419,7 @@ impl YouTube {
                         bytes,
                         "YouTube audio downloaded"
                     );
+                    self.verify(path)?;
                     Ok(info.loudness_db)
                 });
             match attempt {
@@ -399,7 +433,10 @@ impl YouTube {
         }
         // The TV app answers for songs the others refuse, such as age-restricted ones for a
         // signed-in account, but its addresses have to be unscrambled first.
-        match self.tv_audio(video_id, quality, path, progress, cancel) {
+        match self
+            .tv_audio(video_id, quality, path, progress, cancel)
+            .and_then(|loudness_db| self.verify(path).map(|()| loudness_db))
+        {
             Ok(loudness_db) => return Ok(loudness_db),
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => {

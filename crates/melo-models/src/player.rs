@@ -49,6 +49,9 @@ pub struct PlayerState {
     pub queue_len: usize,
     /// Set when the last thing that went wrong is worth showing.
     pub error: Option<String>,
+    /// Goes up each time something goes wrong, so the same message twice still shows twice.
+    #[serde(default)]
+    pub error_id: u64,
     /// The current track is being fetched before it can play, as a YouTube song is.
     #[serde(default)]
     pub loading: bool,

@@ -11,11 +11,14 @@
     panel,
     onpanel,
     onexpand,
+    stage = false,
   }: {
     panel: Panel | null;
+    /** The full-screen view is open: the cover button closes it. */
+    stage?: boolean;
     /** Opens a side panel, or closes it if it is the one open. */
     onpanel: (panel: Panel) => void;
-    /** Opens the full-screen view of the song playing. */
+    /** Opens the full-screen view of the song playing, or closes it. */
     onexpand: () => void;
   } = $props();
 
@@ -65,9 +68,15 @@
 <footer class="player" aria-label="Player">
   <div class="now">
     {#if track}
-      <button class="art" title="Show the song full screen" onclick={onexpand}>
+      <button
+        class="art"
+        class:open={stage}
+        title={stage ? "Close full screen (Esc)" : "Show the song full screen"}
+        aria-pressed={stage}
+        onclick={onexpand}
+      >
         <Cover art={track.art} url={track.art_url} size={52} label={track.album ?? ""} />
-        <span class="art-expand"><Icon name="expand" size={18} /></span>
+        <span class="art-expand"><Icon name={stage ? "collapse" : "expand"} size={18} /></span>
       </button>
       <div class="meta">
         <span class="title" title={track.title}>{track.title}</span>
@@ -204,7 +213,8 @@
   }
 
   .art:hover .art-expand,
-  .art:focus-visible .art-expand {
+  .art:focus-visible .art-expand,
+  .art.open .art-expand {
     opacity: 1;
   }
 

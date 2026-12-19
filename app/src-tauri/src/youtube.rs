@@ -37,8 +37,14 @@ struct Progress<'a> {
 
 impl YouTubeService {
     pub fn new(cache_dir: PathBuf, art_dir: PathBuf, data_dir: &std::path::Path) -> Self {
+        let yt = YouTube::new(cache_dir, CACHE_LIMIT);
+        // Every song is opened the way the player will open it before it's handed over, so a
+        // stream the engine can't decode is swapped for another instead of failing to play.
+        yt.set_playable_check(Box::new(|path| {
+            melo_engine::check_playable(path).map_err(|e| e.to_string())
+        }));
         Self {
-            yt: Arc::new(YouTube::new(cache_dir, CACHE_LIMIT)),
+            yt: Arc::new(yt),
             store: SessionStore::new(data_dir),
             art_dir,
         }

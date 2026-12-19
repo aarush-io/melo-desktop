@@ -74,7 +74,9 @@
     z-index: 1;
     display: flex;
     flex: none;
-    padding: var(--space-6) var(--space-6) var(--space-3);
+    /* Maximised on Windows, the system title bar can overlap the top of the page, so the
+       button keeps well clear of it. The cover in the player bar closes this view too. */
+    padding: calc(var(--space-7) + env(titlebar-area-height, 0px)) var(--space-6) var(--space-3);
   }
 
   .close {

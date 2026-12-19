@@ -124,7 +124,7 @@ pub struct Scrambled {
     pub sp: String,
 }
 
-/// An audio stream YouTube offered: audio only, or a small video file with AAC sound in it.
+/// An audio-only stream YouTube offered.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioFormat {
     pub itag: u32,
@@ -138,19 +138,14 @@ pub struct AudioFormat {
     pub default_track: bool,
     /// Set when `url` only works once a scrambled signature is undone and added to it.
     pub scrambled: Option<Scrambled>,
-    /// A video file with the sound in it (itag 18, 360p with about 96 kbps AAC). Several
-    /// times bigger for worse sound, so only used when nothing else plays; the engine reads
-    /// its sound track and skips the picture.
-    pub muxed: bool,
 }
 
 impl AudioFormat {
-    /// AAC in MP4, which Melo's engine decodes. YouTube's Opus streams need an Opus decoder
-    /// the engine doesn't have yet.
+    /// Plain (LC) AAC in MP4, which Melo's engine decodes. HE-AAC (`mp4a.40.5`, as in the
+    /// lowest-quality stream) needs a decoder the engine doesn't have, and so do YouTube's
+    /// Opus streams.
     pub fn is_playable(&self) -> bool {
-        let mp4 = self.mime_type.starts_with("audio/mp4")
-            || (self.muxed && self.mime_type.starts_with("video/mp4"));
-        mp4 && self.mime_type.contains("mp4a")
+        self.mime_type.starts_with("audio/mp4") && self.mime_type.contains("mp4a.40.2")
     }
 }
 
@@ -189,7 +184,8 @@ impl PlayerInfo {
 /// How good a stream to pick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quality {
-    /// About 48 kbps.
+    /// The smallest plain-AAC stream. YouTube's 48 kbps one is HE-AAC, which the engine
+    /// can't decode, so this is usually the 128 kbps one.
     Low,
     /// About 128 kbps.
     Normal,
@@ -298,13 +294,6 @@ pub fn parse_player(root: &Value) -> Result<PlayerInfo> {
         .into_iter()
         .flatten()
         .filter_map(parse_format)
-        .chain(
-            streaming["formats"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(parse_muxed),
-        )
         .collect();
     let loudness_db = root["playerConfig"]["audioConfig"]["loudnessDb"]
         .as_f64()
@@ -347,17 +336,6 @@ fn describe_format(f: &Value) -> Option<String> {
     Some(format!("{itag} {mime}{address}"))
 }
 
-/// A video file with sound, from the reply's `formats` list.
-fn parse_muxed(f: &Value) -> Option<AudioFormat> {
-    let mime_type = f["mimeType"].as_str()?;
-    if !(mime_type.starts_with("video/mp4") && mime_type.contains("mp4a")) {
-        return None;
-    }
-    let mut format = read_format(f, mime_type)?;
-    format.muxed = true;
-    Some(format)
-}
-
 fn parse_format(f: &Value) -> Option<AudioFormat> {
     let mime_type = f["mimeType"].as_str()?;
     if !mime_type.starts_with("audio/") {
@@ -398,7 +376,6 @@ fn read_format(f: &Value, mime_type: &str) -> Option<AudioFormat> {
         drc: f["isDrc"].as_bool().unwrap_or(false),
         default_track: f["audioTrack"]["audioIsDefault"].as_bool().unwrap_or(true),
         scrambled,
-        muxed: false,
     })
 }
 
@@ -499,9 +476,6 @@ pub fn choose(formats: &[AudioFormat], quality: Quality) -> Option<&AudioFormat>
         .iter()
         .filter(|f| f.is_playable() && !f.drc)
         .collect();
-    if usable.iter().any(|f| !f.muxed) {
-        usable.retain(|f| !f.muxed);
-    }
     if usable.iter().any(|f| f.default_track) {
         usable.retain(|f| f.default_track);
     }
@@ -592,7 +566,8 @@ mod tests {
         let pick = |q| choose(&info.formats, q).map(|f| f.itag);
         assert_eq!(pick(Quality::High), Some(141));
         assert_eq!(pick(Quality::Normal), Some(140));
-        assert_eq!(pick(Quality::Low), Some(139));
+        // 139 is HE-AAC, which the engine can't decode, so Low takes the smallest plain AAC.
+        assert_eq!(pick(Quality::Low), Some(140));
     }
 
     #[test]
@@ -673,25 +648,5 @@ mod tests {
                 .to_string()
                 .contains("own streaming protocol")
         );
-    }
-
-    #[test]
-    fn a_video_file_with_sound_is_the_last_resort() {
-        let mut root = response(vec![format(251, "audio/webm; codecs=\"opus\"", 140_000)]);
-        root["streamingData"]["formats"] = json!([format(
-            18,
-            "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"",
-            500_000
-        )]);
-        let info = parse_player(&root).unwrap();
-        let chosen = choose(&info.formats, Quality::High).unwrap();
-        assert_eq!(chosen.itag, 18);
-        assert!(chosen.muxed);
-
-        // With an audio-only AAC stream there, the video file is never picked.
-        root["streamingData"]["adaptiveFormats"] =
-            json!([format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000)]);
-        let info = parse_player(&root).unwrap();
-        assert_eq!(choose(&info.formats, Quality::High).unwrap().itag, 140);
     }
 }

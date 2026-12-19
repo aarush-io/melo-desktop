@@ -79,9 +79,10 @@
     panel = panel === which ? null : which;
   }
 
-  let dismissedError = $state<string | null>(null);
+  /** The player error last dismissed, by number: a repeat of the same message still shows. */
+  let dismissedError = $state(0);
   const playerError = $derived(
-    playerStore.state.error && playerStore.state.error !== dismissedError
+    playerStore.state.error && playerStore.state.error_id > dismissedError
       ? playerStore.state.error
       : null,
   );
@@ -95,7 +96,7 @@
     notice = null;
     error = null;
     youtube.error = null;
-    dismissedError = playerStore.state.error;
+    dismissedError = playerStore.state.error_id;
   }
 
   // Passing messages go away on their own after a while, and when you move to another screen,
@@ -113,7 +114,7 @@
   $effect(() => (error ? expire(() => (error = null), 12000) : undefined));
   $effect(() => (youtube.error ? expire(() => (youtube.error = null), 12000) : undefined));
   $effect(() => {
-    const shown = playerError;
+    const shown = playerError ? playerStore.state.error_id : 0;
     return shown ? expire(() => (dismissedError = shown), 12000) : undefined;
   });
   let update = $state<UpdateInfo | null>(null);
@@ -346,7 +347,7 @@
     {#if playerError}
       <div class="error-box" role="alert">
         <span class="grow">{playerError}</span>
-        <button class="text-button" onclick={() => (dismissedError = playerError)}>Dismiss</button>
+        <button class="text-button" onclick={() => (dismissedError = playerStore.state.error_id)}>Dismiss</button>
       </div>
     {/if}
     {#if youtube.error}
@@ -357,7 +358,7 @@
     {/if}
   </div>
 
-  <PlayerBar {panel} onpanel={togglePanel} onexpand={() => (stage = !stage)} />
+  <PlayerBar {panel} {stage} onpanel={togglePanel} onexpand={() => (stage = !stage)} />
 </div>
 
 <style>

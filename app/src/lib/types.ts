@@ -105,6 +105,8 @@ export interface PlayerState {
   queue_index: number | null;
   queue_len: number;
   error: string | null;
+  /** Goes up each time something goes wrong, so the same message twice still shows. */
+  error_id: number;
   /** The current song is being fetched before it can play. */
   loading: boolean;
   sleep_timer: SleepTimer | null;
@@ -127,6 +129,7 @@ export const emptyPlayerState: PlayerState = {
   queue_index: null,
   queue_len: 0,
   error: null,
+  error_id: 0,
   loading: false,
   sleep_timer: null,
 };

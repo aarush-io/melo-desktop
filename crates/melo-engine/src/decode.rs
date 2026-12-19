@@ -187,6 +187,19 @@ fn decode_error(e: SymphoniaError) -> Error {
     }
 }
 
+/// Opens the file and decodes its first moments, as playing it would. A file whose codec the
+/// engine can't decode (such as HE-AAC labelled as plain AAC) fails here rather than when its
+/// turn comes.
+pub fn check_playable(path: &Path) -> Result<(), Error> {
+    let mut decoder = Decoder::open(path)?;
+    for _ in 0..4 {
+        if decoder.next_block()?.is_none() {
+            break;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -88,6 +88,7 @@ struct Inner {
     /// Entries that failed to play, skipped until the queue is replaced.
     failed: HashSet<i64>,
     error: Option<String>,
+    error_id: u64,
     sink: Sink,
     preparer: Option<Arc<dyn Preparer>>,
     /// Entries being fetched now.
@@ -138,6 +139,7 @@ impl Player {
             next: None,
             failed: HashSet::new(),
             error: None,
+            error_id: 0,
             sink,
             preparer: None,
             preparing: HashSet::new(),
@@ -435,6 +437,7 @@ impl Inner {
             queue_index: self.queue.index(),
             queue_len: self.queue.len(),
             error: self.error.clone(),
+            error_id: self.error_id,
             loading: self.pending.is_some(),
             sleep_timer: self.sleep.map(|s| match s {
                 Sleep::At { wall_ms, .. } => SleepTimer::At {
@@ -652,7 +655,7 @@ impl Inner {
                 warn!(%title, %message, "a track could not be fetched");
                 self.failed.insert(key);
                 if waiting.is_some() {
-                    self.error = Some(format!("Couldn't play {title}: {message}"));
+                    self.set_error(format!("Couldn't play {title}: {message}"));
                     match self.upcoming() {
                         Some(i) => {
                             self.queue.jump(i);
@@ -668,6 +671,11 @@ impl Inner {
                 }
             }
         }
+    }
+
+    fn set_error(&mut self, message: String) {
+        self.error = Some(message);
+        self.error_id += 1;
     }
 
     /// Fades the volume in the sleep timer's last seconds and pauses when it runs out.
@@ -785,7 +793,7 @@ impl Inner {
                     .unwrap_or_default();
                 warn!(%title, %message, "a track could not be played");
                 self.failed.insert(id);
-                self.error = Some(format!("Couldn't play {title}: {message}"));
+                self.set_error(format!("Couldn't play {title}: {message}"));
                 if self.loaded == Some(id) && !self.started {
                     // It never started, so the engine has nothing to run on into.
                     match self.upcoming() {
@@ -809,7 +817,7 @@ impl Inner {
             }
             EngineEvent::OutputError { message } => {
                 warn!(%message, "audio output problem");
-                self.error = Some(format!("Audio output problem: {message}"));
+                self.set_error(format!("Audio output problem: {message}"));
                 self.emit_state();
             }
         }
