@@ -431,7 +431,7 @@
     width: 130%;
     height: 130%;
     object-fit: cover;
-    filter: blur(80px) saturate(1.5);
+    filter: blur(var(--glass-blur, 80px)) saturate(var(--glass-saturate, 1.5));
     transition: opacity var(--duration-slow) var(--ease-standard);
   }
 
@@ -439,6 +439,7 @@
     position: absolute;
     inset: 0;
     background: var(--glass-veil);
+    opacity: var(--glass-veil-strength, 1);
   }
 
   .shell {

@@ -52,10 +52,7 @@ impl DownloadService {
         let Ok(db) = state.db.lock() else {
             return 0;
         };
-        let added = songs
-            .iter()
-            .filter(|d| db.queue_download(d).unwrap_or(false))
-            .count();
+        let added = db.queue_downloads(&songs).unwrap_or(0);
         drop(db);
         let _ = self.tx.send(());
         let _ = app.emit("downloads://changed", ());
@@ -252,15 +249,7 @@ fn save(app: &AppHandle, job: &Download, dir: &Path) -> Result<Download, String>
     if let Some(uri) = &job.spotify_uri {
         crate::spotify::remember_match(app, uri, &video_id);
     }
-    let ext = audio
-        .path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("m4a")
-        .to_string();
-    let dest = dir.join(format!("{}.{ext}", file_stem(&job.id)));
-    // Copied, not moved: the cache keeps its own copy until it trims it.
-    std::fs::copy(&audio.path, &dest).map_err(|e| format!("couldn't save the song: {e}"))?;
+    let dest = save_audio(&audio.path, &dir.join(file_stem(&job.id)))?;
     let size_bytes = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
 
     let art_dir = app.state::<AppState>().paths.art_dir();
@@ -283,7 +272,6 @@ fn save(app: &AppHandle, job: &Download, dir: &Path) -> Result<Download, String>
     if let Some(text) = &lyrics {
         let _ = std::fs::write(dest.with_extension("lrc"), text);
     }
-    // Opus in WebM can't hold tags; its details stay in Melo's list and beside it.
     if let Err(e) = melo_library::tags::write(
         &dest,
         &NewTags {
@@ -311,6 +299,30 @@ fn save(app: &AppHandle, job: &Download, dir: &Path) -> Result<Download, String>
         gain_db: audio.loudness_db.map(|db| (-db).min(0.0)),
         ..job.clone()
     })
+}
+
+/// Saves the cached song at `stem` plus its extension, and returns where. Opus comes out of
+/// WebM into Ogg, which can hold tags; anything else is copied as it is. Copied, not moved:
+/// the cache keeps its own copy until it trims it.
+fn save_audio(cached: &Path, stem: &Path) -> Result<PathBuf, String> {
+    let ext = cached
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("m4a")
+        .to_ascii_lowercase();
+    if ext == "webm" {
+        let dest = stem.with_extension("opus");
+        match melo_engine::webm_opus_to_ogg(cached, &dest) {
+            Ok(()) => return Ok(dest),
+            Err(e) => {
+                let _ = std::fs::remove_file(&dest);
+                info!(error = %e, "couldn't move the song into Ogg; saving the WebM as it is");
+            }
+        }
+    }
+    let dest = stem.with_extension(&ext);
+    std::fs::copy(cached, &dest).map_err(|e| format!("couldn't save the song: {e}"))?;
+    Ok(dest)
 }
 
 /// A file name for a song id: letters, digits, dashes and underscores only.
@@ -344,5 +356,31 @@ mod tests {
         assert_eq!(file_stem("spotify:track:1x/../"), "spotify_track_1x____");
         // Nothing on disk yet: nothing to play.
         assert!(track_of(&d).is_none());
+    }
+
+    #[test]
+    fn opus_downloads_are_saved_as_ogg_with_tags() {
+        let webm = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/melo-engine/fixtures/tone-440hz.webm");
+        let dir = tempfile::tempdir().unwrap();
+        let saved = save_audio(&webm, &dir.path().join("ytm_track_x")).unwrap();
+        assert_eq!(saved.extension().unwrap(), "opus");
+        melo_library::tags::write(
+            &saved,
+            &NewTags {
+                title: "Tone",
+                artist: "Melo",
+                album: Some("Tests"),
+                cover: None,
+                lyrics: Some("[00:00.00]la"),
+            },
+        )
+        .unwrap();
+        let tags = melo_library::tags::read(&saved).unwrap();
+        assert_eq!(tags.title, "Tone");
+        assert_eq!(tags.album.as_deref(), Some("Tests"));
+        // Still plays after the tags went in.
+        let mut decoder = melo_engine::Decoder::open(&saved).unwrap();
+        assert!(decoder.next_block().unwrap().is_some());
     }
 }

@@ -34,10 +34,31 @@ impl Database {
     /// Adds a song to download, or asks again for one that failed. A song already saved or
     /// waiting is left as it is. Returns whether anything changed.
     pub fn queue_download(&self, d: &Download) -> Result<bool> {
+        self.queue_at(d, d.added_at, 0)
+    }
+
+    /// Adds songs downloaded together, such as an album, so they list and download in the
+    /// order given. Returns how many changed.
+    pub fn queue_downloads(&self, songs: &[Download]) -> Result<usize> {
+        let Some(first) = songs.first() else {
+            return Ok(0);
+        };
+        let tx = self.conn.unchecked_transaction()?;
+        let mut changed = 0;
+        for (i, d) in songs.iter().enumerate() {
+            if self.queue_at(d, first.added_at, i as i64)? {
+                changed += 1;
+            }
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
+    fn queue_at(&self, d: &Download, added_at: i64, position: i64) -> Result<bool> {
         let changed = self.conn.execute(
             "INSERT INTO downloads (id, video_id, spotify_uri, title, artist, album, duration_ms,
-                 art_url, art, state, added_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'queued', ?10)
+                 art_url, art, state, added_at, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'queued', ?10, ?11)
              ON CONFLICT (id) DO UPDATE SET state = 'queued', error = NULL
                  WHERE downloads.state = 'failed'",
             params![
@@ -50,7 +71,8 @@ impl Database {
                 d.duration_ms as i64,
                 d.art_url,
                 d.art,
-                d.added_at
+                added_at,
+                position
             ],
         )?;
         Ok(changed > 0)
@@ -59,7 +81,7 @@ impl Database {
     /// Every saved or waiting song, newest first.
     pub fn downloads(&self) -> Result<Vec<Download>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {COLUMNS} FROM downloads ORDER BY added_at DESC, id"
+            "SELECT {COLUMNS} FROM downloads ORDER BY added_at DESC, position, id"
         ))?;
         let rows = stmt.query_map([], row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -96,7 +118,7 @@ impl Database {
             .conn
             .query_row(
                 &format!(
-                    "SELECT {COLUMNS} FROM downloads WHERE state = 'queued' ORDER BY added_at, id LIMIT 1"
+                    "SELECT {COLUMNS} FROM downloads WHERE state = 'queued' ORDER BY added_at, position, id LIMIT 1"
                 ),
                 [],
                 row,
@@ -153,6 +175,23 @@ mod tests {
             added_at: at,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn an_album_keeps_its_order() {
+        let db = Database::open_in_memory().unwrap();
+        db.queue_download(&song("old", 1)).unwrap();
+        // Track order, which isn't id order; the clock ticks over partway through.
+        let album = [song("z", 9), song("a", 9), song("m", 10)];
+        assert_eq!(db.queue_downloads(&album).unwrap(), 3);
+        let ids: Vec<_> = db.downloads().unwrap().into_iter().map(|d| d.id).collect();
+        assert_eq!(
+            ids,
+            ["ytm:track:z", "ytm:track:a", "ytm:track:m", "ytm:track:old"]
+        );
+        assert_eq!(db.next_download().unwrap().unwrap().id, "ytm:track:old");
+        db.remove_download("ytm:track:old").unwrap();
+        assert_eq!(db.next_download().unwrap().unwrap().id, "ytm:track:z");
     }
 
     #[test]

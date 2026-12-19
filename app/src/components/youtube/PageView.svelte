@@ -4,7 +4,7 @@
   import Shelf from "./Shelf.svelte";
   import { youtubeMore } from "../../lib/api";
   import { youtube } from "../../lib/youtube.svelte";
-  import { downloads } from "../../lib/downloads.svelte";
+  import { downloads, youtubeId } from "../../lib/downloads.svelte";
   import type { YouTubeBrowse, YouTubeCard, YouTubePage, YouTubeShelf } from "../../lib/types";
 
   let {
@@ -41,6 +41,10 @@
       ? []
       : shelves.flatMap((s) => s.items.flatMap((i) => (i.type === "song" ? [i] : []))),
   );
+  // How many of them are saved, or still saving.
+  const pageSaves = $derived(pageSongs.map((song) => downloads.of(youtubeId(song.video_id))));
+  const savedCount = $derived(pageSaves.filter((d) => d?.state === "done").length);
+  const savingCount = $derived(pageSaves.filter((d) => d?.state === "queued").length);
   const kindLabel: Record<string, string> = { album: "Album", artist: "Artist", playlist: "Playlist" };
 
   async function more() {
@@ -147,9 +151,18 @@
             >
           {/if}
           {#if pageSongs.length > 0}
-            <button class="secondary" onclick={() => downloads.youtube(pageSongs)}
-              ><Icon name="download" size={18} /> {t("Download")}</button
-            >
+            {#if savedCount === pageSongs.length}
+              <button class="secondary" disabled><Icon name="check" size={18} /> {t("Downloaded")}</button>
+            {:else if savingCount > 0}
+              <button class="secondary" disabled
+                ><Icon name="download" size={18} />
+                {t("Downloading {done} of {count}", { done: savedCount, count: pageSongs.length })}</button
+              >
+            {:else}
+              <button class="secondary" onclick={() => downloads.youtube(pageSongs)}
+                ><Icon name="download" size={18} /> {t("Download")}</button
+              >
+            {/if}
           {/if}
         </div>
       </div>

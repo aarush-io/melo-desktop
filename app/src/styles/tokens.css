@@ -119,12 +119,20 @@
 
 /* Liquid Glass. Surfaces turn see-through over a blurred backdrop of the playing song's
    cover (drawn by App.svelte); frost lets less through, for easier reading. */
+/* Glass is clear: the cover shows sharp and strong through thin bars and cards. Frost is
+   milky: the cover is washed out to a soft glow behind thick, pale ones. */
 [data-surface="glass"] {
-  --glass-alpha: 52%;
+  --glass-alpha: 36%;
+  --glass-blur: 22px;
+  --glass-saturate: 1.6;
+  --glass-veil-strength: 0.6;
 }
 
 [data-surface="frost"] {
-  --glass-alpha: 78%;
+  --glass-alpha: 82%;
+  --glass-blur: 110px;
+  --glass-saturate: 0.9;
+  --glass-veil-strength: 1.4;
 }
 
 [data-theme="light"]:is([data-surface="glass"], [data-surface="frost"]) {

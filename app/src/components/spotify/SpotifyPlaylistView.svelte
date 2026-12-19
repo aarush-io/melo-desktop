@@ -15,6 +15,10 @@
   const songs = $derived(page.songs);
   const total = $derived(songs.reduce((sum, s) => sum + s.duration_ms, 0));
   const count = $derived(songs.length || page.playlist.length);
+  // How many of the songs are saved, or still saving.
+  const saves = $derived(songs.map((song) => downloads.of(song.uri)));
+  const savedCount = $derived(saves.filter((d) => d?.state === "done").length);
+  const savingCount = $derived(saves.filter((d) => d?.state === "queued").length);
 </script>
 
 <button class="back-button" onclick={() => spotify.close()}><Icon name="back" size={18} /> {back}</button>
@@ -39,9 +43,18 @@
       <button class="secondary" disabled={songs.length === 0} onclick={() => spotify.play(songs, "enqueue")}
         ><Icon name="plus" size={18} /> {t("Add to queue")}</button
       >
-      <button class="secondary" disabled={songs.length === 0} onclick={() => downloads.spotify(songs)}
-        ><Icon name="download" size={18} /> {t("Download")}</button
-      >
+      {#if songs.length > 0 && savedCount === songs.length}
+        <button class="secondary" disabled><Icon name="check" size={18} /> {t("Downloaded")}</button>
+      {:else if savingCount > 0}
+        <button class="secondary" disabled
+          ><Icon name="download" size={18} />
+          {t("Downloading {done} of {count}", { done: savedCount, count: songs.length })}</button
+        >
+      {:else}
+        <button class="secondary" disabled={songs.length === 0} onclick={() => downloads.spotify(songs)}
+          ><Icon name="download" size={18} /> {t("Download")}</button
+        >
+      {/if}
     </div>
   </div>
 </header>

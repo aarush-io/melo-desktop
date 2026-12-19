@@ -15,6 +15,7 @@ mod exclusive;
 mod loudness;
 mod opus;
 mod output;
+mod remux;
 mod render;
 mod resample;
 mod shared;
@@ -31,6 +32,7 @@ use crossbeam_channel::{Sender, bounded, unbounded};
 pub use decode::{Decoder, check_playable};
 pub use eq::{EQ_BANDS_HZ, EQ_MAX_DB, EqSettings};
 pub use loudness::{Loudness, analyze_loudness};
+pub use remux::webm_opus_to_ogg;
 pub use render::Renderer;
 
 use shared::Shared;

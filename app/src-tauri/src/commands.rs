@@ -1357,8 +1357,10 @@ pub async fn backup_import(app: AppHandle) -> CommandResult<Option<Settings>> {
 // ------------------------------------------------------------------------- Mini-player, keys --
 
 /// Opens the mini-player in place of the main window, or with `open` false, goes back.
+/// Async so it runs off the main thread: on Windows, building a window from a command
+/// that runs on the main thread deadlocks the new webview, which then stays blank.
 #[tauri::command]
-pub fn mini_player(app: AppHandle, open: bool) {
+pub async fn mini_player(app: AppHandle, open: bool) {
     if open {
         crate::mini::open(&app);
     } else {

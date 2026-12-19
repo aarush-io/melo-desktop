@@ -137,6 +137,9 @@
         {/if}
       </span>
     {/if}
+    {#if saved?.state === "done" && ondownload !== null}
+      <span class="saved-mark" title={t("Downloaded")}><Icon name="download" size={14} /></span>
+    {/if}
     <span class="time">{song.duration_ms ? duration(song.duration_ms) : ""}</span>
   </div>
   <span class="actions">
@@ -303,6 +306,12 @@
 
   .time {
     font-variant-numeric: tabular-nums;
+  }
+
+  .saved-mark {
+    display: grid;
+    flex: none;
+    color: var(--accent);
   }
 
   .actions {
