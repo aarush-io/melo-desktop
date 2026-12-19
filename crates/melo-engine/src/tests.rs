@@ -272,3 +272,48 @@ fn a_file_the_engine_can_decode_passes_the_check() {
     std::fs::write(&bad, b"this is not audio at all").unwrap();
     assert!(check_playable(&bad).is_err());
 }
+
+/// YouTube's Opus streams come in WebM. The fixture is one second of a 440 Hz sine, made with
+/// `ffmpeg -f lavfi -i sine=frequency=440:duration=1:sample_rate=48000 -ac 2 -c:a libopus
+/// -b:a 64k -f webm fixtures/tone-440hz.webm`.
+#[test]
+fn opus_in_webm_decodes_to_the_tone() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/tone-440hz.webm");
+    assert!(check_playable(&path).is_ok());
+    let mut decoder = Decoder::open(&path).unwrap();
+    assert_eq!(decoder.sample_rate(), 48_000);
+    // The length comes from the file's own header, before anything is decoded.
+    let length = decoder.duration_ms().unwrap();
+    assert!((990..=1010).contains(&length), "{length} ms");
+    let mut left = Vec::new();
+    while let Some(block) = decoder.next_block().unwrap() {
+        left.extend(block.chunks_exact(2).map(|f| f[0]));
+    }
+    // About a second, with the encoder's pre-skip taken off.
+    assert!(
+        (46_000..=49_000).contains(&left.len()),
+        "{} frames",
+        left.len()
+    );
+    // Real sound, not silence: ffmpeg's sine is at 1/8 of full scale.
+    let middle = &left[4_800..43_200];
+    let rms = (middle.iter().map(|s| s * s).sum::<f32>() / middle.len() as f32).sqrt();
+    assert!((0.05..0.15).contains(&rms), "rms {rms}");
+    // And at the right pitch: 440 Hz crosses zero 880 times a second.
+    let crossings = middle
+        .windows(2)
+        .filter(|w| (w[0] < 0.0) != (w[1] < 0.0))
+        .count();
+    let per_second = crossings as f32 * 48_000.0 / middle.len() as f32;
+    assert!(
+        (860.0..900.0).contains(&per_second),
+        "{per_second} crossings a second"
+    );
+
+    // Seeking lands near the asked-for place and still gives sound.
+    let mut decoder = Decoder::open(&path).unwrap();
+    let at = decoder.seek(500).unwrap() * 1000 / 48_000;
+    assert!((400..=600).contains(&at), "seeked to {at} ms");
+    let block = decoder.next_block().unwrap().unwrap();
+    assert!(block.iter().any(|s| s.abs() > 0.01));
+}

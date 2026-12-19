@@ -141,11 +141,25 @@ pub struct AudioFormat {
 }
 
 impl AudioFormat {
-    /// Plain (LC) AAC in MP4, which Melo's engine decodes. HE-AAC (`mp4a.40.5`, as in the
-    /// lowest-quality stream) needs a decoder the engine doesn't have, and so do YouTube's
-    /// Opus streams.
+    /// Opus in WebM (YouTube's best streams, from about 50 to 256 kbps) or plain (LC) AAC in
+    /// MP4, both of which Melo's engine decodes. HE-AAC (`mp4a.40.5`, as in the 48 kbps AAC
+    /// stream) needs a decoder the engine doesn't have.
     pub fn is_playable(&self) -> bool {
-        self.mime_type.starts_with("audio/mp4") && self.mime_type.contains("mp4a.40.2")
+        self.is_opus()
+            || (self.mime_type.starts_with("audio/mp4") && self.mime_type.contains("mp4a.40.2"))
+    }
+
+    pub fn is_opus(&self) -> bool {
+        self.mime_type.starts_with("audio/webm") && self.mime_type.contains("opus")
+    }
+
+    /// The file extension the stream is saved with.
+    pub fn extension(&self) -> &'static str {
+        if self.mime_type.starts_with("audio/webm") {
+            "webm"
+        } else {
+            "m4a"
+        }
     }
 }
 
@@ -175,7 +189,7 @@ impl PlayerInfo {
             return Error::NoStream(format!("{client} offered no audio at all"));
         }
         Error::NoStream(format!(
-            "{client} offered no AAC audio (it offered {})",
+            "{client} offered no audio Melo can play (it offered {})",
             self.offered.join(", ")
         ))
     }
@@ -184,12 +198,12 @@ impl PlayerInfo {
 /// How good a stream to pick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quality {
-    /// The smallest plain-AAC stream. YouTube's 48 kbps one is HE-AAC, which the engine
-    /// can't decode, so this is usually the 128 kbps one.
+    /// Data saver: the smallest stream, usually Opus at about 50 kbps (itag 249).
     Low,
-    /// About 128 kbps.
+    /// About 128 kbps: AAC (itag 140), or the closest stream to it.
     Normal,
-    /// The best YouTube offers this account; 128 kbps without Premium.
+    /// The best YouTube offers this account: Opus at about 160 kbps (itag 251), or 256 kbps
+    /// Opus or AAC with Premium (itags 774 and 141).
     High,
 }
 
@@ -555,12 +569,12 @@ mod tests {
     }
 
     #[test]
-    fn quality_picks_from_the_aac_streams_only() {
+    fn quality_skips_he_aac_and_takes_the_best_stream() {
         let info = parse_player(&response(vec![
             format(139, "audio/mp4; codecs=\"mp4a.40.5\"", 49_000),
             format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000),
             format(141, "audio/mp4; codecs=\"mp4a.40.2\"", 260_000),
-            format(251, "audio/webm; codecs=\"opus\"", 300_000),
+            format(251, "audio/webm; codecs=\"opus\"", 150_000),
         ]))
         .unwrap();
         let pick = |q| choose(&info.formats, q).map(|f| f.itag);
@@ -568,6 +582,22 @@ mod tests {
         assert_eq!(pick(Quality::Normal), Some(140));
         // 139 is HE-AAC, which the engine can't decode, so Low takes the smallest plain AAC.
         assert_eq!(pick(Quality::Low), Some(140));
+    }
+
+    #[test]
+    fn opus_streams_are_used_for_the_best_and_the_smallest() {
+        let info = parse_player(&response(vec![
+            format(139, "audio/mp4; codecs=\"mp4a.40.5\"", 49_000),
+            format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000),
+            format(249, "audio/webm; codecs=\"opus\"", 55_000),
+            format(250, "audio/webm; codecs=\"opus\"", 72_000),
+            format(251, "audio/webm; codecs=\"opus\"", 141_000),
+        ]))
+        .unwrap();
+        let pick = |q| choose(&info.formats, q).map(|f| (f.itag, f.extension()));
+        assert_eq!(pick(Quality::High), Some((251, "webm")));
+        assert_eq!(pick(Quality::Normal), Some((140, "m4a")));
+        assert_eq!(pick(Quality::Low), Some((249, "webm")));
     }
 
     #[test]
@@ -613,11 +643,10 @@ mod tests {
 
     #[test]
     fn nothing_playable_means_no_choice() {
-        let info = parse_player(&response(vec![format(
-            251,
-            "audio/webm; codecs=\"opus\"",
-            140_000,
-        )]))
+        let info = parse_player(&response(vec![
+            format(139, "audio/mp4; codecs=\"mp4a.40.5\"", 49_000),
+            format(171, "audio/webm; codecs=\"vorbis\"", 128_000),
+        ]))
         .unwrap();
         assert_eq!(choose(&info.formats, Quality::High), None);
     }
@@ -633,8 +662,8 @@ mod tests {
         assert!(choose(&info.formats, Quality::High).is_none());
         assert_eq!(
             info.no_stream("TVHTML5").to_string(),
-            "YouTube didn't offer a stream Melo can play (TVHTML5 offered no AAC audio \
-             (it offered 251 audio/webm (no address)))"
+            "YouTube didn't offer a stream Melo can play (TVHTML5 offered no audio Melo can \
+             play (it offered 251 audio/webm (no address)))"
         );
 
         let empty = parse_player(&json!({

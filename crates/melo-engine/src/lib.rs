@@ -10,6 +10,7 @@
 
 mod decode;
 mod loudness;
+mod opus;
 mod output;
 mod render;
 mod resample;

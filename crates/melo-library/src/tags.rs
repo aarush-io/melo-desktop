@@ -8,7 +8,7 @@ use lofty::tag::{Accessor, ItemKey, Tag};
 
 /// File types Melo can both read tags from and play.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "flac", "ogg", "oga", "m4a", "mp4", "aac", "wav", "aif", "aiff", "caf",
+    "mp3", "flac", "ogg", "oga", "opus", "m4a", "mp4", "aac", "wav", "aif", "aiff", "caf",
 ];
 
 pub fn is_audio_file(path: &Path) -> bool {

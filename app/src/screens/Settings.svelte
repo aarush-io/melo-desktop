@@ -43,11 +43,16 @@
     { value: "black", label: "Black" },
   ];
 
-  const qualities: { value: StreamQuality; label: string }[] = [
-    { value: "low", label: "Low" },
-    { value: "normal", label: "Normal" },
-    { value: "high", label: "High" },
+  const qualities: { value: StreamQuality; label: string; hint: string }[] = [
+    { value: "low", label: "Data saver", hint: "Opus at about 50 kbps, for metered networks" },
+    { value: "normal", label: "Normal", hint: "AAC at about 128 kbps" },
+    {
+      value: "high",
+      label: "High",
+      hint: "The best YouTube offers: Opus at about 160 kbps, or 256 kbps with Premium",
+    },
   ];
+  const qualityHint = $derived(qualities.find((q) => q.value === settings.stream_quality)?.hint ?? "");
 
   type Toggle =
     | "colour_from_cover"
@@ -235,7 +240,10 @@
     <h2 class="section-title">Playback</h2>
     <div class="card-group">
       <label class="card-row">
-        <span>Streaming quality</span>
+        <span>
+          Streaming quality
+          <small>{qualityHint}</small>
+        </span>
         <select
           value={settings.stream_quality}
           onchange={(e) => set("stream_quality", e.currentTarget.value as StreamQuality)}

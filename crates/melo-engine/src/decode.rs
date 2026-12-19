@@ -56,12 +56,17 @@ impl Decoder {
         let sample_rate = params
             .sample_rate
             .ok_or_else(|| Error::Decode("the audio track has no sample rate".into()))?;
-        let decoder = symphonia::default::get_codecs()
+        let decoder = crate::opus::CODECS
             .make_audio_decoder(params, &AudioDecoderOptions::default().gapless(true))
             .map_err(decode_error)?;
         let track_id = track.id;
         let time_base = track.time_base;
-        let duration_frames = track.num_frames;
+        // MP4 and FLAC give the track's frame count; WebM only gives the whole file's duration.
+        let duration_frames = track.num_frames.or_else(|| {
+            let info = format.media_info();
+            let nanos = info.time_base?.calc_duration(info.duration?)?.as_nanos();
+            u64::try_from(nanos * i128::from(sample_rate) / 1_000_000_000).ok()
+        });
         Ok(Self {
             format,
             decoder,

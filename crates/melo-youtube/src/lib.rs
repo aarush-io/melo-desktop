@@ -89,6 +89,9 @@ pub struct YouTube {
     playable: OnceLock<PlayableCheck>,
 }
 
+/// What a saved song can be called: AAC in MP4, or Opus in WebM.
+const AUDIO_EXTENSIONS: [&str; 2] = ["m4a", "webm"];
+
 /// Opens a downloaded file the way the player will, and says why it can't play it.
 pub type PlayableCheck = Box<dyn Fn(&Path) -> std::result::Result<(), String> + Send + Sync>;
 
@@ -315,9 +318,14 @@ impl YouTube {
             )));
         }
         fs::create_dir_all(&self.audio_dir)?;
-        let path = self.audio_dir.join(format!("{video_id}.m4a"));
-        let meta_path = path.with_extension("json");
-        if path.is_file() {
+        // Saved as `<id>.m4a` (AAC) or `<id>.webm` (Opus), whichever stream was picked.
+        let base = self.audio_dir.join(video_id);
+        let meta_path = base.with_extension("json");
+        for ext in AUDIO_EXTENSIONS {
+            let path = base.with_extension(ext);
+            if !path.is_file() {
+                continue;
+            }
             match self.verify(&path) {
                 Ok(()) => {
                     touch(&path);
@@ -331,10 +339,12 @@ impl YouTube {
             }
         }
 
-        let loudness_db = match self.download_any(video_id, quality, &path, progress, cancel) {
-            Ok(loudness_db) => loudness_db,
+        let (loudness_db, path) = match self
+            .download_any(video_id, quality, &base, progress, cancel)
+        {
+            Ok(found) => found,
             Err(Error::Cancelled) => return Err(Error::Cancelled),
-            Err(e) => self.download_alternative(video_id, quality, &path, progress, cancel, e)?,
+            Err(e) => self.download_alternative(video_id, quality, &base, progress, cancel, e)?,
         };
         if let Some(db) = loudness_db {
             let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
@@ -351,11 +361,11 @@ impl YouTube {
         &self,
         video_id: &str,
         quality: Quality,
-        path: &Path,
+        base: &Path,
         progress: &dyn Fn(u64, Option<u64>),
         cancel: &AtomicBool,
         refused: Error,
-    ) -> Result<Option<f32>> {
+    ) -> Result<(Option<f32>, PathBuf)> {
         let mut tried = vec![video_id.to_string()];
         // Asked one at a time, so the second is only asked when the first doesn't help.
         let song_version = || {
@@ -374,8 +384,8 @@ impl YouTube {
                 }
             };
             info!(video_id, %alternative, "trying another version of the song");
-            match self.download_any(&alternative, quality, path, progress, cancel) {
-                Ok(loudness_db) => return Ok(loudness_db),
+            match self.download_any(&alternative, quality, base, progress, cancel) {
+                Ok(found) => return Ok(found),
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(e) => warn!(video_id, %alternative, error = %e, "the other version failed too"),
             }
@@ -384,16 +394,16 @@ impl YouTube {
         Err(refused)
     }
 
-    /// Downloads the song to `path` through the first client that gives a stream Melo can
-    /// play. Returns its loudness.
+    /// Downloads the song next to `base` (with the extension its stream needs) through the
+    /// first client that gives a stream Melo can play. Returns its loudness and where it is.
     fn download_any(
         &self,
         video_id: &str,
         quality: Quality,
-        path: &Path,
+        base: &Path,
         progress: &dyn Fn(u64, Option<u64>),
         cancel: &AtomicBool,
-    ) -> Result<Option<f32>> {
+    ) -> Result<(Option<f32>, PathBuf)> {
         let visitor = self.web_config().visitor_data;
         let mut failures = Vec::new();
         for client in stream::CLIENTS {
@@ -403,12 +413,13 @@ impl YouTube {
                     let format = stream::choose(&info.formats, quality)
                         .ok_or_else(|| info.no_stream(client.name))?;
                     let headers = [("User-Agent", client.user_agent)];
+                    let path = base.with_extension(format.extension());
                     let bytes = download::download(
                         &self.http,
                         &format.url,
                         &headers,
                         format.content_length,
-                        path,
+                        &path,
                         progress,
                         cancel,
                     )?;
@@ -419,11 +430,11 @@ impl YouTube {
                         bytes,
                         "YouTube audio downloaded"
                     );
-                    self.verify(path)?;
-                    Ok(info.loudness_db)
+                    self.verify(&path)?;
+                    Ok((info.loudness_db, path))
                 });
             match attempt {
-                Ok(loudness_db) => return Ok(loudness_db),
+                Ok(found) => return Ok(found),
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(e) => {
                     warn!(video_id, client = client.name, error = %e, "no stream from this client");
@@ -434,10 +445,10 @@ impl YouTube {
         // The TV app answers for songs the others refuse, such as age-restricted ones for a
         // signed-in account, but its addresses have to be unscrambled first.
         match self
-            .tv_audio(video_id, quality, path, progress, cancel)
-            .and_then(|loudness_db| self.verify(path).map(|()| loudness_db))
+            .tv_audio(video_id, quality, base, progress, cancel)
+            .and_then(|(loudness_db, path)| self.verify(&path).map(|()| (loudness_db, path)))
         {
-            Ok(loudness_db) => return Ok(loudness_db),
+            Ok(found) => return Ok(found),
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => {
                 warn!(video_id, client = stream::TV.name, error = %e, "no stream from the TV app");
@@ -486,10 +497,10 @@ impl YouTube {
         &self,
         video_id: &str,
         quality: Quality,
-        path: &Path,
+        base: &Path,
         progress: &dyn Fn(u64, Option<u64>),
         cancel: &AtomicBool,
-    ) -> Result<Option<f32>> {
+    ) -> Result<(Option<f32>, PathBuf)> {
         let config = self.web_config();
         let player_id = match config.player_id {
             Some(id) => id,
@@ -531,12 +542,13 @@ impl YouTube {
             ("Origin", "https://www.youtube.com"),
             ("Referer", "https://www.youtube.com/"),
         ];
+        let path = base.with_extension(format.extension());
         let bytes = download::download(
             &self.http,
             &url,
             &headers,
             format.content_length,
-            path,
+            &path,
             progress,
             cancel,
         )?;
@@ -549,7 +561,7 @@ impl YouTube {
             signed_in = session.is_some(),
             "YouTube audio downloaded"
         );
-        Ok(info.loudness_db)
+        Ok((info.loudness_db, path))
     }
 
     /// Gets YouTube's current player script ready for unscrambling, so the first song that
@@ -670,7 +682,11 @@ impl YouTube {
         };
         let mut files: Vec<(SystemTime, u64, PathBuf)> = dir
             .filter_map(|e| e.ok())
-            .filter(|e| e.path().extension().is_some_and(|x| x == "m4a"))
+            .filter(|e| {
+                e.path()
+                    .extension()
+                    .is_some_and(|x| AUDIO_EXTENSIONS.iter().any(|a| x == *a))
+            })
             .filter_map(|e| {
                 let meta = e.metadata().ok()?;
                 Some((meta.modified().ok()?, meta.len(), e.path()))
