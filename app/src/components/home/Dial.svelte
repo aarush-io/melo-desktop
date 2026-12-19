@@ -6,11 +6,12 @@
   import { menu } from "../../lib/menu.svelte";
   import { pinStore } from "../../lib/pins.svelte";
   import { youtube } from "../../lib/youtube.svelte";
-  import type { YouTubePage, YouTubeSong } from "../../lib/types";
+  import { youtubeBrowse } from "../../lib/api";
+  import type { YouTubeShelf, YouTubeSong } from "../../lib/types";
   import Cover from "../Cover.svelte";
   import Icon from "../Icon.svelte";
 
-  let { page, songs, loading }: { page: YouTubePage | null; songs: YouTubeSong[]; loading: boolean } = $props();
+  let { shelves, songs, loading }: { shelves: YouTubeShelf[]; songs: YouTubeSong[]; loading: boolean } = $props();
 
   const TILE = 152;
   const GAP = 16;
@@ -26,9 +27,22 @@
   ];
 
   const columns = $derived(Math.max(3, Math.floor((width + GAP) / (TILE + GAP))));
-  const all = $derived(dialTiles(view, page, pinStore.list, deal));
+  const all = $derived(dialTiles(view, shelves, pinStore.list, deal));
   const lucky = $derived(view === "speed" && songs.length > 0);
   const tiles = $derived(all.slice(0, columns * 2 - (lucky ? 1 : 0)));
+
+  // Artists named on songs come without a picture; their page's header has one.
+  const pictures = $state<Record<string, string | null>>({});
+  $effect(() => {
+    for (const tile of tiles) {
+      if (tile.url || tile.art || !tile.key.startsWith("youtube:") || tile.key in pictures) continue;
+      const id = tile.key.slice("youtube:".length);
+      pictures[tile.key] = null;
+      youtubeBrowse({ browse_id: id, params: null })
+        .then((p) => (pictures[tile.key] = p.header?.thumbnail ?? null))
+        .catch(() => {});
+    }
+  });
 
   function feelLucky() {
     const song = songs[Math.floor(Math.random() * songs.length)];
@@ -68,7 +82,7 @@
       {#each tiles as tile (tile.key)}
         <div class="tile" class:round={tile.round} role="group" oncontextmenu={(e) => menu.show(e, tile.menu())}>
           <button class="open" onclick={tile.open} title={tile.subtitle ? `${tile.title} · ${tile.subtitle}` : tile.title} aria-label={tile.title}>
-            <Cover art={tile.art} url={tile.url} size="fill" round={tile.round} label={tile.title} />
+            <Cover art={tile.art} url={tile.url ?? pictures[tile.key] ?? null} size="fill" round={tile.round} label={tile.title} />
             <span class="name">
               <span class="title">{tile.title}</span>
               {#if tile.subtitle}<span class="sub">{tile.subtitle}</span>{/if}

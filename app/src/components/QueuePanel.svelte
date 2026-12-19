@@ -13,19 +13,61 @@
   const queue = $derived(playerStore.queue);
   const upNext = $derived(queue.index === null ? 0 : queue.tracks.length - queue.index - 1);
 
+  // Dragging is done with pointer events rather than the web's drag and drop, which the
+  // Windows webview doesn't always deliver inside the queue.
   let dragFrom = $state<number | null>(null);
   let dragOver = $state<number | null>(null);
+  let press: { index: number; y: number } | null = null;
+  let justDragged = false;
+  let list: HTMLOListElement | undefined = $state();
 
-  /** Drops the dragged song before the song at `before`, or last when it is the length. */
-  function drop(before: number) {
+  function onpointerdown(e: PointerEvent, index: number) {
+    if (e.button !== 0) return;
+    press = { index, y: e.clientY };
+  }
+
+  function onpointermove(e: PointerEvent) {
+    if (!press || !list) return;
+    if (dragFrom === null) {
+      if (Math.abs(e.clientY - press.y) < 6) return;
+      dragFrom = press.index;
+      window.getSelection()?.removeAllRanges();
+    }
+    // Scroll the list while the pointer is near its top or bottom.
+    const box = list.getBoundingClientRect();
+    if (e.clientY < box.top + 32) list.scrollBy({ top: -12 });
+    else if (e.clientY > box.bottom - 32) list.scrollBy({ top: 12 });
+    const rows = [...list.children] as HTMLElement[];
+    const before = rows.findIndex((row) => {
+      const r = row.getBoundingClientRect();
+      return e.clientY < r.top + r.height / 2;
+    });
+    dragOver = before === -1 ? rows.length : before;
+  }
+
+  function onpointerup() {
     const from = dragFrom;
+    const before = dragOver;
+    press = null;
     dragFrom = null;
     dragOver = null;
-    if (from === null) return;
+    if (from === null || before === null) return;
+    // The click that ends a drag doesn't also play the song.
+    justDragged = true;
+    setTimeout(() => (justDragged = false), 0);
     const to = from < before ? before - 1 : before;
     if (to !== from) void player.move(from, to);
   }
+
+  function cancel() {
+    press = null;
+    dragFrom = null;
+    dragOver = null;
+  }
 </script>
+
+<!-- Followed on the window, so the drag goes on if the queue redraws under the pointer. -->
+<svelte:window {onpointermove} {onpointerup} onpointercancel={cancel} onblur={cancel} />
 
 <aside class="side-panel" aria-label={t("Queue")}>
   <header>
@@ -40,7 +82,7 @@
   {#if queue.tracks.length === 0}
     <p class="panel-empty">{t("Play an album or song and it shows up here.")}</p>
   {:else}
-    <ol class="panel-body">
+    <ol class="panel-body" class:sorting={dragFrom !== null} bind:this={list}>
       {#each queue.tracks as track, i (i + ":" + track.id)}
         <li
           class:current={i === queue.index}
@@ -51,29 +93,11 @@
         >
           <button
             class="row"
-            draggable="true"
-            onclick={() => player.jump(i)}
+            onclick={() => {
+              if (!justDragged) void player.jump(i);
+            }}
             title={t("Play")}
-            ondragstart={(e) => {
-              dragFrom = i;
-              e.dataTransfer?.setData("text/plain", track.title);
-              if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
-            }}
-            ondragover={(e) => {
-              if (dragFrom === null) return;
-              e.preventDefault();
-              if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-              const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              dragOver = e.clientY > box.top + box.height / 2 ? i + 1 : i;
-            }}
-            ondragend={() => {
-              dragFrom = null;
-              dragOver = null;
-            }}
-            ondrop={(e) => {
-              e.preventDefault();
-              drop(dragOver ?? i);
-            }}
+            onpointerdown={(e) => onpointerdown(e, i)}
           >
             <Cover art={track.art} url={track.art_url} size={36} />
             <span class="meta">
@@ -127,6 +151,12 @@
 
   li.dragging {
     opacity: 0.4;
+  }
+
+  .sorting,
+  .sorting button {
+    cursor: grabbing;
+    user-select: none;
   }
 
   li.drop-before::before,

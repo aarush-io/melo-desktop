@@ -5,7 +5,7 @@ import { t } from "./i18n.svelte";
 import { copy, type MenuEntry } from "./menu.svelte";
 import { pinEntry, pinStore, youtubePin } from "./pins.svelte";
 import { plainSong, youtube } from "./youtube.svelte";
-import type { Pin, YouTubeCard, YouTubeItem, YouTubePage, YouTubeSong } from "./types";
+import type { Pin, YouTubeCard, YouTubeItem, YouTubeShelf, YouTubeSong } from "./types";
 
 /** One square in the dial. */
 export interface DialTile {
@@ -27,7 +27,7 @@ export type DialView = "speed" | "artists" | "mixes";
 
 /** Shelves whose music suits the Speed Dial best, by their title on YouTube Music. */
 const dialShelves = /speed dial|listen again|schnellwahl|marcación rápida|accès rapide|chiamata rapida|discagem rápida/i;
-const mixWords = /\bmix\b|mixtape|supermix|radio|daily/i;
+const mixWords = /mix|radio|daily|discover|replay|on repeat/i;
 
 export function pinTile(p: Pin): DialTile {
   const item = p.item;
@@ -103,6 +103,28 @@ export function songTile(song: YouTubeSong): DialTile {
   };
 }
 
+/** An artist named on a song, for the Artists view; its picture comes later. */
+function artistTile(id: string, name: string): DialTile {
+  const browse = { browse_id: id, params: null };
+  return {
+    key: `youtube:${id}`,
+    title: name,
+    subtitle: t("Artist"),
+    url: null,
+    art: null,
+    round: true,
+    pinned: false,
+    open: () => youtube.open(browse),
+    menu: () => [
+      { label: t("Open"), icon: "forward", run: () => youtube.open(browse) },
+      pinEntry({
+        key: `youtube:${id}`,
+        item: { source: "youtube", kind: "artist", title: name, subtitle: null, art_url: null, browse, play_playlist_id: null },
+      }),
+    ],
+  };
+}
+
 function itemTile(item: YouTubeItem): DialTile | null {
   if (item.type === "song") return songTile(plainSong(item));
   if (item.kind === "category") return null;
@@ -110,10 +132,9 @@ function itemTile(item: YouTubeItem): DialTile | null {
 }
 
 /** Every item in the feed, the dial's own shelves first. */
-function feed(page: YouTubePage | null): YouTubeItem[] {
-  if (!page) return [];
-  const first = page.shelves.filter((s) => s.title && dialShelves.test(s.title));
-  const rest = page.shelves.filter((s) => !first.includes(s));
+function feed(shelves: YouTubeShelf[]): YouTubeItem[] {
+  const first = shelves.filter((s) => s.title && dialShelves.test(s.title));
+  const rest = shelves.filter((s) => !first.includes(s));
   return [...first, ...rest].flatMap((s) => s.items);
 }
 
@@ -127,26 +148,45 @@ function unique(tiles: (DialTile | null)[]): DialTile[] {
 }
 
 /** The tiles of one view of the dial, pins first. `deal` reshuffles everything after them. */
-export function dialTiles(view: DialView, page: YouTubePage | null, pins: Pin[], deal: number): DialTile[] {
-  const items = feed(page);
+export function dialTiles(view: DialView, shelves: YouTubeShelf[], pins: Pin[], deal: number): DialTile[] {
+  const items = feed(shelves);
   let pinned: DialTile[];
-  let fill: DialTile[];
+  let fill: (DialTile | null)[];
   if (view === "artists") {
     pinned = pins.filter((p) => p.item.kind === "artist").map(pinTile);
-    fill = items.flatMap((i) => (i.type === "card" && i.kind === "artist" ? [cardTile(i)] : []));
+    // Artist cards first, then the artists named on the feed's songs, most named first.
+    const cards = items.flatMap((i) => (i.type === "card" && i.kind === "artist" ? [cardTile(i)] : []));
+    const named = new Map<string, { name: string; count: number }>();
+    for (const i of items) {
+      if (i.type !== "song") continue;
+      for (const a of i.artists) {
+        if (!a.browse_id) continue;
+        const seen = named.get(a.browse_id);
+        named.set(a.browse_id, { name: a.name, count: (seen?.count ?? 0) + 1 });
+      }
+    }
+    const linked = [...named.entries()].sort((a, b) => b[1].count - a[1].count).map(([id, a]) => artistTile(id, a.name));
+    fill = [...cards, ...linked];
   } else if (view === "mixes") {
     pinned = pins.filter((p) => p.item.kind === "playlist" && mixWords.test(p.item.title)).map(pinTile);
-    fill = items.flatMap((i) => (i.type === "card" && i.kind === "playlist" && mixWords.test(i.title) ? [cardTile(i)] : []));
+    // Playlists named as mixes, and every playlist on a shelf of mixes ("Mixed for you").
+    fill = shelves.flatMap((s) => {
+      const mixShelf = s.title != null && mixWords.test(s.title);
+      return s.items.flatMap((i) =>
+        i.type === "card" && i.kind === "playlist" && (mixShelf || mixWords.test(i.title)) ? [cardTile(i)] : [],
+      );
+    });
   } else {
     pinned = pins.map(pinTile);
     // Songs fill in after albums, artists and playlists, which a tile suits better.
     const cards = items.filter((i) => i.type === "card").map(itemTile);
     const songs = items.filter((i) => i.type === "song").map(itemTile);
-    fill = unique([...cards, ...songs]);
+    // Without a picture a tile says nothing at a glance, so those are left out.
+    fill = [...cards, ...songs].filter((tile) => tile?.url);
   }
   const pinnedKeys = new Set(pinned.map((p) => p.key));
-  fill = unique(fill).filter((tile) => !pinnedKeys.has(tile.key));
-  return [...pinned, ...shuffled(fill, deal)];
+  const rest = unique(fill).filter((tile) => !pinnedKeys.has(tile.key));
+  return [...pinned, ...shuffled(rest, deal)];
 }
 
 /** The same order for the same deal, so the dial doesn't reshuffle on every change. */
@@ -163,8 +203,8 @@ function shuffled<T>(list: T[], deal: number): T[] {
 }
 
 /** Songs in the feed, for "I'm feeling lucky". */
-export function feedSongs(page: YouTubePage | null): YouTubeSong[] {
-  return feed(page).flatMap((i) => (i.type === "song" ? [plainSong(i)] : []));
+export function feedSongs(shelves: YouTubeShelf[]): YouTubeSong[] {
+  return feed(shelves).flatMap((i) => (i.type === "song" ? [plainSong(i)] : []));
 }
 
 /** "Good morning", "Good afternoon" or "Good evening", by the clock. */

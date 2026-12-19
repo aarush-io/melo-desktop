@@ -21,6 +21,8 @@
 
   let page = $state<YouTubePage | null>(null);
   let extra = $state<YouTubeShelf[]>([]);
+  /** The whole feed, without a mood chip, which the dial is made from. */
+  let base = $state<YouTubeShelf[]>([]);
   let token = $state<string | null>(null);
   let loading = $state(true);
   let loadingMore = $state(false);
@@ -40,6 +42,7 @@
       if (mine !== ticket) return;
       page = next;
       extra = [];
+      if (target === pages.home) base = next.shelves;
       token = next.continuation;
     } catch (e) {
       if (mine === ticket) error = t("Could not load this page: {error}", { error: String(e) });
@@ -54,6 +57,7 @@
     try {
       const next = await youtubeMore("browse", token);
       extra = [...extra, ...next.shelves];
+      if (chip === null) base = [...base, ...next.shelves];
       token = next.continuation;
     } catch {
       token = null;
@@ -106,7 +110,7 @@
   );
   /** YouTube's own Speed Dial shelf is already in the dial. */
   const rest = $derived(shelves.filter((s) => s !== quick && !(s.title && /speed dial/i.test(s.title))));
-  const songs = $derived(feedSongs(page));
+  const songs = $derived(feedSongs(base));
 
   function openSpotify(playlist: SpotifyPlaylist) {
     nav.go("library");
@@ -142,7 +146,7 @@
     </p>
   {/if}
 
-  <Dial {page} {songs} {loading} />
+  <Dial shelves={base} {songs} loading={loading && base.length === 0} />
 
   <Recents />
 
