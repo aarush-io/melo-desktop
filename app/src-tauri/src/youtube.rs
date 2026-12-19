@@ -157,17 +157,14 @@ fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track)
         .art
         .clone()
         .or_else(|| cover(yt, art_dir, track.art_url.as_deref()?));
-    // Songs from some lists, such as the tiles of a Home mix, come without a length: read it
-    // from the file, so the progress bar works.
-    let duration_ms = if track.duration_ms == 0 {
-        // The engine reads both containers a song can come in (MP4 and WebM).
-        melo_engine::Decoder::open(&audio.path)
-            .ok()
-            .and_then(|d| d.duration_ms())
-            .unwrap_or(0)
-    } else {
-        track.duration_ms
-    };
+    // The file's own length wins: songs from some lists (such as the tiles of a Home mix)
+    // come without one, and a refused video may have been swapped for its song version,
+    // which is often shorter than the video.
+    let duration_ms = melo_engine::Decoder::open(&audio.path)
+        .ok()
+        .and_then(|d| d.duration_ms())
+        .filter(|ms| *ms > 0)
+        .unwrap_or(track.duration_ms);
     Ok(Track {
         path: audio.path.to_string_lossy().into_owned(),
         art,
