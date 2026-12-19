@@ -103,7 +103,7 @@ Schema changes are SQL files in `crates/melo-library/migrations/`, named `V<numb
 
 ## Releases and the private beta
 
-A version tag builds signed packages in GitHub Actions (`.github/workflows/release.yml`). `v1.2.3` makes a draft release in the public `melo-releases` repository, which stable copies of Melo update from once it is published; this repository never gets a release. `v1.2.3-beta.1` goes, after approval, to a private builds repository, and testers who joined with a code get it through the update service. How it fits together, how to set it up and how to make codes: [services/update-service/README.md](services/update-service/README.md).
+A version tag builds signed packages in GitHub Actions (`.github/workflows/release.yml`). `v1.2.3` makes a draft release on this repository's Releases page, which stable copies of Melo update from once it is published. `v1.2.3-beta.1` goes, after approval, to a private builds repository, and testers who joined with a code get it through the update service. How it fits together, how to set it up and how to make codes: [services/update-service/README.md](services/update-service/README.md).
 
 <details>
 <summary><b>Where Melo keeps its files</b></summary>

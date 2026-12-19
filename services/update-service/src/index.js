@@ -5,7 +5,7 @@
 // that can read it and never gives that token out. For each download it checks the
 // computer's device token, then sends it to GitHub's own download link, which works for a
 // few minutes, so the file comes straight from GitHub. Stable updates don't come through
-// here: stable copies of Melo read the public melo-releases repository's Releases page.
+// here: stable copies of Melo read melo-desktop's public Releases page.
 //
 //   POST /beta/activate                 a code in, a device token out (each code works once)
 //   GET  /beta/latest.json              the newest beta's update file, for a device token

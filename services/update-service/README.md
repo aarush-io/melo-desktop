@@ -7,7 +7,7 @@ needs no payment card.
 ## How the pieces fit
 
 ```
-Stable tag v1.2.3   -> Actions -> draft release in melo-releases (public) -> Aarush presses Publish
+Stable tag v1.2.3   -> Actions -> draft release on melo-desktop -> Aarush presses Publish
 Stable Melo         <- releases/latest/download/latest.json (public, no server)
 
 Beta tag v1.2.3-beta.1 -> Actions -> artifacts -> Aarush approves -> release in melo-builds (private)
@@ -65,23 +65,6 @@ repository holds a secret.
    Pick the longest expiry GitHub offers and put a reminder in your calendar a week
    before it. When the read token expires, beta updates stop for every tester until a new
    one is set (stable updates keep working).
-
-### 1b. The public releases repository
-
-Stable releases live in their own public repository, so melo-desktop's Releases page
-stays empty.
-
-1. Create a **public** repository `aarush-io/melo-releases`, with "Add a README file"
-   ticked so its `main` branch exists for the release tags.
-2. Make a third fine-grained token, **melo-releases write**, with "Only select
-   repositories" set to `melo-releases` alone and Contents: Read and write.
-3. In melo-desktop, Settings, Secrets and variables, Actions, add the secret
-   `MELO_RELEASES_TOKEN` (that token) and the variable `MELO_RELEASES_REPO`
-   (`aarush-io/melo-releases`). Every release build, betas too, needs the variable,
-   because it is where stable updates come from.
-
-When this token expires, stable tags fail to publish until a new one is set. Installed
-copies keep updating, because they read the public repository without a token.
 
 ### 2. The update key
 
@@ -163,7 +146,7 @@ A lost or new computer needs a new code.
 4. Approve the "Publish the beta to testers" job. Testers get the beta at their next check
    (at start, then every six hours).
 5. After about three days with no serious bug, release stable the same way with a version
-   like `1.0.0`: that makes a draft on melo-releases' Releases page, and nothing is public
+   like `1.0.0`: that makes a draft on melo-desktop's Releases page, and nothing is public
    until you press Publish. Nothing moves to stable by itself.
 
 A bad beta is fixed by the next beta. To stop new testers getting it meanwhile, mark the
