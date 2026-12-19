@@ -72,6 +72,8 @@ export interface Track {
   video_id?: string | null;
   /** The cover on the web, shown until the song has been fetched. */
   art_url?: string | null;
+  /** Set for a Spotify song. It plays through its match on YouTube Music. */
+  spotify_uri?: string | null;
 }
 
 export interface Album {
@@ -112,7 +114,9 @@ export interface PlayerState {
   sleep_timer: SleepTimer | null;
 }
 
-export type SleepTimer = { kind: "at"; ends_at_ms: number } | { kind: "end_of_track" };
+export type SleepTimer =
+  | { kind: "at"; ends_at_ms: number }
+  | { kind: "end_of_track" };
 
 export interface QueueView {
   tracks: Track[];
@@ -204,7 +208,12 @@ export interface YouTubeSong {
   set_video_id: string | null;
 }
 
-export type YouTubeCardKind = "album" | "artist" | "playlist" | "profile" | "category";
+export type YouTubeCardKind =
+  | "album"
+  | "artist"
+  | "playlist"
+  | "profile"
+  | "category";
 
 /** An album, artist, playlist or mood shown as a tile or a row. */
 export interface YouTubeCard {
@@ -220,7 +229,9 @@ export interface YouTubeCard {
   color: number | null;
 }
 
-export type YouTubeItem = ({ type: "song" } & YouTubeSong) | ({ type: "card" } & YouTubeCard);
+export type YouTubeItem =
+  | ({ type: "song" } & YouTubeSong)
+  | ({ type: "card" } & YouTubeCard);
 
 export interface YouTubeShelf {
   title: string | null;
@@ -266,7 +277,12 @@ export interface YouTubeMore {
   continuation: string | null;
 }
 
-export type YouTubeSearchFilter = "songs" | "videos" | "albums" | "artists" | "playlists";
+export type YouTubeSearchFilter =
+  | "songs"
+  | "videos"
+  | "albums"
+  | "artists"
+  | "playlists";
 
 export interface YouTubeAccount {
   name: string;
@@ -288,6 +304,55 @@ export interface DownloadProgress {
   video_id: string;
   received: number;
   total: number | null;
+}
+
+/** A song from Spotify. It plays through its match on YouTube Music. */
+export interface SpotifySong {
+  /** `spotify:track:…` */
+  uri: string;
+  title: string;
+  artists: string[];
+  album: string | null;
+  album_uri: string | null;
+  /** 0 when Spotify doesn't say. */
+  duration_ms: number;
+  cover: string | null;
+  explicit: boolean;
+  isrc: string | null;
+}
+
+export interface SpotifyPlaylist {
+  /** `spotify:playlist:…` */
+  uri: string;
+  name: string;
+  description: string | null;
+  cover: string | null;
+  owner: string | null;
+  /** How many songs it holds, 0 when unknown. */
+  length: number;
+}
+
+export interface SpotifySession {
+  signed_in: boolean;
+  /** The account's id. */
+  username: string | null;
+  /** The name Spotify shows for the account. */
+  display_name: string | null;
+}
+
+/** Where signing in to Spotify stands. */
+export type SpotifySignIn =
+  | { step: "done"; username: string }
+  | { step: "needs_code"; length: number };
+
+export interface SpotifySearch {
+  songs: SpotifySong[];
+  playlists: SpotifyPlaylist[];
+}
+
+export interface SpotifyPlaylistPage {
+  playlist: SpotifyPlaylist;
+  songs: SpotifySong[];
 }
 
 /** The side panels beside the content. */

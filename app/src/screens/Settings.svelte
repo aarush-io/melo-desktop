@@ -4,12 +4,15 @@
     checkUpdate,
     getAppInfo,
     installUpdate,
+    spotifySignOut,
     youtubeAccounts,
     youtubeSignIn,
     youtubeSignOut,
     youtubeUseAccount,
   } from "../lib/api";
   import { youtube } from "../lib/youtube.svelte";
+  import { spotify } from "../lib/spotify.svelte";
+  import SpotifySignInForm from "../components/spotify/SpotifySignInForm.svelte";
   import type {
     AppInfo,
     Settings,
@@ -138,6 +141,22 @@
       await youtube.refreshSession();
     });
 
+  let spotifyBusy = $state(false);
+  let spotifyError = $state<string | null>(null);
+
+  async function signOutOfSpotify() {
+    spotifyBusy = true;
+    spotifyError = null;
+    try {
+      await spotifySignOut();
+      await spotify.refreshSession();
+    } catch (e) {
+      spotifyError = `Could not sign out: ${String(e)}`;
+    } finally {
+      spotifyBusy = false;
+    }
+  }
+
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
     onchange({ ...settings, [key]: value });
   }
@@ -234,6 +253,32 @@
       {/if}
     </div>
     {#if accountError}<p class="error-box below" role="alert">{accountError}</p>{/if}
+  </div>
+
+  <div>
+    <h2 class="section-title">Spotify</h2>
+    <div class="card-group">
+      {#if spotify.session.signed_in}
+        <div class="card-row">
+          <span>
+            {spotify.session.display_name ?? spotify.session.username ?? "Signed in"}
+            <small>Your liked songs and playlists are in the Library. Songs play from YouTube Music.</small>
+          </span>
+          <button class="secondary" disabled={spotifyBusy} onclick={signOutOfSpotify}>Sign out</button>
+        </div>
+      {:else}
+        <div class="card-row">
+          <span>
+            Not signed in
+            <small>Spotify emails you a code. Melo never asks for your password.</small>
+          </span>
+        </div>
+        <div class="card-row spotify-form">
+          <SpotifySignInForm />
+        </div>
+      {/if}
+    </div>
+    {#if spotifyError}<p class="error-box below" role="alert">{spotifyError}</p>{/if}
   </div>
 
   <div>
@@ -338,6 +383,16 @@
   .buttons {
     display: flex;
     gap: var(--space-2);
+  }
+
+  .spotify-form {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .spotify-form :global(.sign-in) {
+    justify-content: flex-start;
   }
 
   .below {

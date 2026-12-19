@@ -1,7 +1,11 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
+  import MediaTile from "../components/MediaTile.svelte";
   import Shelf from "../components/youtube/Shelf.svelte";
+  import SpotifyPlaylistView from "../components/spotify/SpotifyPlaylistView.svelte";
+  import SpotifySongRow from "../components/spotify/SpotifySongRow.svelte";
   import { searchStore as s, type SearchTab } from "../lib/search.svelte";
+  import { spotify } from "../lib/spotify.svelte";
 
   /** Bumped by the app to put the cursor in the search box. */
   let { focus = 0 }: { focus?: number } = $props();
@@ -13,7 +17,7 @@
     input?.select();
   });
 
-  const tabs: { id: SearchTab; label: string }[] = [
+  const youtubeTabs: { id: SearchTab; label: string }[] = [
     { id: "all", label: "All" },
     { id: "songs", label: "Songs" },
     { id: "videos", label: "Videos" },
@@ -21,6 +25,13 @@
     { id: "artists", label: "Artists" },
     { id: "playlists", label: "Playlists" },
   ];
+  // Spotify's results get their own tab once signed in to it.
+  const tabs = $derived(
+    spotify.session.signed_in ? [...youtubeTabs, { id: "spotify" as const, label: "Spotify" }] : youtubeTabs,
+  );
+  $effect(() => {
+    if (!spotify.session.signed_in && s.tab === "spotify") s.tab = "all";
+  });
 
   /** The suggestion picked with the arrow keys, or -1 for what was typed. */
   let picked = $state(-1);
@@ -68,11 +79,18 @@
   }
 
   const empty = $derived(
-    s.tab === "all" ? s.shelves.length === 0 : s.items.length === 0,
+    s.tab === "all"
+      ? s.shelves.length === 0
+      : s.tab === "spotify"
+        ? s.spotify.songs.length === 0 && s.spotify.playlists.length === 0
+        : s.items.length === 0,
   );
 </script>
 
 <section class="search screen-stack">
+  {#if spotify.open?.from === "search"}
+    <SpotifyPlaylistView page={spotify.open} back="Search" />
+  {:else}
   <header class="screen-head"><h1>Search</h1></header>
   <form class="box" onsubmit={submit} role="search">
     <Icon name="search" size={20} />
@@ -130,6 +148,31 @@
         {#each s.shelves as shelf, i (i)}
           <Shelf {shelf} />
         {/each}
+      {:else if s.tab === "spotify"}
+        {#if s.spotify.songs.length > 0}
+          <div class="spotify-part">
+            <h2>Songs</h2>
+            {#each s.spotify.songs as song, i (song.uri)}
+              <SpotifySongRow {song} onplay={() => spotify.play(s.spotify.songs, "play", i)} />
+            {/each}
+          </div>
+        {/if}
+        {#if s.spotify.playlists.length > 0}
+          <div class="spotify-part">
+            <h2>Playlists</h2>
+            <div class="tile-grid">
+              {#each s.spotify.playlists as playlist (playlist.uri)}
+                <MediaTile
+                  title={playlist.name}
+                  subtitle={playlist.owner}
+                  url={playlist.cover}
+                  onopen={() => spotify.openPlaylist(playlist, "search")}
+                  onplay={() => spotify.playPlaylist(playlist)}
+                />
+              {/each}
+            </div>
+          </div>
+        {/if}
       {:else}
         <Shelf
           shelf={{
@@ -157,6 +200,7 @@
       <h2>Search YouTube Music</h2>
       <p>Songs play in Melo's own player, with no ads.</p>
     </div>
+  {/if}
   {/if}
 </section>
 
@@ -239,5 +283,16 @@
 
   .more {
     align-self: flex-start;
+  }
+
+  /* Laid out like YouTube Music's shelves above. */
+  .spotify-part {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .spotify-part h2 {
+    font-size: var(--text-lg);
   }
 </style>

@@ -2536,6 +2536,7 @@ dependencies = [
  "melo-models",
  "melo-net",
  "melo-player",
+ "melo-spotify",
  "melo-youtube",
  "serde",
  "serde_json",
@@ -2632,6 +2633,19 @@ dependencies = [
  "melo-models",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "melo-spotify"
+version = "0.1.0"
+dependencies = [
+ "melo-models",
+ "melo-net",
+ "serde_json",
+ "sha1",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid 1.29.3",
 ]
 
 [[package]]

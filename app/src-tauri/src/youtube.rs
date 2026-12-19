@@ -101,7 +101,7 @@ struct Fetcher {
 
 impl Preparer for Fetcher {
     fn ready(&self, track: &Track) -> bool {
-        track.video_id.is_none() || !track.path.is_empty()
+        !track.path.is_empty() || (track.video_id.is_none() && track.spotify_uri.is_none())
     }
 
     fn prepare(&self, track: Track, done: Box<dyn FnOnce(Prepared) + Send>) {
@@ -127,9 +127,58 @@ fn fetch(
     track: Track,
     done: Box<dyn FnOnce(Prepared) + Send>,
 ) {
-    let Some(video_id) = track.video_id.clone() else {
-        return done(Ok(track));
+    // The player hears once: when the song can start, or else when it's whole or failed.
+    let done = Mutex::new(Some(done));
+    let finish = |result: Prepared| {
+        if let Some(done) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            done(result);
+        }
     };
+    // A Spotify song plays through its match on YouTube Music. When YouTube won't serve the
+    // best match, the next one plays instead.
+    if track.video_id.is_none()
+        && let Some(uri) = track.spotify_uri.clone()
+    {
+        let ids = match crate::spotify::find_matches(yt, app, &track) {
+            Ok(ids) => ids,
+            Err(e) => return finish(Err(e)),
+        };
+        let mut last = String::new();
+        for video_id in ids {
+            let track = Track {
+                video_id: Some(video_id.clone()),
+                ..track.clone()
+            };
+            match fetch_one(yt, art_dir, app, &track, &video_id, &finish) {
+                Ok(()) => return crate::spotify::remember_match(app, &uri, &video_id),
+                // Once the song has started, it's too late to swap it.
+                Err(e) if done.lock().unwrap_or_else(|e| e.into_inner()).is_none() => {
+                    warn!(%video_id, error = %e, "a started Spotify match failed");
+                    return;
+                }
+                Err(e) => last = e,
+            }
+        }
+        return finish(Err(last));
+    }
+    let Some(video_id) = track.video_id.clone() else {
+        return finish(Ok(track));
+    };
+    if let Err(e) = fetch_one(yt, art_dir, app, &track, &video_id, &finish) {
+        finish(Err(e));
+    }
+}
+
+/// Downloads one video for `track`, handing it to `finish` as soon as it can start. An error
+/// before that is returned, not handed over, so the caller can try another video.
+fn fetch_one(
+    yt: &YouTube,
+    art_dir: &std::path::Path,
+    app: &AppHandle,
+    track: &Track,
+    video_id: &str,
+    finish: &(dyn Fn(Prepared) + Sync),
+) -> Result<(), String> {
     let quality = app
         .try_state::<AppState>()
         .and_then(|s| s.db.lock().ok().and_then(|db| db.settings().ok()))
@@ -149,18 +198,11 @@ fn fetch(
             let _ = app.emit(
                 "youtube://download",
                 Progress {
-                    video_id: &video_id,
+                    video_id,
                     received,
                     total,
                 },
             );
-        }
-    };
-    // The player hears once: when the song can start, or else when it's whole or failed.
-    let done = Mutex::new(Some(done));
-    let finish = |result: Prepared| {
-        if let Some(done) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            done(result);
         }
     };
     std::thread::scope(|scope| {
@@ -180,14 +222,14 @@ fn fetch(
                     job.and_then(|job| job.join().ok()).flatten()
                 })
                 .clone();
-            ready_track(&track, audio, art)
+            ready_track(track, audio, art)
         };
         let ready = |audio: Audio| {
             info!(%video_id, "YouTube song can start");
             finish(Ok(playable(&audio)));
         };
         match yt.audio_streaming(
-            &video_id,
+            video_id,
             quality,
             &progress,
             &AtomicBool::new(false),
@@ -196,13 +238,14 @@ fn fetch(
             Ok(audio) => {
                 info!(%video_id, "YouTube song downloaded");
                 finish(Ok(playable(&audio)));
+                Ok(())
             }
             Err(e) => {
                 warn!(%video_id, error = %e, "YouTube song failed");
-                finish(Err(e.to_string()));
+                Err(e.to_string())
             }
         }
-    });
+    })
 }
 
 /// The track as the player gets it, playing from `audio`.
@@ -245,7 +288,7 @@ fn cover(yt: &YouTube, art_dir: &std::path::Path, url: &str) -> Option<String> {
 
 /// Library tracks have positive ids; YouTube songs get a negative one from their video id,
 /// the same every time.
-fn track_id(video_id: &str) -> i64 {
+pub fn track_id(video_id: &str) -> i64 {
     // FNV-1a, which is stable across runs and builds, unlike the standard hasher.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for b in video_id.bytes() {

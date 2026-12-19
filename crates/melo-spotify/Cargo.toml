@@ -1,0 +1,21 @@
+[package]
+name = "melo-spotify"
+description = "Spotify for Melo Desktop: sign-in, library, playlists, search and matching songs to YouTube Music"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+melo-models.workspace = true
+melo-net.workspace = true
+serde_json.workspace = true
+sha1 = "0.10"
+thiserror.workspace = true
+tracing.workspace = true
+uuid = { version = "1", features = ["v4"] }
+
+[lints]
+workspace = true

@@ -23,6 +23,7 @@ melo-lyrics.workspace = true
 melo-models.workspace = true
 melo-net.workspace = true
 melo-player.workspace = true
+melo-spotify.workspace = true
 melo-youtube.workspace = true
 serde.workspace = true
 serde_json.workspace = true

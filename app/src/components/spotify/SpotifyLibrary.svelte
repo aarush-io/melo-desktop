@@ -1,0 +1,92 @@
+<script lang="ts" module>
+  /** The parts of a signed-in Spotify library, each a tab on the Library screen. */
+  export const spotifyParts = [{ label: "Liked songs" }, { label: "Playlists" }] as const;
+</script>
+
+<script lang="ts">
+  import Icon from "../Icon.svelte";
+  import MediaTile from "../MediaTile.svelte";
+  import SignInForm from "./SpotifySignInForm.svelte";
+  import SpotifySongRow from "./SpotifySongRow.svelte";
+  import { player } from "../../lib/api";
+  import { spotify } from "../../lib/spotify.svelte";
+
+  /** Which part of the library to show; the Library screen's tabs pick it. */
+  let { part = 0 }: { part?: number } = $props();
+
+  $effect(() => {
+    if (!spotify.session.signed_in) return;
+    if (part === 0) void spotify.loadLiked();
+    else void spotify.loadPlaylists();
+  });
+
+  const liked = $derived(spotify.liked ?? []);
+</script>
+
+{#if !spotify.session.signed_in}
+  <div class="empty-state">
+    <Icon name="user" size={40} />
+    <h2>Your Spotify library</h2>
+    <p>
+      Sign in with the email on your Spotify account to play your liked songs and playlists in
+      Melo. Each song plays from its match on YouTube Music.
+    </p>
+    <SignInForm />
+  </div>
+{:else if part === 0}
+  {#if spotify.liked == null}
+    <p class="quiet" role="status"><span class="spinner"></span> Loading your liked songs…</p>
+  {:else if liked.length === 0}
+    <p class="quiet">No liked songs on Spotify yet.</p>
+  {:else}
+    <div class="detail-actions top">
+      <button class="primary" onclick={() => spotify.play(liked, "play")}
+        ><Icon name="play" size={18} /> Play</button
+      >
+      <button class="secondary" onclick={() => spotify.shuffle(liked, player.setShuffle)}
+        ><Icon name="shuffle" size={18} /> Shuffle</button
+      >
+      <button class="secondary" onclick={() => spotify.loadLiked(true)} disabled={spotify.loading}
+        ><Icon name="refresh" size={18} /> Refresh</button
+      >
+      <span class="quiet count">{liked.length} songs</span>
+    </div>
+    <div class="songs">
+      {#each liked as song, i (song.uri)}
+        <SpotifySongRow {song} onplay={() => spotify.play(liked, "play", i)} />
+      {/each}
+    </div>
+  {/if}
+{:else if spotify.playlists == null}
+  <p class="quiet" role="status"><span class="spinner"></span> Loading your playlists…</p>
+{:else if spotify.playlists.length === 0}
+  <p class="quiet">No playlists on Spotify yet.</p>
+{:else}
+  <div class="tile-grid">
+    {#each spotify.playlists as playlist (playlist.uri)}
+      <MediaTile
+        title={playlist.name}
+        subtitle={playlist.owner ?? (playlist.length ? `${playlist.length} songs` : null)}
+        url={playlist.cover}
+        onopen={() => spotify.openPlaylist(playlist, "library")}
+        onplay={() => spotify.playPlaylist(playlist)}
+      />
+    {/each}
+  </div>
+{/if}
+
+<style>
+  .top {
+    align-items: center;
+    margin: 0 0 var(--space-2);
+  }
+
+  .count {
+    margin-left: var(--space-2);
+  }
+
+  .songs {
+    display: flex;
+    flex-direction: column;
+  }
+</style>
