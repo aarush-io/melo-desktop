@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   // The listener's add-ons: add one by its address, turn each on or off, pick its quality,
   // and set the order they're asked in.
   import Icon from "../Icon.svelte";
@@ -50,7 +51,7 @@
       <span class="controls">
         {#if addon.quality_options.length > 0}
           <select
-            aria-label="Quality from {addon.name}"
+            aria-label={t("Quality from {name}", { name: addon.name })}
             value={addon.picked_quality ?? addon.quality_options[0]!.value}
             onchange={(e) => act(addonSetQuality(addon.id, e.currentTarget.value))}
           >
@@ -61,23 +62,23 @@
         {/if}
         <button
           class="icon-button"
-          title="Ask it sooner"
+          title={t("Ask it sooner")}
           disabled={i === 0}
           onclick={() => act(addonMove(addon.id, -1))}><Icon name="back" size={16} /></button
         >
         <button
           class="icon-button"
-          title="Ask it later"
+          title={t("Ask it later")}
           disabled={i === addons.list.length - 1}
           onclick={() => act(addonMove(addon.id, 1))}><Icon name="forward" size={16} /></button
         >
-        <button class="icon-button" title="Remove" onclick={() => act(addonRemove(addon.id))}
+        <button class="icon-button" title={t("Remove")} onclick={() => act(addonRemove(addon.id))}
           ><Icon name="trash" size={16} /></button
         >
         <input
           type="checkbox"
           role="switch"
-          aria-label="Use {addon.name}"
+          aria-label={t("Use {name}", { name: addon.name })}
           checked={addon.enabled}
           onchange={(e) => act(addonSetEnabled(addon.id, e.currentTarget.checked))}
         />
@@ -86,13 +87,13 @@
   {/each}
   <form class="card-row" onsubmit={add}>
     <span>
-      Add an add-on
-      <small>Paste its https:// address. Melo asks it what it is before adding it</small>
+      {t("Add an add-on")}
+      <small>{t("Paste its https:// address. Melo asks it what it is before adding it")}</small>
     </span>
     <span class="controls">
-      <input type="url" placeholder="https://" bind:value={url} disabled={adding} />
+      <input type="url" placeholder={t("https://")} bind:value={url} disabled={adding} />
       <button class="secondary" disabled={adding || !url.trim()}
-        >{#if adding}<span class="spinner"></span>{:else}Add{/if}</button
+        >{#if adding}<span class="spinner"></span>{:else}{t("Add")}{/if}</button
       >
     </span>
   </form>

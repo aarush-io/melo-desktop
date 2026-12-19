@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import PageView from "./PageView.svelte";
   import { youtubeBrowse } from "../../lib/api";
   import { youtube } from "../../lib/youtube.svelte";
@@ -22,7 +23,7 @@
       const next = await youtubeBrowse(target);
       if (mine === ticket) page = next;
     } catch (e) {
-      if (mine === ticket) error = `Could not load this page: ${String(e)}`;
+      if (mine === ticket) error = t("Could not load this page: {error}", { error: String(e) });
     } finally {
       if (mine === ticket) loading = false;
     }
@@ -51,7 +52,7 @@
 {#if error}
   <p class="error-box" role="alert">
     {error}
-    <button class="secondary" onclick={() => shown && load(shown)}>Try again</button>
+    <button class="secondary" onclick={() => shown && load(shown)}>{t("Try again")}</button>
   </p>
 {/if}
 {#if page}
@@ -59,7 +60,7 @@
     <PageView {page} {selectedChip} {onchip} />
   </div>
 {:else if loading}
-  <div class="loading"><span class="spinner" aria-label="Loading"></span></div>
+  <div class="loading"><span class="spinner" aria-label={t("Loading")}></span></div>
 {/if}
 
 <style>

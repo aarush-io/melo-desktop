@@ -1,5 +1,7 @@
 // Hotkeys as the Rust side stores them ("CmdOrCtrl+Alt+KeyP") and as people read them.
 
+import { t } from "./i18n.svelte";
+
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 
 const allowed =
@@ -51,7 +53,7 @@ const names: Record<string, string> = {
 
 /** "Ctrl + Alt + P" */
 export function label(keys: string): string {
-  if (!keys) return "None";
+  if (!keys) return t("None");
   return keys
     .split("+")
     .map((k) => names[k] ?? k.replace(/^Key|^Digit/, ""))

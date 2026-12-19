@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t, setLanguage } from "./lib/i18n.svelte";
   import { onMount } from "svelte";
   import Icon, { type IconName } from "./components/Icon.svelte";
   import LyricsPanel from "./components/LyricsPanel.svelte";
@@ -72,7 +73,7 @@
 
   const openPage = $derived(youtube.pages.at(-1) ?? null);
   const backLabel = $derived(
-    youtube.pages.length > 1 ? "Back" : (nav.find((n) => n.id === screen)?.label ?? "Back"),
+    youtube.pages.length > 1 ? t("Back") : t(nav.find((n) => n.id === screen)?.label ?? "Back"),
   );
 
   // Each page opened scrolls back to the top.
@@ -140,6 +141,7 @@
   let updating = $state(false);
 
   $effect(() => applyTheme(settings.theme));
+  $effect(() => setLanguage(settings.language));
   $effect(() => {
     document.documentElement.dataset.surface = settings.surface_style;
   });
@@ -173,7 +175,7 @@
   onMount(() => {
     getSettings()
       .then((s) => (settings = s))
-      .catch((e) => (error = `Could not load settings: ${String(e)}`));
+      .catch((e) => (error = t("Could not load settings: {error}", { error: String(e) })));
     crashReport()
       .then((c) => (crash = c))
       .catch(() => {});
@@ -201,7 +203,7 @@
         youtube.open({ browse_id: link.browse_id, params: null });
         break;
       case "play":
-        youtubePlayId(link.video_id).catch((e) => (error = `Could not play the link: ${String(e)}`));
+        youtubePlayId(link.video_id).catch((e) => (error = t("Could not play the link: {error}", { error: String(e) })));
         break;
       case "together":
         together.invite = link.server
@@ -215,10 +217,10 @@
   async function sendLogs() {
     try {
       const saved = await exportLogs();
-      if (saved) notice = `Logs saved to ${saved}. Send that file with your report.`;
+      if (saved) notice = t("Logs saved to {path}. Send that file with your report.", { path: saved });
       if (saved && crash) await closeCrash();
     } catch (e) {
-      error = `Could not export the logs: ${String(e)}`;
+      error = t("Could not export the logs: {error}", { error: String(e) });
     }
   }
 
@@ -288,7 +290,7 @@
       error = null;
     } catch (e) {
       settings = previous;
-      error = `Could not save settings: ${String(e)}`;
+      error = t("Could not save settings: {error}", { error: String(e) });
     }
   }
 </script>
@@ -304,8 +306,8 @@
 {/if}
 
 <div class="shell" class:with-panel={panel !== null}>
-  <nav class="sidebar" aria-label="Main">
-    <div class="brand">Melo</div>
+  <nav class="sidebar" aria-label={t("Main")}>
+    <div class="brand">{t("Melo")}</div>
     {#each nav as item (item.id)}
       <button
         class="nav-item"
@@ -318,7 +320,7 @@
         }}
       >
         <Icon name={item.icon} size={20} />
-        {item.label}
+        {t(item.label)}
       </button>
     {/each}
   </nav>
@@ -362,48 +364,48 @@
     <div class="notices" aria-live="polite">
     {#if crash}
       <div class="error-box" role="alert">
-        <span class="grow">Melo closed unexpectedly last time. Exporting the logs helps find out why.</span>
-        <button class="secondary" onclick={sendLogs}>Export logs</button>
-        <button class="text-button" onclick={closeCrash}>Dismiss</button>
+        <span class="grow">{t("Melo closed unexpectedly last time. Exporting the logs helps find out why.")}</span>
+        <button class="secondary" onclick={sendLogs}>{t("Export logs")}</button>
+        <button class="text-button" onclick={closeCrash}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if update}
       <div class="notice-box" role="status">
-        <span class="grow">Melo {update.version} is ready to install.</span>
+        <span class="grow">{t("Melo {version} is ready to install.", { version: update.version })}</span>
         <button class="primary" disabled={updating} onclick={runUpdate}
-          >{updating ? "Installing" : "Install and restart"}</button
+          >{updating ? t("Installing") : t("Install and restart")}</button
         >
-        <button class="text-button" onclick={() => (update = null)}>Later</button>
+        <button class="text-button" onclick={() => (update = null)}>{t("Later")}</button>
       </div>
     {/if}
     {#if notice}
       <div class="notice-box" role="status">
         <span class="grow">{notice}</span>
-        <button class="text-button" onclick={() => (notice = null)}>Dismiss</button>
+        <button class="text-button" onclick={() => (notice = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if error}
       <div class="error-box" role="alert">
         <span class="grow">{error}</span>
-        <button class="text-button" onclick={() => (error = null)}>Dismiss</button>
+        <button class="text-button" onclick={() => (error = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if playerError}
       <div class="error-box" role="alert">
         <span class="grow">{playerError}</span>
-        <button class="text-button" onclick={() => (dismissedError = playerStore.state.error_id)}>Dismiss</button>
+        <button class="text-button" onclick={() => (dismissedError = playerStore.state.error_id)}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if youtube.error}
       <div class="error-box" role="alert">
         <span class="grow">{youtube.error}</span>
-        <button class="text-button" onclick={() => (youtube.error = null)}>Dismiss</button>
+        <button class="text-button" onclick={() => (youtube.error = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if spotify.error}
       <div class="error-box" role="alert">
         <span class="grow">{spotify.error}</span>
-        <button class="text-button" onclick={() => (spotify.error = null)}>Dismiss</button>
+        <button class="text-button" onclick={() => (spotify.error = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
   </div>

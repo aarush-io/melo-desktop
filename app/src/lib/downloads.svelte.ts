@@ -1,6 +1,8 @@
 // Songs saved to play without the network, kept outside the screens so every row can
 // show whether its song is saved.
 
+import { t } from "./i18n.svelte";
+
 import {
   downloadRemove,
   downloadRetry,
@@ -31,7 +33,7 @@ class DownloadStore {
         if (this.of(id)?.state !== "queued") delete this.progress[id];
       }
     } catch (e) {
-      this.error = `Could not load your downloads: ${String(e)}`;
+      this.error = t("Could not load your downloads: {error}", { error: String(e) });
     }
   }
 
@@ -47,7 +49,7 @@ class DownloadStore {
   }
 
   private run(work: Promise<unknown>, what: string) {
-    work.catch((e) => (this.error = `Could not ${what}: ${String(e)}`));
+    work.catch((e) => (this.error = t("Could not {what}: {error}", { what: t(what), error: String(e) })));
   }
 
   youtube(songs: YouTubeSong[]) {

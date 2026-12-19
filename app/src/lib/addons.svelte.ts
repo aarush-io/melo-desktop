@@ -1,5 +1,7 @@
 // The listener's add-ons, kept outside the screens so Search knows whether to show them.
 
+import { t } from "./i18n.svelte";
+
 import { addonPlay, addonsList, onAddonsChanged } from "./api";
 import type { AddonRow, AddonView, YouTubeAction } from "./types";
 
@@ -22,7 +24,7 @@ class AddonStore {
   }
 
   play(rows: AddonRow[], action: YouTubeAction, start = 0) {
-    addonPlay(rows, action, start).catch((e) => (this.error = `Could not play: ${String(e)}`));
+    addonPlay(rows, action, start).catch((e) => (this.error = t("Could not play: {error}", { error: String(e) })));
   }
 }
 

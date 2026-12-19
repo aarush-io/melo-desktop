@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t, languages } from "../lib/i18n.svelte";
   import { onMount } from "svelte";
   import {
     backupExport,
@@ -129,7 +130,7 @@
 
   const inAppKeys: { keys: string; does: string }[] = [
     { keys: "Space", does: "Play or pause" },
-    { keys: `/ or ${ctrl} + F`, does: "Search" },
+    { keys: "/ or {ctrl} + F", does: "Search" },
     { keys: "L", does: "Show or hide the lyrics" },
     { keys: "Q", does: "Show or hide the queue" },
     { keys: "Esc", does: "Leave full screen" },
@@ -181,11 +182,11 @@
         const restored = await backupImport();
         if (restored) {
           onchange(restored);
-          backupNote = "Backup restored.";
+          backupNote = t("Backup restored.");
         }
       } else {
         const path = await backupExport();
-        if (path) backupNote = `Backup saved to ${path}`;
+        if (path) backupNote = t("Backup saved to {path}", { path });
       }
     } catch (e) {
       backupError = String(e);
@@ -226,7 +227,7 @@
     try {
       await run();
     } catch (e) {
-      accountError = `Could not ${what}: ${String(e)}`;
+      accountError = t("Could not {what}: {error}", { what: t(what), error: String(e) });
     } finally {
       accountBusy = false;
     }
@@ -263,7 +264,7 @@
       await spotifySignOut();
       await spotify.refreshSession();
     } catch (e) {
-      spotifyError = `Could not sign out: ${String(e)}`;
+      spotifyError = t("Could not sign out: {error}", { error: String(e) });
     } finally {
       spotifyBusy = false;
     }
@@ -275,45 +276,45 @@
 </script>
 
 {#snippet toggleRows(rows: ToggleRow[])}
-  {#each rows as t (t.key)}
+  {#each rows as row (row.key)}
     <label class="card-row">
       <span>
-        {t.label}
-        <small>{t.hint}</small>
+        {t(row.label)}
+        <small>{t(row.hint)}</small>
       </span>
       <input
         type="checkbox"
         role="switch"
-        checked={settings[t.key]}
-        onchange={(e) => set(t.key, e.currentTarget.checked)}
+        checked={settings[row.key]}
+        onchange={(e) => set(row.key, e.currentTarget.checked)}
       />
     </label>
   {/each}
 {/snippet}
 
 <section class="settings screen-stack">
-  <header class="screen-head"><h1>Settings</h1></header>
+  <header class="screen-head"><h1>{t("Settings")}</h1></header>
 
   <div>
-    <h2 class="section-title">Appearance</h2>
+    <h2 class="section-title">{t("Appearance")}</h2>
     <div class="card-group">
       <div class="card-row">
-        <span id="theme-label">Theme</span>
+        <span id="theme-label">{t("Theme")}</span>
         <div class="tab-strip" role="radiogroup" aria-labelledby="theme-label">
           {#each themes as theme (theme.value)}
             <button
               role="radio"
               aria-checked={settings.theme === theme.value}
               class:selected={settings.theme === theme.value}
-              onclick={() => set("theme", theme.value)}>{theme.label}</button
+              onclick={() => set("theme", theme.value)}>{t(theme.label)}</button
             >
           {/each}
         </div>
       </div>
       <div class="card-row">
         <span id="look-label">
-          Look
-          <small>Glass and Frost let the playing song's cover show through the bars and cards</small>
+          {t("Look")}
+          <small>{t("Glass and Frost let the playing song's cover show through the bars and cards")}</small>
         </span>
         <div class="tab-strip" role="radiogroup" aria-labelledby="look-label">
           {#each looks as look (look.value)}
@@ -321,17 +322,31 @@
               role="radio"
               aria-checked={settings.surface_style === look.value}
               class:selected={settings.surface_style === look.value}
-              onclick={() => set("surface_style", look.value)}>{look.label}</button
+              onclick={() => set("surface_style", look.value)}>{t(look.label)}</button
             >
           {/each}
         </div>
       </div>
+      <label class="card-row">
+        <span>
+          {t("Language")}
+          <small>{t("The language of Melo's screens")}</small>
+        </span>
+        <select
+          value={settings.language ?? ""}
+          onchange={(e) => set("language", e.currentTarget.value || null)}
+        >
+          {#each languages as lang (lang.tag ?? "")}
+            <option value={lang.tag ?? ""}>{lang.tag ? lang.name : t("System")}</option>
+          {/each}
+        </select>
+      </label>
       {@render toggleRows(appearanceToggles)}
     </div>
   </div>
 
   <div>
-    <h2 class="section-title">YouTube Music</h2>
+    <h2 class="section-title">{t("YouTube Music")}</h2>
     <div class="card-group">
       {#if youtube.session.signed_in}
         {@const account = youtube.session.account}
@@ -341,13 +356,13 @@
               <img src={account.photo} alt="" referrerpolicy="no-referrer" />
             {/if}
             <span>
-              {account?.name ?? "Signed in"}
+              {account?.name ?? t("Signed in")}
               {#if account?.handle}<small>{account.handle}</small>{/if}
             </span>
           </span>
           <span class="buttons">
-            <button class="secondary" disabled={accountBusy} onclick={showAccounts}>Switch account</button>
-            <button class="secondary" disabled={accountBusy} onclick={signOut}>Sign out</button>
+            <button class="secondary" disabled={accountBusy} onclick={showAccounts}>{t("Switch account")}</button>
+            <button class="secondary" disabled={accountBusy} onclick={signOut}>{t("Sign out")}</button>
           </span>
         </div>
         {#if accounts}
@@ -361,22 +376,22 @@
                 </span>
               </span>
               {#if a.selected}
-                <span class="quiet">In use</span>
+                <span class="quiet">{t("In use")}</span>
               {:else}
-                <button class="secondary" disabled={accountBusy} onclick={() => useAccount(a)}>Use</button>
+                <button class="secondary" disabled={accountBusy} onclick={() => useAccount(a)}>{t("Use")}</button>
               {/if}
             </div>
           {:else}
-            <div class="card-row"><span class="quiet">No other accounts on this sign-in.</span></div>
+            <div class="card-row"><span class="quiet">{t("No other accounts on this sign-in.")}</span></div>
           {/each}
         {/if}
       {:else}
         <div class="card-row">
           <span>
-            Not signed in
-            <small>Sign in to see your library and your own picks on Home</small>
+            {t("Not signed in")}
+            <small>{t("Sign in to see your library and your own picks on Home")}</small>
           </span>
-          <button class="primary" disabled={accountBusy} onclick={signIn}>Sign in</button>
+          <button class="primary" disabled={accountBusy} onclick={signIn}>{t("Sign in")}</button>
         </div>
       {/if}
     </div>
@@ -384,21 +399,21 @@
   </div>
 
   <div>
-    <h2 class="section-title">Spotify</h2>
+    <h2 class="section-title">{t("Spotify")}</h2>
     <div class="card-group">
       {#if spotify.session.signed_in}
         <div class="card-row">
           <span>
-            {spotify.session.display_name ?? spotify.session.username ?? "Signed in"}
-            <small>Your liked songs and playlists are in the Library. Songs play from YouTube Music.</small>
+            {spotify.session.display_name ?? spotify.session.username ?? t("Signed in")}
+            <small>{t("Your liked songs and playlists are in the Library. Songs play from YouTube Music.")}</small>
           </span>
-          <button class="secondary" disabled={spotifyBusy} onclick={signOutOfSpotify}>Sign out</button>
+          <button class="secondary" disabled={spotifyBusy} onclick={signOutOfSpotify}>{t("Sign out")}</button>
         </div>
       {:else}
         <div class="card-row">
           <span>
-            Not signed in
-            <small>Spotify emails you a code. Melo never asks for your password.</small>
+            {t("Not signed in")}
+            <small>{t("Spotify emails you a code. Melo never asks for your password.")}</small>
           </span>
         </div>
         <div class="card-row spotify-form">
@@ -410,14 +425,14 @@
   </div>
 
   <div>
-    <h2 class="section-title">Add-ons</h2>
+    <h2 class="section-title">{t("Add-ons")}</h2>
     <AddonSettings />
     <div class="card-group below">
       {@render toggleRows(addonToggles)}
       <label class="card-row">
         <span>
-          Length tolerance
-          <small>How far an add-on's copy may differ in length from the song and still count as it</small>
+          {t("Length tolerance")}
+          <small>{t("How far an add-on's copy may differ in length from the song and still count as it")}</small>
         </span>
         <span class="slider">
           <input
@@ -436,19 +451,19 @@
   </div>
 
   <div>
-    <h2 class="section-title">Playback</h2>
+    <h2 class="section-title">{t("Playback")}</h2>
     <div class="card-group">
       <label class="card-row">
         <span>
-          Streaming quality
-          <small>{qualityHint}</small>
+          {t("Streaming quality")}
+          <small>{t(qualityHint)}</small>
         </span>
         <select
           value={settings.stream_quality}
           onchange={(e) => set("stream_quality", e.currentTarget.value as StreamQuality)}
         >
           {#each qualities as q (q.value)}
-            <option value={q.value}>{q.label}</option>
+            <option value={q.value}>{t(q.label)}</option>
           {/each}
         </select>
       </label>
@@ -457,15 +472,15 @@
   </div>
 
   <div>
-    <h2 class="section-title">Sound</h2>
+    <h2 class="section-title">{t("Sound")}</h2>
     <div class="card-group">
       <label class="card-row">
         <span>
-          Crossfade
+          {t("Crossfade")}
           <small>
             {settings.crossfade_secs === 0
-              ? "Off: songs follow each other with no gap"
-              : "Fade each song into the next. Songs from one album still run on with no gap"}
+              ? t("Off: songs follow each other with no gap")
+              : t("Fade each song into the next. Songs from one album still run on with no gap")}
           </small>
         </span>
         <span class="slider">
@@ -475,10 +490,10 @@
             max="12"
             step="1"
             value={settings.crossfade_secs}
-            aria-valuetext={settings.crossfade_secs === 0 ? "Off" : `${settings.crossfade_secs} seconds`}
+            aria-valuetext={settings.crossfade_secs === 0 ? t("Off") : t("{count} seconds", { count: settings.crossfade_secs })}
             onchange={(e) => set("crossfade_secs", Number(e.currentTarget.value))}
           />
-          <span class="value">{settings.crossfade_secs === 0 ? "Off" : `${settings.crossfade_secs} s`}</span>
+          <span class="value">{settings.crossfade_secs === 0 ? t("Off") : `${settings.crossfade_secs} s`}</span>
         </span>
       </label>
       {@render toggleRows(soundToggles)}
@@ -498,7 +513,7 @@
   </div>
 
   <div>
-    <h2 class="section-title">Scrobbling</h2>
+    <h2 class="section-title">{t("Scrobbling")}</h2>
     <div class="card-group">
       <ScrobbleAccounts />
       {@render toggleRows(scrobbleToggles)}
@@ -506,12 +521,12 @@
   </div>
 
   <div>
-    <h2 class="section-title">Melo Together</h2>
+    <h2 class="section-title">{t("Melo Together")}</h2>
     <div class="card-group">
       <label class="card-row">
         <span>
-          Your name in rooms
-          <small>Left empty, others see this computer's name.</small>
+          {t("Your name in rooms")}
+          <small>{t("Left empty, others see this computer's name.")}</small>
         </span>
         <input
           type="text"
@@ -522,12 +537,12 @@
       </label>
       <label class="card-row">
         <span>
-          Server
-          <small>Left empty, rooms go on Melo's own server. Phones and computers must use the same one.</small>
+          {t("Server")}
+          <small>{t("Left empty, rooms go on Melo's own server. Phones and computers must use the same one.")}</small>
         </span>
         <input
           type="url"
-          placeholder="https://melo-together.onrender.com"
+          placeholder={t("https://melo-together.onrender.com")}
           value={settings.together_server}
           onchange={(e) => set("together_server", e.currentTarget.value.trim())}
         />
@@ -536,12 +551,12 @@
   </div>
 
   <div>
-    <h2 class="section-title">Keyboard shortcuts</h2>
+    <h2 class="section-title">{t("Keyboard shortcuts")}</h2>
     <div class="card-group">
       {#each inAppKeys as k (k.keys)}
         <div class="card-row">
-          <span>{k.does}</span>
-          <span class="value">{k.keys}</span>
+          <span>{t(k.does)}</span>
+          <span class="value">{t(k.keys, { ctrl })}</span>
         </div>
       {/each}
     </div>
@@ -550,7 +565,7 @@
       {#each hotkeyActions as h (h.action)}
         <div class="card-row">
           <span>
-            {h.label}
+            {t(h.label)}
             {#if settings.global_hotkeys && hotkeyTrouble[h.action]}
               <small class="trouble">{hotkeyTrouble[h.action]}</small>
             {/if}
@@ -564,34 +579,34 @@
       {/each}
       <div class="card-row">
         <span>
-          Default keys
-          <small>Put every hotkey back the way Melo came</small>
+          {t("Default keys")}
+          <small>{t("Put every hotkey back the way Melo came")}</small>
         </span>
         <button
           class="secondary"
           disabled={!settings.global_hotkeys}
-          onclick={() => onchange({ ...settings, hotkeys: { ...defaultHotkeys } })}>Reset</button
+          onclick={() => onchange({ ...settings, hotkeys: { ...defaultHotkeys } })}>{t("Reset")}</button
         >
       </div>
     </div>
   </div>
 
   <div>
-    <h2 class="section-title">Backup</h2>
+    <h2 class="section-title">{t("Backup")}</h2>
     <div class="card-group">
       <div class="card-row">
         <span>
-          Back up
-          <small>Save your settings and equalizer to a file that Melo for Android can restore too</small>
+          {t("Back up")}
+          <small>{t("Save your settings and equalizer to a file that Melo for Android can restore too")}</small>
         </span>
-        <button class="secondary" disabled={backupBusy} onclick={() => backup(false)}>Back up</button>
+        <button class="secondary" disabled={backupBusy} onclick={() => backup(false)}>{t("Back up")}</button>
       </div>
       <div class="card-row">
         <span>
-          Restore
-          <small>Use a backup from this computer or from Melo for Android. Accounts aren't in backups</small>
+          {t("Restore")}
+          <small>{t("Use a backup from this computer or from Melo for Android. Accounts aren't in backups")}</small>
         </span>
-        <button class="secondary" disabled={backupBusy} onclick={() => backup(true)}>Restore</button>
+        <button class="secondary" disabled={backupBusy} onclick={() => backup(true)}>{t("Restore")}</button>
       </div>
     </div>
     {#if backupNote}<p class="notice-box below" role="status">{backupNote}</p>{/if}
@@ -599,56 +614,56 @@
   </div>
 
   <div>
-    <h2 class="section-title">Sharing and updates</h2>
+    <h2 class="section-title">{t("Sharing and updates")}</h2>
     <div class="card-group">
       {@render toggleRows(privacyToggles)}
     </div>
   </div>
 
   <div>
-    <h2 class="section-title">About</h2>
+    <h2 class="section-title">{t("About")}</h2>
     <div class="card-group">
       {#if info}
         <div class="card-row">
-          <span>Version</span>
+          <span>{t("Version")}</span>
           <span class="value">{info.version}</span>
         </div>
       {/if}
       <div class="card-row">
         <span>
-          Updates
+          {t("Updates")}
           <small>
             {#if updateState && !updateState.configured}
-              This build can't update itself. Get new versions from the releases page.
+              {t("This build can't update itself. Get new versions from the releases page.")}
             {:else if updateState?.available}
-              Melo {updateState.available.version} is ready to install.
+              {t("Melo {version} is ready to install.", { version: updateState.available.version })}
             {:else if updateState}
-              Melo is up to date.
+              {t("Melo is up to date.")}
             {:else}
-              See whether a newer Melo is out.
+              {t("See whether a newer Melo is out.")}
             {/if}
           </small>
         </span>
         {#if updateState?.available}
-          <button class="primary" disabled={updateBusy} onclick={runUpdate}>Install and restart</button>
+          <button class="primary" disabled={updateBusy} onclick={runUpdate}>{t("Install and restart")}</button>
         {:else}
-          <button class="secondary" disabled={updateBusy} onclick={lookForUpdate}>Check for updates</button>
+          <button class="secondary" disabled={updateBusy} onclick={lookForUpdate}>{t("Check for updates")}</button>
         {/if}
       </div>
       <div class="card-row">
         <span>
-          Logs
-          <small>Save Melo's logs and any crash reports to send with a bug report</small>
+          {t("Logs")}
+          <small>{t("Save Melo's logs and any crash reports to send with a bug report")}</small>
         </span>
-        <button class="secondary" onclick={onexportlogs}>Export logs</button>
+        <button class="secondary" onclick={onexportlogs}>{t("Export logs")}</button>
       </div>
       {#if info}
         <div class="card-row">
-          <span>Data folder</span>
+          <span>{t("Data folder")}</span>
           <code class="value">{info.data_dir}</code>
         </div>
         <div class="card-row">
-          <span>Database schema</span>
+          <span>{t("Database schema")}</span>
           <span class="value">{info.schema_version}</span>
         </div>
       {/if}

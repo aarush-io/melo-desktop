@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { player } from "../lib/api";
   import { duration } from "../lib/format";
   import { playerStore } from "../lib/player.svelte";
@@ -20,18 +21,18 @@
   }
 </script>
 
-<aside class="side-panel" aria-label="Queue">
+<aside class="side-panel" aria-label={t("Queue")}>
   <header>
-    <h2>Queue</h2>
-    <span class="count grow">{upNext} up next</span>
+    <h2>{t("Queue")}</h2>
+    <span class="count grow">{t("{count} up next", { count: upNext })}</span>
     {#if queue.tracks.length > 0}
-      <button class="text-button" onclick={() => player.clear()}>Clear</button>
+      <button class="text-button" onclick={() => player.clear()}>{t("Clear")}</button>
     {/if}
-    <button class="icon-button" title="Close" onclick={onclose}><Icon name="close" size={18} /></button>
+    <button class="icon-button" title={t("Close")} onclick={onclose}><Icon name="close" size={18} /></button>
   </header>
 
   {#if queue.tracks.length === 0}
-    <p class="panel-empty">Play an album or song and it shows up here.</p>
+    <p class="panel-empty">{t("Play an album or song and it shows up here.")}</p>
   {:else}
     <ol class="panel-body">
       {#each queue.tracks as track, i (i + ":" + track.id)}
@@ -57,7 +58,7 @@
             drop(i);
           }}
         >
-          <button class="row" onclick={() => player.jump(i)} title="Play">
+          <button class="row" onclick={() => player.jump(i)} title={t("Play")}>
             <Cover art={track.art} url={track.art_url} size={36} />
             <span class="meta">
               <span class="title">{track.title}</span>
@@ -65,7 +66,7 @@
             </span>
             <span class="time">{duration(track.duration_ms)}</span>
           </button>
-          <button class="icon-button remove" title="Remove from queue" onclick={() => player.remove(i)}
+          <button class="icon-button remove" title={t("Remove from queue")} onclick={() => player.remove(i)}
             ><Icon name="close" size={16} /></button
           >
         </li>

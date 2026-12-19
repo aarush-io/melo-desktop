@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
 
@@ -35,12 +36,12 @@
     <Cover {art} {url} size="fill" {round} label={title} />
     <span class="title">
       {title}
-      {#if explicit}<span class="explicit" title="Explicit">E</span>{/if}
+      {#if explicit}<span class="explicit" title={t("Explicit")}>{t("E")}</span>{/if}
     </span>
     {#if subtitle}<span class="sub">{subtitle}</span>{/if}
   </button>
   {#if onplay && !round}
-    <button class="play" title="Play {title}" onclick={onplay}><Icon name="play" size={20} /></button>
+    <button class="play" title={t("Play {title}", { title })} onclick={onplay}><Icon name="play" size={20} /></button>
   {/if}
 </div>
 

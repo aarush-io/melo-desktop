@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import Icon from "./Icon.svelte";
   import SongRow from "./youtube/SongRow.svelte";
   import { artUrl } from "../lib/api";
@@ -42,10 +43,9 @@
 {#if downloads.list.length === 0}
   <div class="empty-state">
     <Icon name="download" size={40} />
-    <h2>No downloads yet</h2>
+    <h2>{t("No downloads yet")}</h2>
     <p>
-      Download songs, albums or playlists from YouTube Music or Spotify to play them without the
-      network. Melo saves their covers and words too.
+      {t("Download songs, albums or playlists from YouTube Music or Spotify to play them without the network. Melo saves their covers and words too.")}
     </p>
   </div>
 {:else}
@@ -53,7 +53,7 @@
     <div class="bar">
       <span class="quiet">{saved.length} {saved.length === 1 ? "song" : "songs"}, {size(total)}</span>
       <button class="primary" onclick={() => downloads.play(ids, 0)}
-        ><Icon name="play" size={18} /> Play</button
+        ><Icon name="play" size={18} /> {t("Play")}</button
       >
     </div>
     <div class="songs">
@@ -72,7 +72,7 @@
   {/if}
 
   {#if waiting.length > 0}
-    <h2 class="section-title">Waiting</h2>
+    <h2 class="section-title">{t("Waiting")}</h2>
     <div class="songs">
       {#each waiting as d (d.id)}
         <div class="waiting">
@@ -87,8 +87,8 @@
             ondownload={() => downloads.retry(d.id)}
           />
           {#if d.state === "failed"}
-            <span class="failed" title={d.error ?? ""}>Failed</span>
-            <button class="icon-button" title="Remove" onclick={() => downloads.remove(d.id)}
+            <span class="failed" title={d.error ?? ""}>{t("Failed")}</span>
+            <button class="icon-button" title={t("Remove")} onclick={() => downloads.remove(d.id)}
               ><Icon name="trash" size={16} /></button
             >
           {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
   import { duration } from "../../lib/format";
   import { playerStore } from "../../lib/player.svelte";
@@ -73,7 +74,7 @@
     tabindex="0"
     {onclick}
     {onkeydown}
-    title="Play"
+    title={t("Play")}
   >
     {#if number != null}
       <span class="number">{number}</span>
@@ -100,7 +101,7 @@
     <span class="meta">
       <span class="title">
         {song.title}
-        {#if song.explicit}<span class="explicit" title="Explicit">E</span>{/if}
+        {#if song.explicit}<span class="explicit" title={t("Explicit")}>{t("E")}</span>{/if}
       </span>
       <span class="artist">
         {#if song.artists.length > 0}
@@ -139,31 +140,31 @@
     <span class="time">{song.duration_ms ? duration(song.duration_ms) : ""}</span>
   </div>
   <span class="actions">
-    <button title="Play" onclick={onplay}><Icon name="play" size={16} /></button>
-    <button title="Play next" onclick={onplaynext ?? (() => youtube.play([song], "play_next"))}
+    <button title={t("Play")} onclick={onplay}><Icon name="play" size={16} /></button>
+    <button title={t("Play next")} onclick={onplaynext ?? (() => youtube.play([song], "play_next"))}
       ><Icon name="playNext" size={18} /></button
     >
-    <button title="Add to queue" onclick={onenqueue ?? (() => youtube.play([song], "enqueue"))}
+    <button title={t("Add to queue")} onclick={onenqueue ?? (() => youtube.play([song], "enqueue"))}
       ><Icon name="plus" size={18} /></button
     >
     {#if ondownload === null}
       <!-- This kind of song can't be downloaded. -->
     {:else if saved?.state === "done"}
-      <button title="Downloaded. Click to remove" onclick={() => downloads.remove(saved.id)}
+      <button title={t("Downloaded. Click to remove")} onclick={() => downloads.remove(saved.id)}
         ><Icon name="check" size={18} /></button
       >
     {:else if saving}
-      <button class="pct" title="Downloading" disabled
+      <button class="pct" title={t("Downloading")} disabled
         >{saveProgress == null ? "…" : `${Math.round(saveProgress * 100)}%`}</button
       >
     {:else}
       <button
-        title={saved?.state === "failed" ? `Download failed: ${saved.error ?? ""}. Click to try again` : "Download"}
+        title={saved?.state === "failed" ? t("Download failed: {error}. Click to try again", { error: saved.error ?? "" }) : t("Download")}
         onclick={ondownload ?? (() => downloads.youtube([song]))}><Icon name="download" size={18} /></button
       >
     {/if}
     {#if onradio !== null}
-      <button title="Start a radio from this song" onclick={onradio ?? (() => youtube.radio(song))}
+      <button title={t("Start a radio from this song")} onclick={onradio ?? (() => youtube.radio(song))}
         ><Icon name="radio" size={18} /></button
       >
     {/if}

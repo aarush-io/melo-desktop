@@ -1,6 +1,8 @@
 // YouTube Music search, and Spotify's when signed in, kept outside the screen so results
 // survive switching screens.
 
+import { t } from "./i18n.svelte";
+
 import {
   addonSearch,
   spotifySearch,
@@ -71,8 +73,8 @@ class SearchStore {
       this.searched = q;
     } catch (e) {
       if (ticket === this.latest) {
-        const where = tab === "spotify" ? "Spotify" : tab === "addons" ? "your add-ons" : "YouTube Music";
-        this.error = `Could not search ${where}: ${String(e)}`;
+        const where = tab === "spotify" ? "Spotify" : tab === "addons" ? t("your add-ons") : "YouTube Music";
+        this.error = t("Could not search {where}: {error}", { where, error: String(e) });
       }
     } finally {
       if (ticket === this.latest) this.searching = false;
@@ -95,7 +97,7 @@ class SearchStore {
       this.continuation = next.continuation;
     } catch (e) {
       if (ticket === this.latest)
-        this.error = `Could not load more results: ${String(e)}`;
+        this.error = t("Could not load more results: {error}", { error: String(e) });
     } finally {
       this.loadingMore = false;
     }

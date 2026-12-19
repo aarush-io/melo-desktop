@@ -1,6 +1,8 @@
 // Melo Together as the UI sees it: the room this computer is in, kept outside the screens so
 // it survives switching screens, and the passing lines the room says.
 
+import { t } from "./i18n.svelte";
+
 import { onTogetherEnded, onTogetherNotice, onTogetherState, togetherState } from "./api";
 import { emptyRoom, type RoomEndReason, type RoomNotice, type RoomState } from "./types";
 
@@ -14,32 +16,32 @@ export function noticeText(n: RoomNotice): string {
     case "new_host":
       return `${n.value} is the host now.`;
     case "you_are_host":
-      return "You're the host now.";
+      return t("You're the host now.");
     case "added":
       return n.value.more > 0
         ? `${n.value.by} added ${n.value.title} and ${n.value.more} more.`
         : `${n.value.by} added ${n.value.title}.`;
     case "added_to_room":
-      return "Added to the room's queue.";
+      return t("Added to the room's queue.");
     case "queue_full":
-      return "The room's queue is full.";
+      return t("The room's queue is full.");
     case "host_controls":
-      return "Only the host can do that in this room.";
+      return t("Only the host can do that in this room.");
     case "not_shareable":
-      return "That song is on this computer only, so the room can't play it.";
+      return t("That song is on this computer only, so the room can't play it.");
     case "room_back":
-      return "The room is back.";
+      return t("The room is back.");
   }
 }
 
 export function endedText(reason: RoomEndReason): string {
   switch (reason) {
     case "ended":
-      return "The host ended the room.";
+      return t("The host ended the room.");
     case "removed":
-      return "The host removed you from the room.";
+      return t("The host removed you from the room.");
     case "gone":
-      return "The room is gone. The server may have restarted.";
+      return t("The room is gone. The server may have restarted.");
   }
 }
 

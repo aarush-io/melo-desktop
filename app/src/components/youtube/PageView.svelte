@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
   import Shelf from "./Shelf.svelte";
   import { youtubeMore } from "../../lib/api";
@@ -62,7 +63,7 @@
       extra = [...extra, ...added];
       token = next.continuation;
     } catch (e) {
-      error = `Could not load more: ${String(e)}`;
+      error = t("Could not load more: {error}", { error: String(e) });
     } finally {
       loading = false;
     }
@@ -97,7 +98,7 @@
         />
       {/if}
       <div class="detail-info">
-        {#if kindLabel[page.kind]}<span class="kind-label">{kindLabel[page.kind]}</span>{/if}
+        {#if kindLabel[page.kind]}<span class="kind-label">{t(kindLabel[page.kind]!)}</span>{/if}
         <h1>{header.title}</h1>
         {#if header.artists.length > 0}
           <p class="detail-by">
@@ -119,7 +120,7 @@
         <div class="detail-actions">
           {#if header.play_playlist_id}
             <button class="primary" onclick={() => youtube.playPlaylist(header.play_playlist_id!, "play")}
-              ><Icon name="play" size={18} /> Play</button
+              ><Icon name="play" size={18} /> {t("Play")}</button
             >
           {/if}
           {#if header.shuffle_playlist_id ?? header.play_playlist_id}
@@ -129,25 +130,25 @@
                 header.shuffle_playlist_id
                   ? youtube.playPlaylist(header.shuffle_playlist_id, "play")
                   : youtube.playPlaylist(header.play_playlist_id!, "play", true)}
-              ><Icon name="shuffle" size={18} /> Shuffle</button
+              ><Icon name="shuffle" size={18} /> {t("Shuffle")}</button
             >
           {/if}
           {#if header.radio_playlist_id}
             <button class="secondary" onclick={() => youtube.playPlaylist(header.radio_playlist_id!, "play")}
-              ><Icon name="radio" size={18} /> Radio</button
+              ><Icon name="radio" size={18} /> {t("Radio")}</button
             >
           {/if}
           {#if header.play_playlist_id && page.kind !== "artist"}
             <button
               class="secondary"
-              title="Add to queue"
+              title={t("Add to queue")}
               onclick={() => youtube.playPlaylist(header.play_playlist_id!, "enqueue")}
-              ><Icon name="plus" size={18} /> Add to queue</button
+              ><Icon name="plus" size={18} /> {t("Add to queue")}</button
             >
           {/if}
           {#if pageSongs.length > 0}
             <button class="secondary" onclick={() => downloads.youtube(pageSongs)}
-              ><Icon name="download" size={18} /> Download</button
+              ><Icon name="download" size={18} /> {t("Download")}</button
             >
           {/if}
         </div>
@@ -177,13 +178,13 @@
   {/each}
 
   {#if shelves.length === 0 && !token}
-    <p class="quiet">Nothing here yet.</p>
+    <p class="quiet">{t("Nothing here yet.")}</p>
   {/if}
 
   {#if error}<p class="error-box" role="alert">{error}</p>{/if}
   {#if token}
     <div class="end" bind:this={sentinel}>
-      {#if loading}<span class="spinner" aria-label="Loading"></span>{/if}
+      {#if loading}<span class="spinner" aria-label={t("Loading")}></span>{/if}
     </div>
   {/if}
 </div>

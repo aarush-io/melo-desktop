@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { player } from "../lib/api";
   import { lyricsStore } from "../lib/lyrics.svelte";
   import { playerStore } from "../lib/player.svelte";
@@ -39,24 +40,24 @@
 <div
   class="lyrics {size}"
   role="region"
-  aria-label="Lyrics"
+  aria-label={t("Lyrics")}
   bind:this={box}
   onwheel={() => (userScrolledAt = Date.now())}
   ontouchmove={() => (userScrolledAt = Date.now())}
 >
   {#if !playerStore.state.track}
-    <p class="state">Play a song to see its lyrics.</p>
+    <p class="state">{t("Play a song to see its lyrics.")}</p>
   {:else if lyricsStore.loading}
-    <p class="state"><span class="spinner" aria-label="Loading"></span> Looking for lyrics</p>
+    <p class="state"><span class="spinner" aria-label={t("Loading")}></span> {t("Looking for lyrics")}</p>
   {:else if lyricsStore.error}
     <p class="state">
       {lyricsStore.error}
-      <button class="text-button" onclick={() => lyricsStore.retry()}>Try again</button>
+      <button class="text-button" onclick={() => lyricsStore.retry()}>{t("Try again")}</button>
     </p>
   {:else if !lyrics}
-    <p class="state">No lyrics found for this song.</p>
+    <p class="state">{t("No lyrics found for this song.")}</p>
   {:else if lyrics.instrumental}
-    <p class="state">This song is instrumental.</p>
+    <p class="state">{t("This song is instrumental.")}</p>
   {:else if lyrics.synced.length > 0}
     <ol>
       {#each lyrics.synced as line, i (i)}
@@ -65,7 +66,7 @@
           class:active={i === active}
           class:past={i < active}
         >
-          <button onclick={() => player.seek(line.start_ms)} title="Play from here">
+          <button onclick={() => player.seek(line.start_ms)} title={t("Play from here")}>
             {#if line.words && line.words.length > 0 && i === active}
               {#each line.words as word, w (w)}<span class="word" class:sung={wordShown(word.start_ms)}
                   >{word.text}</span

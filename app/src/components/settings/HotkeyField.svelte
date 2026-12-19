@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fromEvent, label } from "../../lib/keys";
+  import { t } from "../../lib/i18n.svelte";
 
   let {
     value,
@@ -28,10 +29,10 @@
   class="secondary hotkey"
   class:recording
   {disabled}
-  title={recording ? "Press the keys, Esc to cancel, Backspace for none" : "Change"}
+  title={recording ? t("Press the keys, Esc to cancel, Backspace for none") : t("Change")}
   onclick={() => (recording = !recording)}
   onblur={() => (recording = false)}
-  {onkeydown}>{recording ? "Press the keys…" : label(value)}</button
+  {onkeydown}>{recording ? t("Press the keys…") : label(value)}</button
 >
 
 <style>

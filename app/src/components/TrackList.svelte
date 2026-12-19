@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { player } from "../lib/api";
   import { duration } from "../lib/format";
   import { playerStore } from "../lib/player.svelte";
@@ -27,7 +28,7 @@
 <div class="list">
   {#each tracks as track, i (track.id)}
     <div class="row" class:now={track.id === nowId}>
-      <button class="main" onclick={() => onplay(i)} title="Play">
+      <button class="main" onclick={() => onplay(i)} title={t("Play")}>
         {#if numbered}
           <span class="no">{track.track_no ?? i + 1}</span>
         {/if}
@@ -44,11 +45,11 @@
         <span class="time">{duration(track.duration_ms)}</span>
       </button>
       <span class="actions">
-        <button title="Play" onclick={() => onplay(i)}><Icon name="play" size={16} /></button>
-        <button title="Play next" onclick={() => player.playNext([track.id])}
+        <button title={t("Play")} onclick={() => onplay(i)}><Icon name="play" size={16} /></button>
+        <button title={t("Play next")} onclick={() => player.playNext([track.id])}
           ><Icon name="playNext" size={18} /></button
         >
-        <button title="Add to queue" onclick={() => player.enqueue([track.id])}
+        <button title={t("Add to queue")} onclick={() => player.enqueue([track.id])}
           ><Icon name="plus" size={18} /></button
         >
       </span>

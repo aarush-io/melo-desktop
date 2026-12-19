@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { decibels, eqBands, eqLimit, eqPresets, presetPreamp } from "../lib/sound";
   import type { Settings } from "../lib/types";
 
@@ -36,16 +37,16 @@
 </script>
 
 <div class="card-row">
-  <span id="eq-preset-label">Preset</span>
+  <span id="eq-preset-label">{t("Preset")}</span>
   <select
     aria-labelledby="eq-preset-label"
     value={settings.eq_preset}
     onchange={(e) => pick(e.currentTarget.value)}
   >
     {#each eqPresets as p (p.id)}
-      <option value={p.id}>{p.label}</option>
+      <option value={p.id}>{t(p.label)}</option>
     {/each}
-    {#if settings.eq_preset === "custom"}<option value="custom">Custom</option>{/if}
+    {#if settings.eq_preset === "custom"}<option value="custom">{t("Custom")}</option>{/if}
   </select>
 </div>
 <div class="card-row bands">
@@ -57,13 +58,13 @@
       max={eqLimit}
       step="5"
       value={settings.eq_preamp}
-      aria-label="Preamp"
+      aria-label={t("Preamp")}
       aria-valuetext={decibels(settings.eq_preamp)}
       oninput={(e) => onpreview({ ...settings, eq_preamp: Number(e.currentTarget.value) })}
       onchange={(e) => onchange({ ...settings, eq_preamp: Number(e.currentTarget.value) })}
       ondblclick={() => onchange({ ...settings, eq_preamp: 0 })}
     />
-    <span class="hz">Preamp</span>
+    <span class="hz">{t("Preamp")}</span>
   </label>
   <span class="divider" aria-hidden="true"></span>
   {#each eqBands as hz, i (hz)}

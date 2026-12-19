@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import { onMount } from "svelte";
   import {
     onScrobbleAccounts,
@@ -26,7 +27,7 @@
       accounts = await scrobbleAccounts();
       if (waiting && accounts.some((a) => a.service === waiting)) waiting = null;
     } catch (e) {
-      error = `Could not load your scrobbling accounts: ${String(e)}`;
+      error = t("Could not load your scrobbling accounts: {error}", { error: String(e) });
     }
   }
 
@@ -42,7 +43,7 @@
       onScrobbleAccounts(() => void load()),
       onScrobbleError((m) => {
         waiting = null;
-        error = `Could not connect: ${m}`;
+        error = t("Could not connect: {error}", { error: m });
       }),
     ]);
     return () => void offs.then((o) => o.forEach((f) => f()));
@@ -54,14 +55,14 @@
     try {
       await work();
     } catch (e) {
-      error = `Could not ${what}: ${String(e)}`;
+      error = t("Could not {what}: {error}", { what: t(what), error: String(e) });
     } finally {
       busy = null;
     }
   }
 
   const connectWeb = (s: ScrobbleServiceInfo) =>
-    step(s.service, `open ${s.label}`, async () => {
+    step(s.service, t("open {service}", { service: s.label }), async () => {
       const pasted = keys[s.service];
       await scrobbleWebSignIn(
         s.service,
@@ -88,18 +89,18 @@
       <span>
         {s.label}
         <small>
-          {a.username || "Connected"}{a.pending > 0 ? ` · ${a.pending} waiting to send` : ""}
+          {a.username || t("Connected")}{a.pending > 0 ? ` · ${t("{count} waiting to send", { count: a.pending })}` : ""}
         </small>
       </span>
       <span class="buttons">
         <input
           type="checkbox"
-          aria-label={`Send listens to ${s.label}`}
+          aria-label={t("Send listens to {service}", { service: s.label })}
           checked={a.enabled}
           onchange={(e) => scrobbleSetEnabled(s.service, e.currentTarget.checked)}
         />
         <button class="secondary" disabled={busy !== null} onclick={() => step(s.service, "sign out", () => scrobbleSignOut(s.service))}
-          >Sign out</button
+          >{t("Sign out")}</button
         >
       </span>
     </div>
@@ -109,23 +110,23 @@
         {s.label}
         <small>
           {waiting === s.service
-            ? `Allow Melo on the ${s.label} page that opened. This updates on its own.`
-            : `You approve Melo on ${s.label}'s own website. Melo never sees your password.`}
+            ? t("Allow Melo on the {service} page that opened. This updates on its own.", { service: s.label })
+            : t("You approve Melo on {service}'s own website. Melo never sees your password.", { service: s.label })}
         </small>
       </span>
       <button
         class="secondary"
         disabled={busy !== null || (!s.has_key && !(keys[s.service]?.key && keys[s.service]?.secret))}
-        onclick={() => connectWeb(s)}>Connect</button
+        onclick={() => connectWeb(s)}>{t("Connect")}</button
       >
     </div>
     {#if !s.has_key && keys[s.service]}
       {@const pasted = keys[s.service]!}
       <div class="card-row">
-        <span>API key <small>This build has no {s.label} key. Make one on {s.label}'s API page.</small></span>
+        <span>{t("API key")} <small>{t("This build has no {service} key. Make one on {service}'s API page.", { service: s.label })}</small></span>
         <span class="buttons">
-          <input type="text" placeholder="Key" bind:value={pasted.key} />
-          <input type="password" placeholder="Secret" bind:value={pasted.secret} />
+          <input type="text" placeholder={t("Key")} bind:value={pasted.key} />
+          <input type="password" placeholder={t("Secret")} bind:value={pasted.secret} />
         </span>
       </div>
     {/if}
@@ -133,11 +134,11 @@
     <div class="card-row">
       <span>
         {s.label}
-        <small>Paste the user token from listenbrainz.org/settings.</small>
+        <small>{t("Paste the user token from listenbrainz.org/settings.")}</small>
       </span>
       <span class="buttons">
-        <input type="password" placeholder="User token" autocomplete="off" bind:value={token} />
-        <button class="secondary" disabled={busy !== null || !token.trim()} onclick={() => connectToken(s)}>Connect</button>
+        <input type="password" placeholder={t("User token")} autocomplete="off" bind:value={token} />
+        <button class="secondary" disabled={busy !== null || !token.trim()} onclick={() => connectToken(s)}>{t("Connect")}</button>
       </span>
     </div>
   {/if}

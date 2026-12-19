@@ -56,6 +56,17 @@ button.secondary:disabled {
   cursor: pointer;
 }
 
+/* A choice inside a settings row keeps to one line, so longer translations push the
+   label text to wrap instead. */
+.card-row .tab-strip {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.tab-strip button {
+  white-space: nowrap;
+}
+
 .tab-strip button.selected {
   background: var(--surface-1);
   color: var(--text-primary);

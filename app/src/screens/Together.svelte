@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
   import {
@@ -38,11 +39,11 @@
   const status = $derived(
     room.connection === "live"
       ? room.clock_synced
-        ? `Connected, ${room.round_trip_ms} ms to the server`
-        : "Connected"
+        ? t("Connected, {ms} ms to the server", { ms: room.round_trip_ms })
+        : t("Connected")
       : room.connection === "connecting"
-        ? "Connecting"
-        : "Offline",
+        ? t("Connecting")
+        : t("Offline"),
   );
 
   // A link that opened the app fills in the invite.
@@ -74,7 +75,7 @@
     try {
       await work();
     } catch (e) {
-      error = `Could not ${what}: ${String(e)}`;
+      error = t("Could not {what}: {error}", { what: t(what), error: String(e) });
     } finally {
       busy = false;
     }
@@ -111,42 +112,42 @@
       copied = text;
       setTimeout(() => (copied = null), 2000);
     } catch {
-      error = "Could not copy the link.";
+      error = t("Could not copy the link.");
     }
   }
 </script>
 
 <section class="together screen-stack">
-  <header class="screen-head"><h1>Together</h1></header>
+  <header class="screen-head"><h1>{t("Together")}</h1></header>
 
   {#if room.code}
     <div>
-      <h2 class="section-title">{room.name || `Room ${room.code}`}</h2>
+      <h2 class="section-title">{room.name || t("Room {code}", { code: room.code })}</h2>
       <div class="card-group">
         <div class="card-row">
           <span>
-            Code <strong class="code">{room.code}</strong>
+            {t("Code")} <strong class="code">{room.code}</strong>
             <small>{status}</small>
           </span>
           <span class="buttons">
             {#if together.isHost}
               <button class="secondary" disabled={busy} onclick={() => run("end the room", togetherEnd)}
-                >End room</button
+                >{t("End room")}</button
               >
             {/if}
             <button class="secondary" disabled={busy} onclick={() => run("leave the room", () => togetherLeave())}
-              >Leave</button
+              >{t("Leave")}</button
             >
           </span>
         </div>
         {#if links}
           <div class="card-row">
             <span>
-              Invite link
+              {t("Invite link")}
               <small class="wrap">{links.web}</small>
             </span>
             <button class="secondary" onclick={() => copy(links!.web)}
-              >{copied === links.web ? "Copied" : "Copy"}</button
+              >{copied === links.web ? t("Copied") : t("Copy")}</button
             >
           </div>
         {/if}
@@ -155,14 +156,14 @@
             {#if room.playback.track}
               {room.playback.track.title}
               <small>
-                {room.playback.track.artist}{room.playback.isPlaying ? "" : " · Paused"}
+                {room.playback.track.artist}{room.playback.isPlaying ? "" : ` · ${t("Paused")}`}
               </small>
             {:else}
-              Nothing playing
+              {t("Nothing playing")}
               <small>
                 {together.isHost
-                  ? "Play a song from YouTube Music or Spotify and the room hears it."
-                  : `Waiting for ${host?.displayName ?? "the host"} to play something.`}
+                  ? t("Play a song from YouTube Music or Spotify and the room hears it.")
+                  : host?.displayName ? t("Waiting for {name} to play something.", { name: host.displayName }) : t("Waiting for the host to play something.")}
               </small>
             {/if}
           </span>
@@ -170,8 +171,8 @@
         {#if together.isHost}
           <label class="card-row">
             <span>
-              Listeners can add songs
-              <small>Their songs go into your queue after the one playing.</small>
+              {t("Listeners can add songs")}
+              <small>{t("Their songs go into your queue after the one playing.")}</small>
             </span>
             <input
               type="checkbox"
@@ -184,7 +185,7 @@
     </div>
 
     <div>
-      <h2 class="section-title">People ({room.members.length} of {room.max_members})</h2>
+      <h2 class="section-title">{t("People ({count} of {max})", { count: room.members.length, max: room.max_members })}</h2>
       <div class="card-group">
         {#each room.members as m (m.memberId)}
           <div class="card-row">
@@ -192,13 +193,13 @@
               <Icon name="user" size={18} />
               <span>
                 {m.displayName}{m.memberId === room.you?.memberId ? " (you)" : ""}
-                <small>{m.isHost ? "Host" : "Listener"}{m.connected ? "" : " · Away"}</small>
+                <small>{m.isHost ? t("Host") : t("Listener")}{m.connected ? "" : ` · ${t("Away")}`}</small>
               </span>
             </span>
             {#if together.isHost && !m.isHost}
               <span class="buttons">
-                <button class="secondary" onclick={() => togetherMakeHost(m.memberId)}>Make host</button>
-                <button class="secondary" onclick={() => togetherKick(m.memberId)}>Remove</button>
+                <button class="secondary" onclick={() => togetherMakeHost(m.memberId)}>{t("Make host")}</button>
+                <button class="secondary" onclick={() => togetherKick(m.memberId)}>{t("Remove")}</button>
               </span>
             {/if}
           </div>
@@ -208,13 +209,13 @@
 
     {#if upNext.length}
       <div>
-        <h2 class="section-title">Up next in the room</h2>
+        <h2 class="section-title">{t("Up next in the room")}</h2>
         <div class="card-group">
-          {#each upNext as t, i (`${i}:${t.videoId}`)}
+          {#each upNext as song, i (`${i}:${song.videoId}`)}
             <div class="card-row">
               <span>
-                {t.title}
-                <small>{t.artist}{t.addedBy ? ` · added by ${t.addedBy}` : ""}</small>
+                {song.title}
+                <small>{song.artist}{song.addedBy ? ` · ${t("added by {name}", { name: song.addedBy })}` : ""}</small>
               </span>
             </div>
           {/each}
@@ -223,34 +224,33 @@
     {/if}
   {:else}
     <p class="quiet intro">
-      Listen at the same moment as friends on Melo, on phones and computers. The host plays the music;
-      everyone else hears it in step.
+      {t("Listen at the same moment as friends on Melo, on phones and computers. The host plays the music; everyone else hears it in step.")}
     </p>
 
     <div>
-      <h2 class="section-title">Join a room</h2>
+      <h2 class="section-title">{t("Join a room")}</h2>
       <div class="card-group">
         <div class="card-row">
           <input
             type="text"
             class="grow"
-            placeholder="Room code or invite link"
+            placeholder={t("Room code or invite link")}
             bind:value={invite}
             onkeydown={(e) => e.key === "Enter" && look()}
           />
-          <button class="secondary" disabled={busy || !invite.trim()} onclick={look}>Find</button>
+          <button class="secondary" disabled={busy || !invite.trim()} onclick={look}>{t("Find")}</button>
         </div>
         {#if preview}
           <div class="card-row">
             <span>
-              {preview.name || `${preview.hostName}'s room`}
+              {preview.name || t("{name}'s room", { name: preview.hostName })}
               <small>
-                {preview.memberCount} of {preview.maxMembers} people
-                {#if preview.trackTitle}· Playing {preview.trackTitle}{/if}
+                {t("{count} of {max} people", { count: preview.memberCount, max: preview.maxMembers })}
+                {#if preview.trackTitle}· {t("Playing {title}", { title: preview.trackTitle })}{/if}
               </small>
             </span>
             <button class="primary" disabled={busy || preview.isFull} onclick={() => join(invite)}
-              >{preview.isFull ? "Full" : "Join"}</button
+              >{preview.isFull ? t("Full") : t("Join")}</button
             >
           </div>
         {/if}
@@ -258,55 +258,55 @@
     </div>
 
     <div>
-      <h2 class="section-title">Start a room</h2>
+      <h2 class="section-title">{t("Start a room")}</h2>
       <div class="card-group">
         <label class="card-row">
-          <span>Name <small>Optional</small></span>
-          <input type="text" maxlength="48" placeholder="Friday night" bind:value={roomName} />
+          <span>{t("Name")} <small>{t("Optional")}</small></span>
+          <input type="text" maxlength="48" placeholder={t("Friday night")} bind:value={roomName} />
         </label>
         <label class="card-row">
           <span>
-            Show it to others on the server
-            <small>Anyone using the same server can find and join it.</small>
+            {t("Show it to others on the server")}
+            <small>{t("Anyone using the same server can find and join it.")}</small>
           </span>
           <input type="checkbox" bind:checked={discoverable} />
         </label>
         <label class="card-row">
-          <span>Listeners can add songs</span>
+          <span>{t("Listeners can add songs")}</span>
           <input type="checkbox" bind:checked={guestsCanQueue} />
         </label>
         <div class="card-row">
-          <span class="quiet">You'll be the host. Your music plays for everyone.</span>
-          <button class="primary" disabled={busy} onclick={start}>Start room</button>
+          <span class="quiet">{t("You'll be the host. Your music plays for everyone.")}</span>
+          <button class="primary" disabled={busy} onclick={start}>{t("Start room")}</button>
         </div>
       </div>
     </div>
 
     <div>
       <h2 class="section-title with-action">
-        Open rooms
-        <button class="icon-button" aria-label="Refresh" title="Refresh" onclick={loadRooms}
+        {t("Open rooms")}
+        <button class="icon-button" aria-label={t("Refresh")} title={t("Refresh")} onclick={loadRooms}
           ><Icon name="refresh" size={16} /></button
         >
       </h2>
       <div class="card-group">
         {#if rooms === null}
-          <div class="card-row"><span class="quiet">Looking</span></div>
+          <div class="card-row"><span class="quiet">{t("Looking")}</span></div>
         {:else}
           {#each rooms as r (r.code)}
             <div class="card-row">
               <span>
-                {r.name || `${r.hostName}'s room`}
+                {r.name || t("{name}'s room", { name: r.hostName })}
                 <small>
-                  {r.memberCount} of {r.maxMembers} people{r.trackTitle ? ` · ${r.trackTitle}` : ""}
+                  {t("{count} of {max} people", { count: r.memberCount, max: r.maxMembers })}{r.trackTitle ? ` · ${r.trackTitle}` : ""}
                 </small>
               </span>
               <button class="secondary" disabled={busy || r.memberCount >= r.maxMembers} onclick={() => join(r.code)}
-                >Join</button
+                >{t("Join")}</button
               >
             </div>
           {:else}
-            <div class="card-row"><span class="quiet">No open rooms right now.</span></div>
+            <div class="card-row"><span class="quiet">{t("No open rooms right now.")}</span></div>
           {/each}
         {/if}
       </div>

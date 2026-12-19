@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
   import LoadPage from "./LoadPage.svelte";
   import { youtubeSignIn } from "../../lib/api";
@@ -28,7 +29,7 @@
     try {
       await youtubeSignIn();
     } catch (e) {
-      error = `Could not open the sign-in window: ${String(e)}`;
+      error = t("Could not open the sign-in window: {error}", { error: String(e) });
     }
   }
 </script>
@@ -40,12 +41,11 @@
 {:else}
   <div class="signed-out">
     <Icon name="user" size={40} />
-    <h2>Your YouTube Music library</h2>
+    <h2>{t("Your YouTube Music library")}</h2>
     <p>
-      Sign in with your Google account to see your playlists, liked songs, albums and artists
-      here, and to get your own picks on Home.
+      {t("Sign in with your Google account to see your playlists, liked songs, albums and artists here, and to get your own picks on Home.")}
     </p>
-    <button class="primary" onclick={signIn}>Sign in to YouTube Music</button>
+    <button class="primary" onclick={signIn}>{t("Sign in to YouTube Music")}</button>
     {#if error}<p class="error-box" role="alert">{error}</p>{/if}
   </div>
 {/if}

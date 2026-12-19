@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { player } from "../lib/api";
   import { playerStore } from "../lib/player.svelte";
   import Icon from "./Icon.svelte";
@@ -21,10 +22,10 @@
 
   const title = $derived(
     timer?.kind === "end_of_track"
-      ? "Sleep timer: stops after this song"
+      ? t("Sleep timer: stops after this song")
       : left !== null
-        ? `Sleep timer: ${left} min left`
-        : "Sleep timer",
+        ? t("Sleep timer: {count} min left", { count: left })
+        : t("Sleep timer"),
   );
 
   const choices = [15, 30, 45, 60, 90];
@@ -60,18 +61,18 @@
   >
   {#if open}
     <div class="menu" role="menu">
-      <div class="menu-label">Stop the music</div>
+      <div class="menu-label">{t("Stop the music")}</div>
       {#each choices as m (m)}
-        <button role="menuitem" onclick={() => pick(m)}>In {m} minutes</button>
+        <button role="menuitem" onclick={() => pick(m)}>{t("In {count} minutes", { count: m })}</button>
       {/each}
       <button
         role="menuitem"
         class:selected={timer?.kind === "end_of_track"}
-        onclick={() => pick(null, true)}>After this song</button
+        onclick={() => pick(null, true)}>{t("After this song")}</button
       >
       {#if timer}
         <hr />
-        <button role="menuitem" onclick={() => pick(null)}>Turn off the timer</button>
+        <button role="menuitem" onclick={() => pick(null)}>{t("Turn off the timer")}</button>
       {/if}
     </div>
   {/if}

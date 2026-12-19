@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import Icon from "../components/Icon.svelte";
   import MediaTile from "../components/MediaTile.svelte";
   import Shelf from "../components/youtube/Shelf.svelte";
@@ -114,9 +115,9 @@
 
 <section class="search screen-stack">
   {#if spotify.open?.from === "search"}
-    <SpotifyPlaylistView page={spotify.open} back="Search" />
+    <SpotifyPlaylistView page={spotify.open} back={t("Search")} />
   {:else}
-  <header class="screen-head"><h1>Search</h1></header>
+  <header class="screen-head"><h1>{t("Search")}</h1></header>
   <form class="box" onsubmit={submit} role="search">
     <Icon name="search" size={20} />
     <input
@@ -126,17 +127,17 @@
       {onkeydown}
       onblur={() => setTimeout(() => s.clearSuggestions(), 150)}
       type="search"
-      placeholder="Search songs, albums, artists and playlists"
-      aria-label="Search YouTube Music"
+      placeholder={t("Search songs, albums, artists and playlists")}
+      aria-label={t("Search YouTube Music")}
       aria-autocomplete="list"
       autocomplete="off"
       spellcheck="false"
     />
     {#if s.searching}
-      <span class="spinner" aria-label="Searching"></span>
+      <span class="spinner" aria-label={t("Searching")}></span>
     {/if}
     {#if s.suggestions.length > 0}
-      <ul class="suggestions" role="listbox" aria-label="Suggestions">
+      <ul class="suggestions" role="listbox" aria-label={t("Suggestions")}>
         {#each s.suggestions as suggestion, i (suggestion)}
           <li role="option" aria-selected={picked === i}>
             <button
@@ -153,12 +154,12 @@
   </form>
 
   <div class="tab-strip" role="tablist">
-    {#each tabs as t (t.id)}
+    {#each tabs as entry (entry.id)}
       <button
         role="tab"
-        aria-selected={s.tab === t.id}
-        class:selected={s.tab === t.id}
-        onclick={() => pickTab(t.id)}>{t.label}</button
+        aria-selected={s.tab === entry.id}
+        class:selected={s.tab === entry.id}
+        onclick={() => pickTab(entry.id)}>{t(entry.label)}</button
       >
     {/each}
   </div>
@@ -191,7 +192,7 @@
       {:else if s.tab === "spotify"}
         {#if s.spotify.songs.length > 0}
           <div class="spotify-part">
-            <h2>Songs</h2>
+            <h2>{t("Songs")}</h2>
             {#each s.spotify.songs as song, i (song.uri)}
               <SpotifySongRow {song} onplay={() => spotify.play(s.spotify.songs, "play", i)} />
             {/each}
@@ -199,7 +200,7 @@
         {/if}
         {#if s.spotify.playlists.length > 0}
           <div class="spotify-part">
-            <h2>Playlists</h2>
+            <h2>{t("Playlists")}</h2>
             <div class="tile-grid">
               {#each s.spotify.playlists as playlist (playlist.uri)}
                 <MediaTile
@@ -227,18 +228,18 @@
         {#if s.continuation}
           <button class="secondary more" onclick={() => s.more()} disabled={s.loadingMore}>
             {#if s.loadingMore}<span class="spinner"></span>{:else}<Icon name="plus" size={16} />{/if}
-            Show more
+            {t("Show more")}
           </button>
         {/if}
       {/if}
     </div>
   {:else if s.searched && !s.searching}
-    <p class="quiet">Nothing found for “{s.searched}”.</p>
+    <p class="quiet">{t("Nothing found for “{query}”.", { query: s.searched })}</p>
   {:else if !s.searching}
     <div class="empty-state">
       <Icon name="search" size={40} />
-      <h2>Search YouTube Music</h2>
-      <p>Songs play in Melo's own player, with no ads.</p>
+      <h2>{t("Search YouTube Music")}</h2>
+      <p>{t("Songs play in Melo's own player, with no ads.")}</p>
     </div>
   {/if}
   {/if}

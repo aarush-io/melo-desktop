@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import { spotifyEnterCode, spotifySignIn } from "../../lib/api";
   import { spotify } from "../../lib/spotify.svelte";
 
@@ -16,7 +17,7 @@
     try {
       await run();
     } catch (e) {
-      error = `Could not ${what}: ${String(e)}`;
+      error = t("Could not {what}: {error}", { what: t(what), error: String(e) });
     } finally {
       busy = false;
     }
@@ -42,7 +43,7 @@
     void step("sign in", async () => {
       const next = await spotifyEnterCode(code.trim());
       if (next.step === "needs_code") {
-        error = "That code didn't work. Check the newest email from Spotify and try again.";
+        error = t("That code didn't work. Check the newest email from Spotify and try again.");
         code = "";
       } else {
         codeLength = null;
@@ -64,31 +65,31 @@
     <input
       type="email"
       bind:value={email}
-      placeholder="Your Spotify email"
-      aria-label="Your Spotify email"
+      placeholder={t("Your Spotify email")}
+      aria-label={t("Your Spotify email")}
       autocomplete="email"
       spellcheck="false"
       disabled={busy}
     />
-    <button class="primary" type="submit" disabled={busy || !email.trim()}>Send code</button>
+    <button class="primary" type="submit" disabled={busy || !email.trim()}>{t("Send code")}</button>
   </form>
 {:else}
   <form class="sign-in" onsubmit={enterCode}>
     <input
       type="text"
       bind:value={code}
-      placeholder={`${codeLength}-digit code`}
-      aria-label="The code Spotify emailed you"
+      placeholder={t("{count}-digit code", { count: codeLength })}
+      aria-label={t("The code Spotify emailed you")}
       autocomplete="one-time-code"
       inputmode="numeric"
       maxlength={codeLength || undefined}
       spellcheck="false"
       disabled={busy}
     />
-    <button class="primary" type="submit" disabled={busy || !code.trim()}>Sign in</button>
-    <button class="secondary" type="button" disabled={busy} onclick={startOver}>Back</button>
+    <button class="primary" type="submit" disabled={busy || !code.trim()}>{t("Sign in")}</button>
+    <button class="secondary" type="button" disabled={busy} onclick={startOver}>{t("Back")}</button>
   </form>
-  <p class="hint">Spotify emailed a code to {email.trim()}. It can take a minute to arrive.</p>
+  <p class="hint">{t("Spotify emailed a code to {email}. It can take a minute to arrive.", { email: email.trim() })}</p>
 {/if}
 {#if error}<p class="error-box" role="alert">{error}</p>{/if}
 

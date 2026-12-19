@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import CardRow from "./CardRow.svelte";
   import Icon from "../Icon.svelte";
   import SongRow from "./SongRow.svelte";
@@ -56,7 +57,7 @@
       extra = [...extra, ...next.items, ...next.shelves.flatMap((s) => s.items)];
       token = next.continuation;
     } catch (e) {
-      error = `Could not load more: ${String(e)}`;
+      error = t("Could not load more: {error}", { error: String(e) });
     } finally {
       loading = false;
     }
@@ -76,7 +77,7 @@
         {#if shelf.title}<h2>{shelf.title}</h2>{/if}
       </div>
       {#if shelf.more}
-        <button class="more" onclick={() => youtube.open(shelf.more!)}>More</button>
+        <button class="more" onclick={() => youtube.open(shelf.more!)}>{t("More")}</button>
       {/if}
     </header>
   {/if}
@@ -118,7 +119,7 @@
   {#if token}
     <button class="secondary load" onclick={more} disabled={loading}>
       {#if loading}<span class="spinner"></span>{:else}<Icon name="plus" size={16} />{/if}
-      Show more
+      {t("Show more")}
     </button>
   {/if}
 </section>
