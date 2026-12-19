@@ -5,8 +5,10 @@
   import { playerStore } from "../lib/player.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
+  import PanelTabs from "./PanelTabs.svelte";
+  import type { Panel } from "../lib/types";
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { onclose, onpick }: { onclose: () => void; onpick: (panel: Panel) => void } = $props();
 
   const queue = $derived(playerStore.queue);
   const upNext = $derived(queue.index === null ? 0 : queue.tracks.length - queue.index - 1);
@@ -23,7 +25,7 @@
 
 <aside class="side-panel" aria-label={t("Queue")}>
   <header>
-    <h2>{t("Queue")}</h2>
+    <PanelTabs panel="queue" {onpick} />
     <span class="count grow">{t("{count} up next", { count: upNext })}</span>
     {#if queue.tracks.length > 0}
       <button class="text-button" onclick={() => player.clear()}>{t("Clear")}</button>

@@ -41,6 +41,9 @@
     mini: "M4 6h16v12H4zM12 12h6v4h-6z",
     offline: "M4 4l16 16M8.5 8.6A5 5 0 0 0 7 12M5 9.5a9 9 0 0 0-1 2.5M12 18h.01M9.5 15a4 4 0 0 1 5 0M16.5 11.5a5 5 0 0 0-2-1.8M19 9a9 9 0 0 0-8.5-3",
     trash: "M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13",
+    history: "M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9M12 8v4.5l3 2",
+    sidebar: "M4 5h16v14H4zM9.5 5v14",
+    command: "M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z",
   } as const;
   export type IconName = keyof typeof paths;
   const filled: IconName[] = ["play", "pause", "next", "previous"];

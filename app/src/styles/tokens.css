@@ -39,10 +39,17 @@
   --radius-pill: 999px;
 
   /* Layout */
-  --sidebar-width: 232px;
+  --sidebar-width: 240px;
+  --sidebar-rail: 72px;
+  --topbar-height: 56px;
   --player-height: 84px;
   --panel-width: 340px;
   --detail-art: 200px;
+  --page-gutter: 32px;
+  --section-gap: 32px;
+  /* Artwork corners, and the larger corners of discovery cards and dial tiles. */
+  --radius-art: 8px;
+  --radius-card: 12px;
 
   /* Motion */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -51,10 +58,9 @@
   --duration-normal: 220ms;
   --duration-slow: 400ms;
 
-  /* Accent; replaced at runtime by the colour from the cover when that setting is on. */
-  --accent: #7c5cff;
-  --accent-strong: #6544f2;
-  --on-accent: #ffffff;
+  /* Melo's mark, the M: mint to green. The only brand colour; artwork keeps its own. */
+  --brand-light: #cbe4d8;
+  --brand-deep: #8fe3bc;
 
   /* Status colours, for errors and warnings. */
   --danger: #e5484d;
@@ -63,49 +69,56 @@
 
 :root,
 [data-theme="light"] {
-  --bg: #f6f5fa;
+  /* Melo's own neutrals (design/MELO.md in Melo for Android). The accent is monochrome,
+     as on the phone, until "Colour from the cover" replaces it. */
+  --bg: #f7f6f2;
   --surface-1: #ffffff;
-  --surface-2: #efedf6;
-  --surface-3: #e4e1ee;
-  --border: #dcd8e6;
-  --text-primary: #17151f;
-  --text-secondary: #55516a;
-  --text-muted: #8a869c;
-  --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
-  --shadow-1: 0 1px 2px rgb(20 16 40 / 8%), 0 2px 8px rgb(20 16 40 / 6%);
+  --surface-2: #ecebe7;
+  --surface-3: #e2e1dc;
+  --border: #dad9d4;
+  --text-primary: #171717;
+  --text-secondary: #5c5c58;
+  --text-muted: #6f6f6a;
+  --accent: #171717;
+  --accent-strong: #000000;
+  --on-accent: #ffffff;
+  --focus-ring: color-mix(in srgb, var(--text-primary) 70%, transparent);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --bg: #121118;
-  --surface-1: #1b1a23;
-  --surface-2: #24222e;
-  --surface-3: #2e2b3a;
-  --border: #34313f;
-  --text-primary: #f2f0f8;
-  --text-secondary: #b3afc4;
-  --text-muted: #7e7a90;
-  --accent: #9c84ff;
-  --accent-strong: #b3a0ff;
-  --on-accent: #120d2b;
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 16px rgb(0 0 0 / 30%);
+  --bg: #0d0d0f;
+  --surface-1: #141416;
+  --surface-2: #1e1e20;
+  --surface-3: #29292c;
+  --border: #2c2c2e;
+  --text-primary: #fafafa;
+  --text-secondary: #a4a4aa;
+  --text-muted: #86868c;
+  --accent: #fafafa;
+  --accent-strong: #ffffff;
+  --on-accent: #000000;
+  --focus-ring: color-mix(in srgb, var(--text-primary) 80%, transparent);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%), 0 6px 20px rgb(0 0 0 / 40%);
   color-scheme: dark;
 }
 
-/* Pure black for OLED screens. */
+/* Melo's black, as on the phone: pure black under near-black surfaces. */
 [data-theme="black"] {
   --bg: #000000;
-  --surface-1: #0b0b0e;
-  --surface-2: #141418;
-  --surface-3: #1d1d23;
-  --border: #26262e;
-  --text-primary: #f2f0f8;
-  --text-secondary: #aaa7b8;
-  --text-muted: #75727f;
-  --accent: #9c84ff;
-  --accent-strong: #b3a0ff;
-  --on-accent: #120d2b;
-  --shadow-1: none;
+  --surface-1: #0d0d0f;
+  --surface-2: #191919;
+  --surface-3: #242426;
+  --border: #2c2c2e;
+  --text-primary: #fafafa;
+  --text-secondary: #9a9aa0;
+  --text-muted: #85858b;
+  --accent: #fafafa;
+  --accent-strong: #ffffff;
+  --on-accent: #000000;
+  --focus-ring: color-mix(in srgb, var(--text-primary) 80%, transparent);
+  --shadow-1: 0 6px 20px rgb(0 0 0 / 60%);
   color-scheme: dark;
 }
 
@@ -137,19 +150,19 @@
 
 [data-theme="light"]:is([data-surface="glass"], [data-surface="frost"]) {
   --bg: transparent;
-  --glass-base: #f6f5fa;
-  --glass-veil: rgb(246 245 250 / 45%);
+  --glass-base: #f7f6f2;
+  --glass-veil: rgb(247 246 242 / 45%);
   --surface-1: rgb(255 255 255 / var(--glass-alpha));
   --surface-2: rgb(255 255 255 / calc(var(--glass-alpha) - 18%));
-  --surface-3: rgb(228 225 238 / var(--glass-alpha));
+  --surface-3: rgb(226 225 220 / var(--glass-alpha));
   --border: rgb(255 255 255 / 55%);
 }
 
 [data-theme="dark"]:is([data-surface="glass"], [data-surface="frost"]) {
   --bg: transparent;
-  --glass-base: #121118;
-  --glass-veil: rgb(18 17 24 / 50%);
-  --surface-1: rgb(27 26 35 / var(--glass-alpha));
+  --glass-base: #0d0d0f;
+  --glass-veil: rgb(13 13 15 / 50%);
+  --surface-1: rgb(20 20 22 / var(--glass-alpha));
   --surface-2: rgb(255 255 255 / 8%);
   --surface-3: rgb(255 255 255 / 13%);
   --border: rgb(255 255 255 / 10%);
@@ -159,7 +172,7 @@
   --bg: transparent;
   --glass-base: #000000;
   --glass-veil: rgb(0 0 0 / 62%);
-  --surface-1: rgb(11 11 14 / var(--glass-alpha));
+  --surface-1: rgb(13 13 15 / var(--glass-alpha));
   --surface-2: rgb(255 255 255 / 7%);
   --surface-3: rgb(255 255 255 / 11%);
   --border: rgb(255 255 255 / 8%);

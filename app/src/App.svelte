@@ -1,7 +1,10 @@
 <script lang="ts">
   import { t, setLanguage } from "./lib/i18n.svelte";
   import { onMount } from "svelte";
-  import Icon, { type IconName } from "./components/Icon.svelte";
+  import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
+  import Sidebar from "./components/Sidebar.svelte";
+  import Splitter from "./components/Splitter.svelte";
+  import TopBar from "./components/TopBar.svelte";
   import LyricsPanel from "./components/LyricsPanel.svelte";
   import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
@@ -15,6 +18,7 @@
     exportLogs,
     getSettings,
     installUpdate,
+    miniPlayer,
     onLink,
     onUpdate,
     player,
@@ -43,37 +47,37 @@
   import { spotify } from "./lib/spotify.svelte";
   import { downloads } from "./lib/downloads.svelte";
   import { addons } from "./lib/addons.svelte";
+  import { ctrl } from "./lib/keys";
+  import { layout, PANEL_MAX, PANEL_MIN } from "./lib/layout.svelte";
+  import { nav, type Screen } from "./lib/nav.svelte";
 
-  type Screen = "home" | "search" | "library" | "together" | "settings";
-
-  const nav: { id: Screen; label: string; icon: IconName }[] = [
-    { id: "home", label: "Home", icon: "home" },
-    { id: "search", label: "Search", icon: "search" },
-    { id: "library", label: "Library", icon: "library" },
-    { id: "together", label: "Together", icon: "users" },
-    { id: "settings", label: "Settings", icon: "settings" },
-  ];
-
-  let screen = $state<Screen>("home");
+  const screenLabels: Record<Screen, string> = {
+    home: "Home",
+    search: "Search",
+    library: "Library",
+    together: "Together",
+    settings: "Settings",
+  };
+  const screen = $derived(nav.screen);
   /** Bumped to put the cursor in the search box. */
   let searchFocus = $state(0);
+  let palette = $state(false);
 
   function openSearch() {
-    youtube.closePages();
-    spotify.close();
-    screen = "search";
+    nav.go("search");
     searchFocus++;
   }
 
   function go(to: Screen) {
-    youtube.closePages();
-    spotify.close();
-    screen = to;
+    nav.go(to);
   }
+
+  // Every change of place is remembered for Back and Forward.
+  $effect(() => nav.record(nav.here()));
 
   const openPage = $derived(youtube.pages.at(-1) ?? null);
   const backLabel = $derived(
-    youtube.pages.length > 1 ? t("Back") : t(nav.find((n) => n.id === screen)?.label ?? "Back"),
+    youtube.pages.length > 1 ? t("Back") : t(screenLabels[screen]),
   );
 
   // Each page opened scrolls back to the top.
@@ -83,6 +87,7 @@
     void spotify.open?.playlist.uri;
     content?.scrollTo({ top: 0 });
   });
+  let scrolled = $state(false);
 
   let panel = $state<Panel | null>(null);
   let stage = $state(false);
@@ -252,6 +257,38 @@
       openSearch();
       return;
     }
+    const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+    // Ctrl+K opens the command palette, Ctrl+B folds the sidebar, Ctrl+, opens Settings.
+    if (mod && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      palette = !palette;
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      layout.toggleSidebar();
+      return;
+    }
+    if (mod && e.key === ",") {
+      e.preventDefault();
+      stage = false;
+      go("settings");
+      return;
+    }
+    // Alt+Left and Alt+Right go back and forward, Alt+1 to 3 open the main screens.
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      const screens: Screen[] = ["home", "search", "library"];
+      const pick = screens[Number(e.key) - 1];
+      if (e.key === "ArrowLeft") nav.back();
+      else if (e.key === "ArrowRight") nav.forward();
+      else if (pick) {
+        stage = false;
+        if (pick === "search") openSearch();
+        else go(pick);
+      } else return;
+      e.preventDefault();
+      return;
+    }
     const typing =
       target?.closest("input, textarea, select, [contenteditable]") !== null &&
       (target as HTMLInputElement).type !== "range";
@@ -293,9 +330,57 @@
       error = t("Could not save settings: {error}", { error: String(e) });
     }
   }
+
+  // The mouse's side buttons go back and forward, as in a browser.
+  function onmouseup(e: MouseEvent) {
+    if (e.button === 3) nav.back();
+    else if (e.button === 4) nav.forward();
+    else return;
+    e.preventDefault();
+  }
+
+  function show(which: Panel) {
+    stage = false;
+    panel = which;
+  }
+
+  const commands: Command[] = [
+    { id: "home", label: "Go to Home", keys: "Alt+1", run: () => go("home") },
+    { id: "search", label: "Go to Search", keys: "Alt+2", run: () => openSearch() },
+    { id: "library", label: "Go to Library", keys: "Alt+3", run: () => go("library") },
+    { id: "together", label: "Go to Together", run: () => go("together") },
+    { id: "settings", label: "Open Settings", keys: `${ctrl}+,`, run: () => go("settings") },
+    { id: "toggle", label: "Play or pause", keys: "Space", run: () => void player.toggle() },
+    { id: "next", label: "Next song", run: () => void player.next() },
+    { id: "previous", label: "Previous song", run: () => void player.previous() },
+    {
+      id: "shuffle",
+      label: "Turn shuffle on or off",
+      run: () => void player.setShuffle(!playerStore.state.shuffle),
+    },
+    { id: "queue", label: "Show the queue", keys: "Q", run: () => show("queue") },
+    { id: "lyrics", label: "Show the lyrics", keys: "L", run: () => show("lyrics") },
+    { id: "stage", label: "Show the song full screen", run: () => (stage = true) },
+    { id: "mini", label: "Open the mini-player", run: () => void miniPlayer(true) },
+    { id: "fold", label: "Fold or unfold the sidebar", keys: `${ctrl}+B`, run: () => layout.toggleSidebar() },
+    { id: "back", label: "Go back", keys: "Alt+Left", run: () => nav.back() },
+    { id: "forward", label: "Go forward", keys: "Alt+Right", run: () => nav.forward() },
+    { id: "logs", label: "Export logs", run: () => void sendLogs() },
+  ];
+
+  function paletteSearch(query: string) {
+    stage = false;
+    nav.go("search");
+    void searchStore.search(query);
+  }
 </script>
 
-<svelte:window {onkeydown} onpointerdown={() => (pointing = true)} />
+<svelte:window
+  {onkeydown}
+  {onmouseup}
+  onpointerdown={() => (pointing = true)}
+  onresize={() => (layout.windowWidth = window.innerWidth)}
+/>
 
 {#if glass}
   <!-- Liquid Glass: the cover playing, blurred, behind every see-through surface. -->
@@ -305,27 +390,23 @@
   </div>
 {/if}
 
-<div class="shell" class:with-panel={panel !== null}>
-  <nav class="sidebar" aria-label={t("Main")}>
-    <div class="brand">{t("Melo")}</div>
-    {#each nav as item (item.id)}
-      <button
-        class="nav-item"
-        class:active={screen === item.id}
-        aria-current={screen === item.id && !openPage ? "page" : undefined}
-        onclick={() => {
-          stage = false;
-          if (item.id === "search") openSearch();
-          else go(item.id);
-        }}
-      >
-        <Icon name={item.icon} size={20} />
-        {t(item.label)}
-      </button>
-    {/each}
-  </nav>
+<div
+  class="shell"
+  class:with-panel={panel !== null && !layout.panelFloats}
+  style:--sidebar-now={layout.rail ? "var(--sidebar-rail)" : `${layout.sidebarWidth}px`}
+  style:--panel-now={`${layout.panelWidth}px`}
+>
+  <Sidebar
+    pageOpen={openPage !== null}
+    onpick={(to) => {
+      stage = false;
+      if (to === "search") openSearch();
+      else go(to);
+    }}
+  />
 
-  <main class="content" bind:this={content}>
+  <main class="content" bind:this={content} onscroll={() => (scrolled = (content?.scrollTop ?? 0) > 4)}>
+    <TopBar {scrolled} {searchFocus} onpalette={() => (palette = true)} />
     <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
     {#if openPage}
       <YouTubePage browse={openPage} {backLabel} />
@@ -338,23 +419,36 @@
       {:else if screen === "library"}
         <Library />
       {:else if screen === "search"}
-        <Search focus={searchFocus} />
+        <Search />
       {:else}
         <Home />
       {/if}
     </div>
   </main>
 
-  {#if panel === "queue"}
-    <QueuePanel onclose={() => (panel = null)} />
-  {:else if panel === "lyrics"}
-    <LyricsPanel
-      onclose={() => (panel = null)}
-      onexpand={() => {
-        panel = null;
-        stage = true;
-      }}
-    />
+  {#if panel !== null}
+    <div class="panel-slot" class:floating={layout.panelFloats}>
+      <Splitter
+        label={t("Side panel")}
+        width={layout.panelWidth}
+        min={PANEL_MIN}
+        max={PANEL_MAX}
+        grows="left"
+        onresize={(px) => layout.setPanelWidth(px)}
+      />
+      {#if panel === "queue"}
+        <QueuePanel onclose={() => (panel = null)} onpick={(p) => (panel = p)} />
+      {:else}
+        <LyricsPanel
+          onclose={() => (panel = null)}
+          onpick={(p) => (panel = p)}
+          onexpand={() => {
+            panel = null;
+            stage = true;
+          }}
+        />
+      {/if}
+    </div>
   {/if}
 
   {#if stage}
@@ -413,6 +507,10 @@
   <PlayerBar {panel} {stage} onpanel={togglePanel} onexpand={() => (stage = !stage)} />
 </div>
 
+{#if palette}
+  <CommandPalette {commands} onsearch={paletteSearch} onclose={() => (palette = false)} />
+{/if}
+
 <style>
   .backdrop {
     position: fixed;
@@ -444,8 +542,8 @@
 
   .shell {
     display: grid;
-    grid-template-columns: var(--sidebar-width) 1fr;
-    grid-template-rows: 1fr var(--player-height);
+    grid-template-columns: var(--sidebar-now) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) var(--player-height);
     grid-template-areas:
       "sidebar content"
       "player player";
@@ -453,61 +551,39 @@
   }
 
   .shell.with-panel {
-    grid-template-columns: var(--sidebar-width) 1fr var(--panel-width);
+    grid-template-columns: var(--sidebar-now) minmax(0, 1fr) var(--panel-now);
     grid-template-areas:
       "sidebar content panel"
       "player player player";
   }
 
-  .sidebar {
-    grid-area: sidebar;
+  .panel-slot {
+    grid-area: panel;
+    position: relative;
     display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-4) var(--space-3);
-    background: var(--surface-1);
-    border-right: 1px solid var(--border);
+    min-height: 0;
   }
 
-  .brand {
-    font-size: var(--text-xl);
-    font-weight: var(--weight-bold);
-    padding: var(--space-2) var(--space-3) var(--space-4);
+  .panel-slot > :global(.side-panel) {
+    flex: 1;
+    min-width: 0;
   }
 
-  .nav-item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    text-align: left;
-    padding: var(--space-2) var(--space-3);
-    border: none;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--text-secondary);
-    font-weight: var(--weight-medium);
-    cursor: pointer;
-    transition: background-color var(--duration-fast) var(--ease-standard);
-  }
-
-  .nav-item:hover {
-    background: var(--surface-2);
-    color: var(--text-primary);
-  }
-
-  .nav-item.active {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
-    color: var(--text-primary);
-  }
-
-  .nav-item.active :global(svg) {
-    color: var(--accent);
+  /* In a narrow window the panel floats over the page instead of squeezing it. */
+  .panel-slot.floating {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: var(--player-height);
+    z-index: 25;
+    width: var(--panel-now);
+    box-shadow: -12px 0 32px rgb(0 0 0 / 30%);
   }
 
   .content {
     grid-area: content;
     overflow-y: auto;
-    padding: var(--space-6);
+    padding: 0 var(--page-gutter) var(--space-7);
   }
 
   /* Messages float above the page, bottom right, so they never push it down under the

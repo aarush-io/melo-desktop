@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Melo's look**: black and near-black surfaces, white controls and the mint M, as in Melo
+  for Android. Light, Dark and Black themes all follow it; "Colour from the cover" still
+  tints the app when it's on.
+- **A new window layout**: a sidebar that folds to icons (Ctrl+B, or on its own in a narrow
+  window) and can be dragged wider; a top bar with Back, Forward and the search field; and
+  one side panel with Queue and Lyrics tabs that can be dragged wider and floats over the
+  page in a narrow window. Melo remembers the sizes.
+- **Back and Forward** through the screens and pages you opened, with Alt+Left and
+  Alt+Right or the mouse's side buttons. Alt+1, 2 and 3 open Home, Search and Library.
+- **Command palette**: Ctrl+K finds anything Melo can do, or searches for what you typed.
+
 ## 1.0.0
 
 The first full release of Melo for Windows, macOS and Linux.
