@@ -3,6 +3,7 @@
 
 export type Theme = "system" | "light" | "dark" | "black";
 export type StreamQuality = "low" | "normal" | "high";
+export type UpdateChannel = "stable" | "beta";
 
 export interface Settings {
   theme: Theme;
@@ -18,8 +19,10 @@ export interface Settings {
   repeat: Repeat;
   /** Count this app in Melo's live listener count. */
   live_count: boolean;
-  /** Look for a new version at start. */
+  /** Look for a new version at start and every few hours. */
   check_updates: boolean;
+  /** Beta counts only once this computer has joined the private beta with a code. */
+  update_channel: UpdateChannel;
   /** Seconds one song fades into the next; 0 for none. */
   crossfade_secs: number;
   eq_enabled: boolean;
@@ -96,6 +99,7 @@ export const defaultSettings: Settings = {
   repeat: "off",
   live_count: true,
   check_updates: true,
+  update_channel: "stable",
   crossfade_secs: 0,
   eq_enabled: false,
   eq_preset: "flat",
@@ -279,6 +283,15 @@ export interface UpdateInfo {
 export interface UpdateState {
   configured: boolean;
   available: UpdateInfo | null;
+}
+
+export interface BetaStatus {
+  /** This build can update itself and knows the update service, so it can join. */
+  offered: boolean;
+  /** This computer has joined with a code. */
+  joined: boolean;
+  /** The running Melo is itself a beta. */
+  prerelease: boolean;
 }
 
 /** A name that may link to a page, such as an artist credited on a song. */

@@ -1,12 +1,27 @@
 # Builds installable, unsigned packages for each OS and keeps them as workflow
-# artifacts. Code signing and notarization are not set up yet.
+# artifacts. Code signing and notarization are not set up yet; release.yml builds the
+# signed packages for version tags.
+#
+# Packages take the longest of all checks, so pull requests build them only when they
+# change how Melo is packaged. Every merge to main builds them, and anyone with access can
+# start a build from the Actions tab.
 name: Build
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - app/package.json
+      - app/package-lock.json
+      - app/src-tauri/Cargo.toml
+      - app/src-tauri/build.rs
+      - app/src-tauri/tauri.conf.json
+      - app/src-tauri/icons/**
+      - .github/workflows/build.yml
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 concurrency:

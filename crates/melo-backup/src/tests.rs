@@ -1,5 +1,7 @@
 use super::*;
 
+use melo_models::UpdateChannel;
+
 /// A trimmed backup as Melo for Android writes it.
 const ANDROID: &str = r#"{
   "format": "spotifeur-backup",
@@ -164,6 +166,19 @@ fn the_live_count_choice_stays_on_this_computer() {
             .settings
             .live_count
     );
+}
+
+#[test]
+fn the_update_channel_stays_on_this_computer() {
+    let made_on_a_beta_computer = export(
+        &Settings {
+            update_channel: UpdateChannel::Beta,
+            ..Settings::default()
+        },
+        None,
+    );
+    let r = restore(&made_on_a_beta_computer, &Settings::default()).unwrap();
+    assert_eq!(r.settings.update_channel, UpdateChannel::Stable);
 }
 
 #[test]

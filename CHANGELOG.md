@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.0.0-beta.1
+
+The first beta of Melo for Windows, macOS and Linux, for testers on the private beta.
+
+- **Private beta and updates**: testers join the private beta in Settings, About with the
+  code they were given in the Melo Discord, and Melo brings them each new beta, then the
+  stable release once it passes the betas. Melo looks for updates at start and every six
+  hours, can go back to the stable version from a beta, and shows what's new once after an
+  update.
 - **Melo's look**: black and near-black surfaces, white controls and the mint M, as in Melo
   for Android. Light, Dark and Black themes all follow it; "Colour from the cover" still
   tints the app when it's on.
@@ -33,11 +42,6 @@
 - **Fixed**: seeking into the last seconds of a YouTube song started it over while the time
   stayed past the end, and a click on the progress bar that didn't move it left the time
   stuck for every song after. A seek at or past the end now moves on to the next song.
-
-## 1.0.0
-
-The first full release of Melo for Windows, macOS and Linux.
-
 - **Your music**: folders on this computer, with tags, covers and gapless albums.
 - **YouTube Music**: search, Home, artist and album pages, radios, and your library once
   you sign in.

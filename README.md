@@ -31,7 +31,7 @@ Melo is the desktop sibling of [Melo for Android](https://github.com/aarush-io/m
 
 ## Install
 
-Packages for Windows, macOS and Linux are built by CI on every change. They are kept as workflow artifacts for 14 days and are not signed yet. A Flatpak and a winget manifest live in [`packaging/`](packaging/).
+Packages for Windows, macOS and Linux are built by CI on every change to `main`. They are kept as workflow artifacts for 14 days and are not signed yet. A Flatpak and a winget manifest live in [`packaging/`](packaging/).
 
 ## Build from source
 
@@ -82,6 +82,8 @@ crates/
 app/              Svelte 5 + TypeScript UI, built with Vite
   src-tauri/      the Tauri v2 shell: IPC commands, logging, app state
 packaging/        Flatpak and winget manifests
+services/
+  update-service/ the Cloudflare Worker that hands private betas to testers, and its admin command
 ```
 
 ## Contributing
@@ -98,6 +100,10 @@ cargo test --workspace
 CI runs them on Windows, macOS and Linux and checks every crate's licence with `cargo-deny`.
 
 Schema changes are SQL files in `crates/melo-library/migrations/`, named `V<number>__<name>.sql`, run in order at startup. Never edit a migration that has shipped; add a new one.
+
+## Releases and the private beta
+
+A version tag builds signed packages in GitHub Actions (`.github/workflows/release.yml`). `v1.2.3` makes a draft release on this repository's Releases page, which stable copies of Melo update from once it is published. `v1.2.3-beta.1` goes, after approval, to a private builds repository, and testers who joined with a code get it through the update service. How it fits together, how to set it up and how to make codes: [services/update-service/README.md](services/update-service/README.md).
 
 <details>
 <summary><b>Where Melo keeps its files</b></summary>

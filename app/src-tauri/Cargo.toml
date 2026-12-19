@@ -29,6 +29,7 @@ melo-scrobble.workspace = true
 melo-addons.workspace = true
 melo-backup.workspace = true
 melo-youtube.workspace = true
+semver = "1"
 serde.workspace = true
 serde_json.workspace = true
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
