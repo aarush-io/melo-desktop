@@ -410,6 +410,32 @@ fn items(list: &Value) -> Vec<YouTubeItem> {
         .unwrap_or_default()
 }
 
+/// The other side of a song's Song/Video switch in a `next` reply: for a music video, the
+/// plain song (and the other way round), which YouTube may play when it refuses the video.
+pub(crate) fn counterpart(root: &Value, video_id: &str) -> Option<String> {
+    let mut wrappers = Vec::new();
+    collect(root, "playlistPanelVideoWrapperRenderer", &mut wrappers);
+    wrappers.into_iter().find_map(|w| {
+        let primary = w["primaryRenderer"]["playlistPanelVideoRenderer"]["videoId"].as_str()?;
+        if primary != video_id {
+            return None;
+        }
+        w["counterpart"].as_array()?.iter().find_map(|c| {
+            c["counterpartRenderer"]["playlistPanelVideoRenderer"]["videoId"]
+                .as_str()
+                .filter(|id| *id != video_id)
+                .map(str::to_string)
+        })
+    })
+}
+
+/// The video a `navigation/resolve_url` reply sends a watch address to.
+pub(crate) fn resolved_video(root: &Value) -> Option<String> {
+    root["endpoint"]["watchEndpoint"]["videoId"]
+        .as_str()
+        .map(str::to_string)
+}
+
 /// A song in a play queue, as the "up next" and radio lists give it.
 pub(crate) fn queue_song(v: &Value) -> Option<YouTubeSong> {
     let video_id = v["videoId"].as_str()?;

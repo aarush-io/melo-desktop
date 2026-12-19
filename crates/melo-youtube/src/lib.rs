@@ -298,6 +298,69 @@ impl YouTube {
             });
         }
 
+        let loudness_db = match self.download_any(video_id, quality, &path, progress, cancel) {
+            Ok(loudness_db) => loudness_db,
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(e) => self.download_alternative(video_id, quality, &path, progress, cancel, e)?,
+        };
+        if let Some(db) = loudness_db {
+            let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
+        }
+        self.trim_cache(&path);
+        Ok(Audio { path, loudness_db })
+    }
+
+    /// When YouTube refuses a song, such as an age-restricted music video, tries the same
+    /// song under another video: YouTube Music's song version of a music video (the "Song"
+    /// side of its Song/Video switch), or the video YouTube Music itself would play for that
+    /// address. Saved under the asked-for video id, so the cache finds it next time.
+    fn download_alternative(
+        &self,
+        video_id: &str,
+        quality: Quality,
+        path: &Path,
+        progress: &dyn Fn(u64, Option<u64>),
+        cancel: &AtomicBool,
+        refused: Error,
+    ) -> Result<Option<f32>> {
+        let mut tried = vec![video_id.to_string()];
+        // Asked one at a time, so the second is only asked when the first doesn't help.
+        let song_version = || {
+            self.with_client(|c| Ok(parse::counterpart(&c.next(Some(video_id), None)?, video_id)))
+        };
+        let resolved =
+            || self.with_client(|c| Ok(parse::resolved_video(&c.resolve_url(video_id)?)));
+        let lookups: [&dyn Fn() -> Result<Option<String>>; 2] = [&song_version, &resolved];
+        for lookup in lookups {
+            let alternative = match lookup() {
+                Ok(Some(id)) if is_video_id(&id) && !tried.contains(&id) => id,
+                Ok(_) => continue,
+                Err(e) => {
+                    warn!(video_id, error = %e, "could not look for another version of the song");
+                    continue;
+                }
+            };
+            info!(video_id, %alternative, "trying another version of the song");
+            match self.download_any(&alternative, quality, path, progress, cancel) {
+                Ok(loudness_db) => return Ok(loudness_db),
+                Err(Error::Cancelled) => return Err(Error::Cancelled),
+                Err(e) => warn!(video_id, %alternative, error = %e, "the other version failed too"),
+            }
+            tried.push(alternative);
+        }
+        Err(refused)
+    }
+
+    /// Downloads the song to `path` through the first client that gives a stream Melo can
+    /// play. Returns its loudness.
+    fn download_any(
+        &self,
+        video_id: &str,
+        quality: Quality,
+        path: &Path,
+        progress: &dyn Fn(u64, Option<u64>),
+        cancel: &AtomicBool,
+    ) -> Result<Option<f32>> {
         let visitor = self.web_config().visitor_data;
         let mut failures = Vec::new();
         for client in stream::CLIENTS {
@@ -312,7 +375,7 @@ impl YouTube {
                         &format.url,
                         &headers,
                         format.content_length,
-                        &path,
+                        path,
                         progress,
                         cancel,
                     )?;
@@ -326,13 +389,7 @@ impl YouTube {
                     Ok(info.loudness_db)
                 });
             match attempt {
-                Ok(loudness_db) => {
-                    if let Some(db) = loudness_db {
-                        let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
-                    }
-                    self.trim_cache(&path);
-                    return Ok(Audio { path, loudness_db });
-                }
+                Ok(loudness_db) => return Ok(loudness_db),
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(e) => {
                     warn!(video_id, client = client.name, error = %e, "no stream from this client");
@@ -342,14 +399,8 @@ impl YouTube {
         }
         // The TV app answers for songs the others refuse, such as age-restricted ones for a
         // signed-in account, but its addresses have to be unscrambled first.
-        match self.tv_audio(video_id, quality, &path, progress, cancel) {
-            Ok(loudness_db) => {
-                if let Some(db) = loudness_db {
-                    let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
-                }
-                self.trim_cache(&path);
-                return Ok(Audio { path, loudness_db });
-            }
+        match self.tv_audio(video_id, quality, path, progress, cancel) {
+            Ok(loudness_db) => return Ok(loudness_db),
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => {
                 warn!(video_id, client = stream::TV.name, error = %e, "no stream from the TV app");

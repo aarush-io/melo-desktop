@@ -439,3 +439,21 @@ fn your_own_playlists_can_be_played() {
     assert_eq!(header.title, "Mine");
     assert_eq!(header.play_playlist_id.as_deref(), Some("PLmine123"));
 }
+
+#[test]
+fn finds_the_song_version_of_a_music_video() {
+    let root = serde_json::json!({"contents": {"playlistPanelRenderer": {"contents": [
+        {"playlistPanelVideoRenderer": {"videoId": "otherSong01"}},
+        {"playlistPanelVideoWrapperRenderer": {
+            "primaryRenderer": {"playlistPanelVideoRenderer": {"videoId": "musicVideo1"}},
+            "counterpart": [{"counterpartRenderer": {"playlistPanelVideoRenderer": {"videoId": "songVersion"}}}]
+        }}
+    ]}}});
+    assert_eq!(
+        counterpart(&root, "musicVideo1").as_deref(),
+        Some("songVersion")
+    );
+    assert_eq!(counterpart(&root, "otherSong01"), None);
+    let resolved = serde_json::json!({"endpoint": {"watchEndpoint": {"videoId": "songVersion"}}});
+    assert_eq!(resolved_video(&resolved).as_deref(), Some("songVersion"));
+}

@@ -124,7 +124,7 @@ pub struct Scrambled {
     pub sp: String,
 }
 
-/// An audio-only stream YouTube offered.
+/// An audio stream YouTube offered: audio only, or a small video file with AAC sound in it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioFormat {
     pub itag: u32,
@@ -138,13 +138,19 @@ pub struct AudioFormat {
     pub default_track: bool,
     /// Set when `url` only works once a scrambled signature is undone and added to it.
     pub scrambled: Option<Scrambled>,
+    /// A video file with the sound in it (itag 18, 360p with about 96 kbps AAC). Several
+    /// times bigger for worse sound, so only used when nothing else plays; the engine reads
+    /// its sound track and skips the picture.
+    pub muxed: bool,
 }
 
 impl AudioFormat {
     /// AAC in MP4, which Melo's engine decodes. YouTube's Opus streams need an Opus decoder
     /// the engine doesn't have yet.
     pub fn is_playable(&self) -> bool {
-        self.mime_type.starts_with("audio/mp4") && self.mime_type.contains("mp4a")
+        let mp4 = self.mime_type.starts_with("audio/mp4")
+            || (self.muxed && self.mime_type.starts_with("video/mp4"));
+        mp4 && self.mime_type.contains("mp4a")
     }
 }
 
@@ -292,6 +298,13 @@ pub fn parse_player(root: &Value) -> Result<PlayerInfo> {
         .into_iter()
         .flatten()
         .filter_map(parse_format)
+        .chain(
+            streaming["formats"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(parse_muxed),
+        )
         .collect();
     let loudness_db = root["playerConfig"]["audioConfig"]["loudnessDb"]
         .as_f64()
@@ -304,6 +317,7 @@ pub fn parse_player(root: &Value) -> Result<PlayerInfo> {
         .as_array()
         .into_iter()
         .flatten()
+        .chain(streaming["formats"].as_array().into_iter().flatten())
         .filter_map(describe_format)
         .collect();
     Ok(PlayerInfo {
@@ -318,7 +332,7 @@ pub fn parse_player(root: &Value) -> Result<PlayerInfo> {
 /// One audio stream of a reply in a few words, for the log.
 fn describe_format(f: &Value) -> Option<String> {
     let mime_type = f["mimeType"].as_str()?;
-    if !mime_type.starts_with("audio/") {
+    if !mime_type.starts_with("audio/") && !mime_type.contains("mp4a") {
         return None;
     }
     let mime = mime_type.split(';').next().unwrap_or(mime_type);
@@ -333,11 +347,26 @@ fn describe_format(f: &Value) -> Option<String> {
     Some(format!("{itag} {mime}{address}"))
 }
 
+/// A video file with sound, from the reply's `formats` list.
+fn parse_muxed(f: &Value) -> Option<AudioFormat> {
+    let mime_type = f["mimeType"].as_str()?;
+    if !(mime_type.starts_with("video/mp4") && mime_type.contains("mp4a")) {
+        return None;
+    }
+    let mut format = read_format(f, mime_type)?;
+    format.muxed = true;
+    Some(format)
+}
+
 fn parse_format(f: &Value) -> Option<AudioFormat> {
     let mime_type = f["mimeType"].as_str()?;
     if !mime_type.starts_with("audio/") {
         return None;
     }
+    read_format(f, mime_type)
+}
+
+fn read_format(f: &Value, mime_type: &str) -> Option<AudioFormat> {
     // A `signatureCipher` instead of a `url` means a scrambled address, which only works
     // once the signature in it is undone with the player script.
     let (url, scrambled) = match f["url"].as_str() {
@@ -369,6 +398,7 @@ fn parse_format(f: &Value) -> Option<AudioFormat> {
         drc: f["isDrc"].as_bool().unwrap_or(false),
         default_track: f["audioTrack"]["audioIsDefault"].as_bool().unwrap_or(true),
         scrambled,
+        muxed: false,
     })
 }
 
@@ -469,6 +499,9 @@ pub fn choose(formats: &[AudioFormat], quality: Quality) -> Option<&AudioFormat>
         .iter()
         .filter(|f| f.is_playable() && !f.drc)
         .collect();
+    if usable.iter().any(|f| !f.muxed) {
+        usable.retain(|f| !f.muxed);
+    }
     if usable.iter().any(|f| f.default_track) {
         usable.retain(|f| f.default_track);
     }
@@ -640,5 +673,25 @@ mod tests {
                 .to_string()
                 .contains("own streaming protocol")
         );
+    }
+
+    #[test]
+    fn a_video_file_with_sound_is_the_last_resort() {
+        let mut root = response(vec![format(251, "audio/webm; codecs=\"opus\"", 140_000)]);
+        root["streamingData"]["formats"] = json!([format(
+            18,
+            "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"",
+            500_000
+        )]);
+        let info = parse_player(&root).unwrap();
+        let chosen = choose(&info.formats, Quality::High).unwrap();
+        assert_eq!(chosen.itag, 18);
+        assert!(chosen.muxed);
+
+        // With an audio-only AAC stream there, the video file is never picked.
+        root["streamingData"]["adaptiveFormats"] =
+            json!([format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000)]);
+        let info = parse_player(&root).unwrap();
+        assert_eq!(choose(&info.formats, Quality::High).unwrap().itag, 140);
     }
 }
