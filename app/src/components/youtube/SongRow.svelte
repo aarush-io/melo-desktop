@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
   import { duration } from "../../lib/format";
   import { playerStore } from "../../lib/player.svelte";
   import { youtube } from "../../lib/youtube.svelte";
+  import { downloads, youtubeId } from "../../lib/downloads.svelte";
   import type { YouTubeSong } from "../../lib/types";
 
   let {
@@ -15,6 +17,8 @@
     onplaynext = undefined,
     onenqueue = undefined,
     onradio = undefined,
+    saveId = undefined,
+    ondownload = undefined,
   }: {
     song: YouTubeSong;
     /** Shown in place of the cover, as on an album. */
@@ -30,6 +34,10 @@
     onenqueue?: () => void;
     /** null hides the radio button. */
     onradio?: (() => void) | null;
+    /** The Melo id its download is kept under, for rows that stand for another service's songs. */
+    saveId?: string;
+    /** null hides the download button. */
+    ondownload?: (() => void) | null;
   } = $props();
 
   let failed = $state(false);
@@ -40,6 +48,9 @@
   const now = $derived(playing ?? playerStore.state.track?.video_id === song.video_id);
   const fetching = $derived(song.video_id in youtube.progress);
   const progress = $derived(youtube.progress[song.video_id]);
+  const saved = $derived(downloads.of(saveId ?? youtubeId(song.video_id)));
+  const saving = $derived(saved?.state === "queued");
+  const saveProgress = $derived(saved ? downloads.progress[saved.id] : undefined);
 
   // One click plays, as everywhere in Melo; clicks on the artist and album links inside the
   // row open their pages instead.
@@ -63,7 +74,7 @@
     tabindex="0"
     {onclick}
     {onkeydown}
-    title="Play"
+    title={t("Play")}
   >
     {#if number != null}
       <span class="number">{number}</span>
@@ -90,7 +101,7 @@
     <span class="meta">
       <span class="title">
         {song.title}
-        {#if song.explicit}<span class="explicit" title="Explicit">E</span>{/if}
+        {#if song.explicit}<span class="explicit" title={t("Explicit")}>{t("E")}</span>{/if}
       </span>
       <span class="artist">
         {#if song.artists.length > 0}
@@ -126,18 +137,37 @@
         {/if}
       </span>
     {/if}
+    {#if saved?.state === "done" && ondownload !== null}
+      <span class="saved-mark" title={t("Downloaded")}><Icon name="download" size={14} /></span>
+    {/if}
     <span class="time">{song.duration_ms ? duration(song.duration_ms) : ""}</span>
   </div>
   <span class="actions">
-    <button title="Play" onclick={onplay}><Icon name="play" size={16} /></button>
-    <button title="Play next" onclick={onplaynext ?? (() => youtube.play([song], "play_next"))}
+    <button title={t("Play")} onclick={onplay}><Icon name="play" size={16} /></button>
+    <button title={t("Play next")} onclick={onplaynext ?? (() => youtube.play([song], "play_next"))}
       ><Icon name="playNext" size={18} /></button
     >
-    <button title="Add to queue" onclick={onenqueue ?? (() => youtube.play([song], "enqueue"))}
+    <button title={t("Add to queue")} onclick={onenqueue ?? (() => youtube.play([song], "enqueue"))}
       ><Icon name="plus" size={18} /></button
     >
+    {#if ondownload === null}
+      <!-- This kind of song can't be downloaded. -->
+    {:else if saved?.state === "done"}
+      <button title={t("Downloaded. Click to remove")} onclick={() => downloads.remove(saved.id)}
+        ><Icon name="check" size={18} /></button
+      >
+    {:else if saving}
+      <button class="pct" title={t("Downloading")} disabled
+        >{saveProgress == null ? "…" : `${Math.round(saveProgress * 100)}%`}</button
+      >
+    {:else}
+      <button
+        title={saved?.state === "failed" ? t("Download failed: {error}. Click to try again", { error: saved.error ?? "" }) : t("Download")}
+        onclick={ondownload ?? (() => downloads.youtube([song]))}><Icon name="download" size={18} /></button
+      >
+    {/if}
     {#if onradio !== null}
-      <button title="Start a radio from this song" onclick={onradio ?? (() => youtube.radio(song))}
+      <button title={t("Start a radio from this song")} onclick={onradio ?? (() => youtube.radio(song))}
         ><Icon name="radio" size={18} /></button
       >
     {/if}
@@ -278,6 +308,12 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .saved-mark {
+    display: grid;
+    flex: none;
+    color: var(--accent);
+  }
+
   .actions {
     display: flex;
     gap: var(--space-1);
@@ -297,6 +333,12 @@
     height: 30px;
     border-radius: var(--radius-pill);
     color: var(--text-secondary);
+  }
+
+  .actions .pct {
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    cursor: default;
   }
 
   .actions button:hover {

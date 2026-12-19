@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { onMount } from "svelte";
   import Cover from "../components/Cover.svelte";
   import MediaTile from "../components/MediaTile.svelte";
@@ -9,6 +10,7 @@
   import SpotifyLibrary, { spotifyParts } from "../components/spotify/SpotifyLibrary.svelte";
   import SpotifyPlaylistView from "../components/spotify/SpotifyPlaylistView.svelte";
   import { spotify } from "../lib/spotify.svelte";
+  import Downloads from "../components/Downloads.svelte";
   import {
     addLibraryFolder,
     albumTracks,
@@ -25,11 +27,12 @@
   import type { Album, Folder, ScanProgress, Track } from "../lib/types";
 
   /** A local tab, or a service with the part of its library it shows. */
-  type Tab = "albums" | "songs" | "folders" | "youtube" | "spotify";
+  type Tab = "albums" | "songs" | "folders" | "downloads" | "youtube" | "spotify";
   const tabs: { id: Tab; label: string }[] = [
     { id: "albums", label: "Albums" },
     { id: "songs", label: "Songs" },
     { id: "folders", label: "Folders" },
+    { id: "downloads", label: "Downloads" },
   ];
   let part = $state(0);
   let spotifyPart = $state(0);
@@ -56,7 +59,7 @@
       }
       error = null;
     } catch (e) {
-      error = `Could not load your library: ${String(e)}`;
+      error = t("Could not load your library: {error}", { error: String(e) });
     } finally {
       loaded = true;
     }
@@ -83,7 +86,7 @@
         tab = "folders";
       }
     } catch (e) {
-      error = `Could not add the folder: ${String(e)}`;
+      error = t("Could not add the folder: {error}", { error: String(e) });
     }
   }
 
@@ -93,20 +96,20 @@
   }
 
   function play(err: Promise<void>) {
-    err.catch((e) => (error = `Could not play: ${String(e)}`));
+    err.catch((e) => (error = t("Could not play: {error}", { error: String(e) })));
   }
 </script>
 
 <section class="library screen-stack">
   {#if spotify.open?.from === "library"}
-    <SpotifyPlaylistView page={spotify.open} back="Library" />
+    <SpotifyPlaylistView page={spotify.open} back={t("Library")} />
   {:else if open}
     {@const album = open.album}
-    <button class="back-button" onclick={() => (open = null)}><Icon name="back" size={18} /> Library</button>
+    <button class="back-button" onclick={() => (open = null)}><Icon name="back" size={18} /> {t("Library")}</button>
     <header class="detail-head">
       <div class="art"><Cover art={album.art} size={200} label={album.title} /></div>
       <div class="detail-info">
-        <span class="kind-label">Album</span>
+        <span class="kind-label">{t("Album")}</span>
         <h1>{album.title}</h1>
         <p class="detail-sub">
           {album.artist}{album.year ? ` · ${album.year}` : ""} · {albumLength(
@@ -116,17 +119,17 @@
         </p>
         <div class="detail-actions">
           <button class="primary" onclick={() => play(player.playAlbum(album.id, 0))}
-            ><Icon name="play" size={18} /> Play</button
+            ><Icon name="play" size={18} /> {t("Play")}</button
           >
           <button
             class="secondary"
             onclick={async () => {
               await player.setShuffle(true);
               play(player.playAlbum(album.id, Math.floor(Math.random() * album.track_count)));
-            }}><Icon name="shuffle" size={18} /> Shuffle</button
+            }}><Icon name="shuffle" size={18} /> {t("Shuffle")}</button
           >
           <button class="secondary" onclick={() => play(player.enqueue(open!.tracks.map((t) => t.id)))}
-            ><Icon name="plus" size={18} /> Add to queue</button
+            ><Icon name="plus" size={18} /> {t("Add to queue")}</button
           >
         </div>
       </div>
@@ -139,21 +142,21 @@
       onplay={(i) => play(player.playAlbum(album.id, i))}
     />
   {:else}
-    <header class="screen-head"><h1>Library</h1></header>
+    <header class="screen-head"><h1>{t("Library")}</h1></header>
     <!-- One row of tabs: your files, then your YouTube Music library. -->
     <div class="tab-rows">
-      <div class="tab-strip" role="tablist" aria-label="On this computer">
-        {#each tabs as t (t.id)}
+      <div class="tab-strip" role="tablist" aria-label={t("On this computer")}>
+        {#each tabs as entry (entry.id)}
           <button
             role="tab"
-            aria-selected={tab === t.id}
-            class:selected={tab === t.id}
-            onclick={() => (tab = t.id)}>{t.label}</button
+            aria-selected={tab === entry.id}
+            class:selected={tab === entry.id}
+            onclick={() => (tab = entry.id)}>{t(entry.label)}</button
           >
         {/each}
       </div>
-      <div class="tab-strip" role="tablist" aria-label="YouTube Music">
-        <span class="group-label">YouTube Music</span>
+      <div class="tab-strip" role="tablist" aria-label={t("YouTube Music")}>
+        <span class="group-label">{t("YouTube Music")}</span>
         {#if youtube.session.signed_in}
           {#each libraryParts as p, i (p.label)}
             <button
@@ -163,7 +166,7 @@
               onclick={() => {
                 tab = "youtube";
                 part = i;
-              }}>{p.label}</button
+              }}>{t(p.label)}</button
             >
           {/each}
         {:else}
@@ -171,12 +174,12 @@
             role="tab"
             aria-selected={tab === "youtube"}
             class:selected={tab === "youtube"}
-            onclick={() => (tab = "youtube")}>Sign in</button
+            onclick={() => (tab = "youtube")}>{t("Sign in")}</button
           >
         {/if}
       </div>
-      <div class="tab-strip" role="tablist" aria-label="Spotify">
-        <span class="group-label">Spotify</span>
+      <div class="tab-strip" role="tablist" aria-label={t("Spotify")}>
+        <span class="group-label">{t("Spotify")}</span>
         {#if spotify.session.signed_in}
           {#each spotifyParts as p, i (p.label)}
             <button
@@ -186,7 +189,7 @@
               onclick={() => {
                 tab = "spotify";
                 spotifyPart = i;
-              }}>{p.label}</button
+              }}>{t(p.label)}</button
             >
           {/each}
         {:else}
@@ -194,7 +197,7 @@
             role="tab"
             aria-selected={tab === "spotify"}
             class:selected={tab === "spotify"}
-            onclick={() => (tab = "spotify")}>Sign in</button
+            onclick={() => (tab = "spotify")}>{t("Sign in")}</button
           >
         {/if}
       </div>
@@ -202,7 +205,7 @@
 
     {#if scan}
       <p class="scan" role="status">
-        Scanning {scan.folder}: {scan.seen} files looked at, {scan.added} new
+        {t("Scanning {folder}: {seen} files looked at, {added} new", { folder: scan.folder, seen: scan.seen, added: scan.added })}
       </p>
     {/if}
     {#if error}
@@ -211,14 +214,16 @@
 
     {#if tab === "youtube"}
       <YouTubeLibrary {part} />
+    {:else if tab === "downloads"}
+      <Downloads />
     {:else if tab === "spotify"}
       <SpotifyLibrary part={spotifyPart} />
     {:else if loaded && folders.length === 0}
       <div class="empty-state">
         <Icon name="folder" size={40} />
-        <h2>Add your music</h2>
-        <p>Pick a folder with music files. Melo reads their tags and covers, and keeps watching for new ones each time it starts.</p>
-        <button class="primary" onclick={addFolder}><Icon name="plus" size={18} /> Add a folder</button>
+        <h2>{t("Add your music")}</h2>
+        <p>{t("Pick a folder with music files. Melo reads their tags and covers, and keeps watching for new ones each time it starts.")}</p>
+        <button class="primary" onclick={addFolder}><Icon name="plus" size={18} /> {t("Add a folder")}</button>
       </div>
     {:else if tab === "albums"}
       <div class="tile-grid">
@@ -249,14 +254,14 @@
           <div class="folder">
             <Icon name="folder" />
             <span class="path" title={folder.path}>{folder.path}</span>
-            <span class="muted">{folder.track_count} songs</span>
-            <button class="secondary" onclick={() => removeFolder(folder)}>Remove</button>
+            <span class="muted">{t("{count} songs", { count: folder.track_count })}</span>
+            <button class="secondary" onclick={() => removeFolder(folder)}>{t("Remove")}</button>
           </div>
         {/each}
         <div class="folder-actions">
-          <button class="primary" onclick={addFolder}><Icon name="plus" size={18} /> Add a folder</button>
+          <button class="primary" onclick={addFolder}><Icon name="plus" size={18} /> {t("Add a folder")}</button>
           <button class="secondary" onclick={() => rescanLibrary()}
-            ><Icon name="refresh" size={18} /> Scan again</button
+            ><Icon name="refresh" size={18} /> {t("Scan again")}</button
           >
         </div>
       </div>

@@ -110,6 +110,34 @@ fn parse_words(s: &str) -> (String, Vec<LyricWord>) {
     (plain, words)
 }
 
+/// Writes lyrics as LRC when they have timings, else as plain words. `None` for a song with
+/// no words.
+pub fn to_lrc(lyrics: &melo_models::Lyrics) -> Option<String> {
+    if lyrics.instrumental {
+        return None;
+    }
+    if !lyrics.synced.is_empty() {
+        let mut out = String::new();
+        for line in &lyrics.synced {
+            let ms = line.start_ms;
+            out.push_str(&format!(
+                "[{:02}:{:02}.{:02}]{}\n",
+                ms / 60_000,
+                ms / 1000 % 60,
+                ms % 1000 / 10,
+                line.text
+            ));
+        }
+        return Some(out);
+    }
+    lyrics
+        .plain
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +197,19 @@ mod tests {
     #[test]
     fn plain_text_has_no_lines() {
         assert!(parse_lrc("Just some words\nwith no times").is_empty());
+    }
+
+    #[test]
+    fn timed_lyrics_write_back_as_lrc() {
+        let lyrics = melo_models::Lyrics {
+            source: melo_models::LyricsSource::Lrclib,
+            synced: parse_lrc("[00:01.50]Hello\n[01:02.03]Again"),
+            plain: None,
+            instrumental: false,
+            credit: None,
+        };
+        let text = to_lrc(&lyrics).unwrap();
+        assert_eq!(text, "[00:01.50]Hello\n[01:02.03]Again\n");
+        assert_eq!(parse_lrc(&text), lyrics.synced);
     }
 }

@@ -1,0 +1,23 @@
+[package]
+name = "melo-scrobble"
+description = "Scrobbling for Melo Desktop: Last.fm, Libre.fm and ListenBrainz, with a queue that survives being offline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+md-5 = "0.10"
+melo-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
   import { youtube } from "../../lib/youtube.svelte";
   import type { YouTubeCard } from "../../lib/types";
@@ -39,16 +40,16 @@
     <span class="meta">
       <span class="title">
         {card.title}
-        {#if card.explicit}<span class="explicit" title="Explicit">E</span>{/if}
+        {#if card.explicit}<span class="explicit" title={t("Explicit")}>{t("E")}</span>{/if}
       </span>
-      <span class="sub">{card.subtitle ?? kindLabel[card.kind]}</span>
+      <span class="sub">{card.subtitle ?? t(kindLabel[card.kind])}</span>
     </span>
     <Icon name="forward" size={18} />
   </button>
   {#if card.play_playlist_id}
     <button
       class="play"
-      title="Play {card.title}"
+      title={t("Play {title}", { title: card.title })}
       onclick={() => youtube.playPlaylist(card.play_playlist_id!, "play")}
       ><Icon name="play" size={16} /></button
     >

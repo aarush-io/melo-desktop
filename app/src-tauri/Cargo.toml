@@ -24,6 +24,10 @@ melo-models.workspace = true
 melo-net.workspace = true
 melo-player.workspace = true
 melo-spotify.workspace = true
+melo-together.workspace = true
+melo-scrobble.workspace = true
+melo-addons.workspace = true
+melo-backup.workspace = true
 melo-youtube.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -39,6 +43,7 @@ tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+tauri-plugin-global-shortcut = "2"
 
 [lints]
 workspace = true

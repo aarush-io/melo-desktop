@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../lib/i18n.svelte";
   import { playerStore } from "../lib/player.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
@@ -16,10 +17,10 @@
 
 <svelte:window {onkeydown} />
 
-<section class="stage" aria-label="Now playing">
+<section class="stage" aria-label={t("Now playing")}>
   <div class="glow" aria-hidden="true"></div>
   <header>
-    <button class="secondary close" title="Close (Esc)" onclick={onclose}><Icon name="down" size={18} /> Close</button>
+    <button class="secondary close" title={t("Close (Esc)")} onclick={onclose}><Icon name="down" size={18} /> {t("Close")}</button>
   </header>
   {#if track}
     <div class="body">
@@ -35,7 +36,7 @@
       </div>
     </div>
   {:else}
-    <p class="nothing">Nothing playing.</p>
+    <p class="nothing">{t("Nothing playing.")}</p>
   {/if}
 </section>
 

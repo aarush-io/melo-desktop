@@ -91,6 +91,6 @@ jobs:
           args: ${{ matrix.args }} --config src-tauri/release.conf.json
           tagName: ${{ github.ref_name }}
           releaseName: Melo ${{ github.ref_name }}
-          releaseBody: See the changelog for what's new.
+          releaseBody: See CHANGELOG.md for what's new.
           releaseDraft: true
           includeUpdaterJson: true

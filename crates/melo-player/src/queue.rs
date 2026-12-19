@@ -132,6 +132,42 @@ impl Queue {
         }
     }
 
+    /// Adds tracks at `index` in the play order, or at the end past it. A track put before the
+    /// current one moves the current index along with it.
+    pub fn insert_at(&mut self, index: usize, tracks: Vec<Track>) {
+        let at = index.min(self.entries.len());
+        let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
+        let count = new.len();
+        let original_at = self
+            .entries
+            .get(at)
+            .and_then(|e| self.original.iter().position(|k| *k == e.key))
+            .unwrap_or(self.original.len());
+        for (offset, entry) in new.into_iter().enumerate() {
+            self.original.insert(original_at + offset, entry.key);
+            self.entries.insert(at + offset, entry);
+        }
+        match self.index {
+            Some(i) if at <= i => self.index = Some(i + count),
+            None if !self.entries.is_empty() => self.index = Some(0),
+            _ => {}
+        }
+    }
+
+    /// Replaces every track after the current one with `tracks`, leaving the current one.
+    pub fn replace_upcoming(&mut self, tracks: Vec<Track>) {
+        let keep = self.index.map_or(0, |i| i + 1);
+        self.entries.truncate(keep);
+        let kept: Vec<i64> = self.entries.iter().map(|e| e.key).collect();
+        self.original.retain(|k| kept.contains(k));
+        let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
+        self.original.extend(new.iter().map(|e| e.key));
+        self.entries.extend(new);
+        if self.index.is_none() && !self.entries.is_empty() {
+            self.index = Some(0);
+        }
+    }
+
     /// Removes the track at `index`. Removing the current track makes the one after it
     /// current; the caller decides whether to play it.
     pub fn remove(&mut self, index: usize) -> Option<Entry> {
@@ -322,6 +358,32 @@ mod tests {
 
     fn ids(q: &Queue) -> Vec<i64> {
         q.entries().iter().map(|e| e.track.id).collect()
+    }
+
+    #[test]
+    fn tracks_go_in_at_a_place_and_the_current_one_stays_current() {
+        let mut q = Queue::new(7);
+        q.set(tracks(1..=3), 1);
+        q.insert_at(2, tracks([9]));
+        assert_eq!(ids(&q), vec![1, 2, 9, 3]);
+        assert_eq!(q.current().unwrap().track.id, 2);
+        q.insert_at(0, tracks([8]));
+        assert_eq!(q.current().unwrap().track.id, 2);
+        q.insert_at(99, tracks([7]));
+        assert_eq!(ids(&q), vec![8, 1, 2, 9, 3, 7]);
+    }
+
+    #[test]
+    fn the_upcoming_tracks_are_replaced_and_the_current_one_kept() {
+        let mut q = Queue::new(7);
+        q.set(tracks(1..=4), 1);
+        q.replace_upcoming(tracks([7, 8]));
+        assert_eq!(ids(&q), vec![1, 2, 7, 8]);
+        assert_eq!(q.current().unwrap().track.id, 2);
+        q.set_shuffle(true);
+        q.set_shuffle(false);
+        assert_eq!(q.current().unwrap().track.id, 2);
+        assert_eq!(q.len(), 4);
     }
 
     #[test]

@@ -1,5 +1,7 @@
 // Lyrics for the song playing, fetched once per song while something shows them.
 
+import { t } from "./i18n.svelte";
+
 import { untrack } from "svelte";
 
 import { lyrics as fetchLyrics } from "./api";
@@ -48,7 +50,7 @@ class LyricsStore {
       const found = await fetchLyrics(track);
       if (this.key === key) this.lyrics = found;
     } catch (e) {
-      if (this.key === key) this.error = `Could not get the lyrics: ${String(e)}`;
+      if (this.key === key) this.error = t("Could not get the lyrics: {error}", { error: String(e) });
     } finally {
       if (this.key === key) this.loading = false;
     }

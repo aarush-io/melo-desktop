@@ -1,6 +1,8 @@
 // YouTube Music as the UI sees it: the signed-in account, songs being fetched, and the
 // pages the user has opened, kept outside the screens so they survive switching screens.
 
+import { t } from "./i18n.svelte";
+
 import {
   onYouTubeDownload,
   onYouTubeSession,
@@ -32,7 +34,7 @@ class YouTubeStore {
       this.session = next;
       if (changed) this.accountChanges++;
     } catch (e) {
-      this.error = `Could not check your YouTube Music account: ${String(e)}`;
+      this.error = t("Could not check your YouTube Music account: {error}", { error: String(e) });
     }
   }
 
@@ -72,7 +74,7 @@ class YouTubeStore {
   }
 
   async radio(song: YouTubeSong) {
-    await this.attempt(`start a radio from “${song.title}”`, () => youtubeRadio(song));
+    await this.attempt(t("start a radio from “{title}”", { title: song.title }), () => youtubeRadio(song));
   }
 
   private async attempt(what: string, run: () => Promise<void>) {
@@ -80,7 +82,7 @@ class YouTubeStore {
     try {
       await run();
     } catch (e) {
-      this.error = `Could not ${what}: ${String(e)}`;
+      this.error = t("Could not {what}: {error}", { what: t(what), error: String(e) });
     }
   }
 }

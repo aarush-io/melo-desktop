@@ -1,0 +1,25 @@
+[package]
+name = "melo-together"
+description = "Melo Together for Melo Desktop: rooms where phones and PCs play the same song at the same moment"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+melo-net.workspace = true
+# ring rather than aws-lc-rs: aws-lc carries the OpenSSL licence, which GPL-3.0 can't take.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# The WebSocket protocol only; TLS is set up here with Melo's own rustls settings.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+uuid = { version = "1", features = ["v4"] }
+
+[lints]
+workspace = true

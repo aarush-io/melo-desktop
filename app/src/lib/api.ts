@@ -32,6 +32,21 @@ import {
   type YouTubeSearchFilter,
   type YouTubeSession,
   type YouTubeSong,
+  emptyRoom,
+  type RoomEndReason,
+  type RoomListing,
+  type RoomNotice,
+  type RoomPreview,
+  type RoomState,
+  type TogetherLinks,
+  type ScrobbleAccount,
+  type ScrobbleService,
+  type ScrobbleServiceInfo,
+  type Download,
+  type SavingProgress,
+  type HotkeyAction,
+  type AddonRow,
+  type AddonView,
 } from "./types";
 
 // Outside Tauri (plain `npm run dev` in a browser) the UI still runs, with
@@ -392,4 +407,228 @@ export async function spotifyPlay(
   start = 0,
 ): Promise<void> {
   if (isTauri()) await invoke("spotify_play", { songs, start, action });
+}
+
+// Melo Together. Outside Tauri there is no room.
+
+const notInApp = () => Promise.reject(new Error("Melo Together needs the desktop app."));
+
+export async function togetherState(): Promise<RoomState> {
+  return isTauri() ? invoke<RoomState>("together_state") : { ...emptyRoom };
+}
+
+export async function togetherCreate(
+  name: string,
+  discoverable: boolean,
+  guestsCanQueue: boolean,
+): Promise<string> {
+  if (!isTauri()) return notInApp();
+  return invoke<string>("together_create", { name, discoverable, guestsCanQueue, maxMembers: null });
+}
+
+/** Joins by a code or a pasted link. */
+export async function togetherJoin(invite: string): Promise<string> {
+  if (!isTauri()) return notInApp();
+  return invoke<string>("together_join", { invite });
+}
+
+export async function togetherPreview(invite: string): Promise<RoomPreview> {
+  if (!isTauri()) return notInApp();
+  return invoke<RoomPreview>("together_preview", { invite });
+}
+
+export async function togetherRooms(): Promise<RoomListing[]> {
+  return isTauri() ? invoke<RoomListing[]>("together_rooms") : [];
+}
+
+export async function togetherLeave(handTo: string | null = null): Promise<void> {
+  if (isTauri()) await invoke("together_leave", { handTo });
+}
+
+export async function togetherEnd(): Promise<void> {
+  if (isTauri()) await invoke("together_end");
+}
+
+export async function togetherKick(memberId: string): Promise<void> {
+  if (isTauri()) await invoke("together_kick", { memberId });
+}
+
+export async function togetherMakeHost(memberId: string): Promise<void> {
+  if (isTauri()) await invoke("together_make_host", { memberId });
+}
+
+export async function togetherSetGuestsCanQueue(enabled: boolean): Promise<void> {
+  if (isTauri()) await invoke("together_set_guests_can_queue", { enabled });
+}
+
+export async function togetherLinks(): Promise<TogetherLinks | null> {
+  return isTauri() ? invoke<TogetherLinks | null>("together_links") : null;
+}
+
+export function onTogetherState(handler: (s: RoomState) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<RoomState>("together://state", (e) => handler(e.payload)) : noop();
+}
+
+export function onTogetherNotice(handler: (n: RoomNotice) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<RoomNotice>("together://notice", (e) => handler(e.payload)) : noop();
+}
+
+export function onTogetherEnded(handler: (r: RoomEndReason) => void): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<RoomEndReason>("together://ended", (e) => handler(e.payload))
+    : noop();
+}
+
+// Scrobbling.
+
+export async function scrobbleServices(): Promise<ScrobbleServiceInfo[]> {
+  return isTauri() ? invoke<ScrobbleServiceInfo[]>("scrobble_services") : [];
+}
+
+export async function scrobbleAccounts(): Promise<ScrobbleAccount[]> {
+  return isTauri() ? invoke<ScrobbleAccount[]>("scrobble_accounts") : [];
+}
+
+/** Opens the service's page to allow Melo; the account shows up once allowed. */
+export async function scrobbleWebSignIn(
+  service: ScrobbleService,
+  apiKey: string | null = null,
+  apiSecret: string | null = null,
+): Promise<void> {
+  if (!isTauri()) return notInApp();
+  await invoke("scrobble_web_sign_in", { service, apiKey, apiSecret });
+}
+
+export async function scrobbleListenBrainz(token: string): Promise<string> {
+  if (!isTauri()) return notInApp();
+  return invoke<string>("scrobble_listenbrainz", { token });
+}
+
+export async function scrobbleSetEnabled(service: ScrobbleService, enabled: boolean): Promise<void> {
+  if (isTauri()) await invoke("scrobble_set_enabled", { service, enabled });
+}
+
+export async function scrobbleSignOut(service: ScrobbleService): Promise<void> {
+  if (isTauri()) await invoke("scrobble_sign_out", { service });
+}
+
+export function onScrobbleAccounts(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("scrobble://accounts", () => handler()) : noop();
+}
+
+export function onScrobbleError(handler: (message: string) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<string>("scrobble://error", (e) => handler(e.payload)) : noop();
+}
+
+// Downloads. Outside Tauri there are none.
+
+export async function downloadsList(): Promise<Download[]> {
+  return isTauri() ? invoke<Download[]>("downloads_list") : [];
+}
+
+/** Saves YouTube Music songs. Returns how many were new. */
+export async function downloadYouTube(songs: YouTubeSong[]): Promise<number> {
+  return isTauri() ? invoke<number>("download_youtube", { songs }) : 0;
+}
+
+/** Saves Spotify songs through their YouTube Music match. Returns how many were new. */
+export async function downloadSpotify(songs: SpotifySong[]): Promise<number> {
+  return isTauri() ? invoke<number>("download_spotify", { songs }) : 0;
+}
+
+export async function downloadRemove(id: string): Promise<void> {
+  if (isTauri()) await invoke("download_remove", { id });
+}
+
+export async function downloadRetry(id: string): Promise<void> {
+  if (isTauri()) await invoke("download_retry", { id });
+}
+
+export async function downloadsPlay(
+  ids: string[],
+  start: number,
+  action: YouTubeAction,
+): Promise<void> {
+  if (isTauri()) await invoke("downloads_play", { ids, start, action });
+}
+
+export function onDownloadsChanged(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("downloads://changed", () => handler()) : noop();
+}
+
+export function onSavingProgress(
+  handler: (p: SavingProgress) => void,
+): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<SavingProgress>("downloads://progress", (e) => handler(e.payload))
+    : noop();
+}
+
+// Backups, in the format Melo for Android reads.
+
+/** Asks where to save a backup. Returns where it went, or null if cancelled. */
+export async function backupExport(): Promise<string | null> {
+  return isTauri() ? invoke<string | null>("backup_export") : null;
+}
+
+/** Asks for a backup and restores it. Returns the settings now in use, or null if cancelled. */
+export async function backupImport(): Promise<Settings | null> {
+  return isTauri() ? invoke<Settings | null>("backup_import") : null;
+}
+
+// The mini-player and hotkeys.
+
+/** Opens the mini-player in place of the main window, or with false, goes back. */
+export async function miniPlayer(open: boolean): Promise<void> {
+  if (isTauri()) await invoke("mini_player", { open });
+}
+
+/** Hotkeys that could not be taken, with the reason. */
+export async function hotkeyProblems(): Promise<Partial<Record<HotkeyAction, string>>> {
+  return isTauri() ? invoke("hotkey_problems") : {};
+}
+
+export function onHotkeysChanged(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("hotkeys://changed", () => handler()) : noop();
+}
+
+// Add-ons.
+
+export async function addonsList(): Promise<AddonView[]> {
+  return isTauri() ? invoke<AddonView[]>("addons_list") : [];
+}
+
+/** Asks the add-on at `url` what it is, and adds it. */
+export async function addonAdd(url: string): Promise<AddonView> {
+  if (!isTauri()) throw new Error("Add-ons need the desktop app.");
+  return invoke<AddonView>("addon_add", { url });
+}
+
+export async function addonRemove(id: string): Promise<void> {
+  if (isTauri()) await invoke("addon_remove", { id });
+}
+
+export async function addonSetEnabled(id: string, enabled: boolean): Promise<void> {
+  if (isTauri()) await invoke("addon_set_enabled", { id, enabled });
+}
+
+export async function addonSetQuality(id: string, value: string | null): Promise<void> {
+  if (isTauri()) await invoke("addon_set_quality", { id, value });
+}
+
+/** Moves an add-on one place up (-1) or down (1). */
+export async function addonMove(id: string, by: number): Promise<void> {
+  if (isTauri()) await invoke("addon_move", { id, by });
+}
+
+export async function addonSearch(query: string): Promise<AddonRow[]> {
+  return isTauri() ? invoke<AddonRow[]>("addon_search", { query }) : [];
+}
+
+export async function addonPlay(rows: AddonRow[], action: YouTubeAction, start = 0): Promise<void> {
+  if (isTauri()) await invoke("addon_play", { rows, start, action });
+}
+
+export function onAddonsChanged(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("addons://changed", () => handler()) : noop();
 }

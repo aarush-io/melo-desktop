@@ -101,7 +101,8 @@ struct Fetcher {
 
 impl Preparer for Fetcher {
     fn ready(&self, track: &Track) -> bool {
-        !track.path.is_empty() || (track.video_id.is_none() && track.spotify_uri.is_none())
+        !track.path.is_empty()
+            || (track.video_id.is_none() && track.spotify_uri.is_none() && track.addon.is_none())
     }
 
     fn prepare(&self, track: Track, done: Box<dyn FnOnce(Prepared) + Send>) {
@@ -127,6 +128,21 @@ fn fetch(
     track: Track,
     done: Box<dyn FnOnce(Prepared) + Send>,
 ) {
+    // A saved song plays from disk, with or without the network.
+    if let Some(saved) = crate::downloads::saved(app, &track) {
+        return done(Ok(Track {
+            id: track.id,
+            ..saved
+        }));
+    }
+    if app
+        .try_state::<AppState>()
+        .is_some_and(|s| s.settings().offline_mode)
+    {
+        return done(Err(
+            "Melo is in offline mode and this song isn't downloaded.".into(),
+        ));
+    }
     // The player hears once: when the song can start, or else when it's whole or failed.
     let done = Mutex::new(Some(done));
     let finish = |result: Prepared| {
@@ -134,6 +150,19 @@ fn fetch(
             done(result);
         }
     };
+    // An add-on's song, or with Direct Source Stream, the add-on copy of this one.
+    let track = if track.addon.is_some() && track.art.is_none() {
+        let art = track
+            .art_url
+            .as_deref()
+            .and_then(|url| cover(yt, art_dir, url));
+        Track { art, ..track }
+    } else {
+        track
+    };
+    if crate::addons::prepare(app, &track, &finish) {
+        return;
+    }
     // A Spotify song plays through its match on YouTube Music. When YouTube won't serve the
     // best match, the next one plays instead.
     if track.video_id.is_none()
@@ -270,7 +299,7 @@ fn ready_track(track: &Track, audio: &Audio, art: Option<String>) -> Track {
 }
 
 /// Saves a cover in the art cache, for the player bar and the OS media panel.
-fn cover(yt: &YouTube, art_dir: &std::path::Path, url: &str) -> Option<String> {
+pub fn cover(yt: &YouTube, art_dir: &std::path::Path, url: &str) -> Option<String> {
     let bytes = yt
         .image(url)
         .inspect_err(|e| warn!(error = %e, "could not download a cover"))

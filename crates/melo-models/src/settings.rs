@@ -18,6 +18,19 @@ pub enum Theme {
     Black,
 }
 
+/// How bars, panels and cards are drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SurfaceStyle {
+    /// Plain colours.
+    #[default]
+    Solid,
+    /// Liquid Glass: see-through over the playing song's cover.
+    Glass,
+    /// Like glass, but more frosted, for easier reading.
+    Frost,
+}
+
 /// Preferred streaming quality.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,11 +41,52 @@ pub enum StreamQuality {
     High,
 }
 
+/// Keys that control Melo from any app, each an accelerator such as `CmdOrCtrl+Alt+KeyP`
+/// (`CmdOrCtrl` is Cmd on macOS and Ctrl elsewhere), or empty for none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hotkeys {
+    pub play_pause: String,
+    pub next: String,
+    pub previous: String,
+    pub volume_up: String,
+    pub volume_down: String,
+    pub mini_player: String,
+}
+
+impl Default for Hotkeys {
+    fn default() -> Self {
+        Self {
+            play_pause: "CmdOrCtrl+Alt+KeyP".into(),
+            next: "CmdOrCtrl+Alt+Period".into(),
+            previous: "CmdOrCtrl+Alt+Comma".into(),
+            volume_up: "CmdOrCtrl+Alt+Equal".into(),
+            volume_down: "CmdOrCtrl+Alt+Minus".into(),
+            mini_player: "CmdOrCtrl+Alt+KeyM".into(),
+        }
+    }
+}
+
+impl Hotkeys {
+    /// Each action's name with its keys.
+    pub fn actions(&self) -> [(&'static str, &str); 6] {
+        [
+            ("play_pause", &self.play_pause),
+            ("next", &self.next),
+            ("previous", &self.previous),
+            ("volume_up", &self.volume_up),
+            ("volume_down", &self.volume_down),
+            ("mini_player", &self.mini_player),
+        ]
+    }
+}
+
 /// All user settings, stored by `melo-library`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
+    pub surface_style: SurfaceStyle,
     /// Tint the player with a colour taken from the cover art.
     pub colour_from_cover: bool,
     /// Keep loudness even between tracks.
@@ -63,12 +117,30 @@ pub struct Settings {
     pub eq_bands: [i16; 10],
     /// Play each song exclusively at its own rate, untouched. Windows only for now.
     pub bit_perfect: bool,
+    /// The Melo Together server new rooms go on; empty for Melo's own.
+    pub together_server: String,
+    /// The name others see in a Together room; empty for this computer's name.
+    pub together_name: String,
+    /// Tell the scrobbling services what is playing as it starts.
+    pub scrobble_now_playing: bool,
+    /// Send only the first credited artist, for services that split joint credits badly.
+    pub scrobble_primary_artist_only: bool,
+    /// Play only what is downloaded and send nothing over the network.
+    pub offline_mode: bool,
+    /// Play YouTube Music and Spotify songs from an add-on that holds the same recording.
+    pub direct_source_stream: bool,
+    /// How far an add-on copy's length may differ from the song's, in seconds (1 to 15).
+    pub addon_tolerance_secs: u8,
+    /// Whether the keys in `hotkeys` work while another app is in front.
+    pub global_hotkeys: bool,
+    pub hotkeys: Hotkeys,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::System,
+            surface_style: SurfaceStyle::Solid,
             colour_from_cover: true,
             normalize_volume: true,
             stream_quality: StreamQuality::High,
@@ -86,6 +158,15 @@ impl Default for Settings {
             eq_preamp: 0,
             eq_bands: [0; 10],
             bit_perfect: false,
+            together_server: String::new(),
+            together_name: String::new(),
+            scrobble_now_playing: true,
+            scrobble_primary_artist_only: false,
+            offline_mode: false,
+            direct_source_stream: false,
+            addon_tolerance_secs: 5,
+            global_hotkeys: true,
+            hotkeys: Hotkeys::default(),
         }
     }
 }
@@ -112,6 +193,14 @@ mod tests {
         assert_eq!(parsed.theme, Theme::Dark);
         assert_eq!(parsed.stream_quality, StreamQuality::High);
         assert!(parsed.normalize_volume);
+    }
+
+    #[test]
+    fn hotkeys_missing_from_older_settings_take_the_defaults() {
+        let parsed: Settings = serde_json::from_str(r#"{"hotkeys":{"next":"Ctrl+KeyN"}}"#).unwrap();
+        assert!(parsed.global_hotkeys);
+        assert_eq!(parsed.hotkeys.next, "Ctrl+KeyN");
+        assert_eq!(parsed.hotkeys.play_pause, Hotkeys::default().play_pause);
     }
 
     #[test]

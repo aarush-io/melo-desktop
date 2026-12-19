@@ -7,6 +7,7 @@
 mod cache;
 mod colour;
 mod db;
+mod downloads;
 mod error;
 mod library;
 mod migrations;

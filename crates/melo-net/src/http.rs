@@ -30,6 +30,17 @@ pub struct RawReply {
     pub retry_after: Option<u64>,
 }
 
+/// A reply read as it arrives.
+pub struct Download {
+    pub status: u16,
+    /// The body's length, when the server says.
+    pub length: Option<u64>,
+    /// The whole file's size, from a ranged reply.
+    pub total: Option<u64>,
+    pub content_type: Option<String>,
+    pub body: Box<dyn std::io::Read + Send>,
+}
+
 #[derive(Clone)]
 pub struct Http {
     agent: Agent,
@@ -106,6 +117,35 @@ impl Http {
         }
         let res = req.send_form(form.iter().copied())?;
         Self::read(res)
+    }
+
+    /// GETs `url` for reading as it arrives. Returns the status, the body's length when the
+    /// server says, the total size from a `Content-Range` reply, and the body.
+    pub fn get_reader(&self, url: &str, headers: &[(&str, &str)]) -> Result<Download> {
+        let mut req = self.agent.get(url);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        let res = req.call()?;
+        let header = |name: &str| {
+            res.headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned)
+        };
+        let length = header("content-length").and_then(|v| v.trim().parse().ok());
+        // "bytes 0-0/12345": the whole file's size.
+        let total = header("content-range")
+            .and_then(|v| v.rsplit('/').next().map(str::to_owned))
+            .and_then(|v| v.trim().parse().ok());
+        let content_type = header("content-type");
+        Ok(Download {
+            status: res.status().as_u16(),
+            length,
+            total,
+            content_type,
+            body: Box::new(res.into_body().into_reader()),
+        })
     }
 
     /// GETs `url` and returns the raw bytes.

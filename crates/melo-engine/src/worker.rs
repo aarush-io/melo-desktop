@@ -218,6 +218,7 @@ impl Worker {
         };
         let in_rate = decoder.sample_rate();
         let out_rate = self.out_rate();
+        tracing::info!(track = source.id, rate = in_rate, out_rate, "track opened");
         let mut out_frame = 0;
         if start_ms > 0 {
             match decoder.seek(start_ms) {

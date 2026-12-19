@@ -4,19 +4,25 @@
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod addons;
 mod commands;
 mod crash;
 mod discord;
+mod downloads;
+mod hotkeys;
 mod library;
 mod links;
 mod logging;
 mod lyrics;
 mod media_controls;
+mod mini;
 mod playback;
+mod scrobble;
 mod secret_store;
 mod spotify;
 mod state;
 mod stats;
+mod together;
 mod tray;
 mod updates;
 mod youtube;
@@ -38,6 +44,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(hotkeys::plugin())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(library::ART_SCHEME, |ctx, request| {
             let app = ctx.app_handle();
@@ -50,9 +57,14 @@ fn main() {
             info!(version = env!("CARGO_PKG_VERSION"), data_dir = %paths.data_dir.display(), "starting Melo");
 
             let db_path = paths.database();
+            let data_dir = paths.data_dir.clone();
             let art_dir = paths.art_dir();
             app.manage(lyrics::LyricsService::new());
             app.manage(spotify::SpotifyService::new(&paths.data_dir));
+            app.manage(addons::AddonService::new(
+                &paths.data_dir,
+                paths.cache_dir.join("addons"),
+            ));
             app.manage(updates::Updates::default());
             app.manage(youtube::YouTubeService::new(
                 paths.youtube_dir(),
@@ -81,6 +93,15 @@ fn main() {
                     .preparer(app.handle().clone()),
             );
             app.manage(playback);
+            let together = together::TogetherService::start(app.handle().clone(), &data_dir);
+            together.set_name(&settings.together_name);
+            app.manage(together);
+            app.manage(scrobble::Scrobbler::start(app.handle().clone(), &data_dir));
+            app.manage(downloads::DownloadService::start(
+                app.handle().clone(),
+                data_dir.join("downloads"),
+            ));
+            app.state::<together::TogetherService>().restore();
             youtube_session::restore(app.handle());
             app.state::<youtube::YouTubeService>().prepare_in_background();
 
@@ -88,6 +109,8 @@ fn main() {
                 warn!(error = %e, "no tray icon");
             }
             media_controls::init(app.handle());
+            app.manage(hotkeys::Hotkeys::default());
+            hotkeys::apply(app.handle(), &settings);
             stats::start(app.handle().clone());
             updates::check_in_background(app.handle().clone());
 
@@ -106,6 +129,12 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Closing the mini-player any way brings the main window back.
+            if let WindowEvent::Destroyed = event
+                && window.label() == mini::LABEL
+            {
+                tray::show_main_window(window.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == "main"
             {
@@ -125,6 +154,29 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::preview_sound,
+            commands::downloads_list,
+            commands::download_youtube,
+            commands::download_spotify,
+            commands::download_remove,
+            commands::download_retry,
+            commands::downloads_play,
+            commands::scrobble_services,
+            commands::scrobble_accounts,
+            commands::scrobble_web_sign_in,
+            commands::scrobble_listenbrainz,
+            commands::scrobble_set_enabled,
+            commands::scrobble_sign_out,
+            commands::together_state,
+            commands::together_create,
+            commands::together_join,
+            commands::together_preview,
+            commands::together_rooms,
+            commands::together_leave,
+            commands::together_end,
+            commands::together_kick,
+            commands::together_make_host,
+            commands::together_set_guests_can_queue,
+            commands::together_links,
             commands::spotify_session,
             commands::spotify_sign_in,
             commands::spotify_enter_code,
@@ -167,6 +219,18 @@ fn main() {
             commands::crash_report,
             commands::dismiss_crash,
             commands::export_logs,
+            commands::backup_export,
+            commands::mini_player,
+            commands::addons_list,
+            commands::addon_add,
+            commands::addon_remove,
+            commands::addon_set_enabled,
+            commands::addon_set_quality,
+            commands::addon_move,
+            commands::addon_search,
+            commands::addon_play,
+            commands::hotkey_problems,
+            commands::backup_import,
             commands::check_update,
             commands::install_update,
             commands::youtube_play_id,

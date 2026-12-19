@@ -180,3 +180,89 @@ mod lyrics_tests {
         assert_eq!(read_lyrics(&song).as_deref(), Some("[00:01.00]Hi"));
     }
 }
+
+/// What a downloaded song is, to write into its file.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NewTags<'a> {
+    pub title: &'a str,
+    pub artist: &'a str,
+    pub album: Option<&'a str>,
+    /// The cover's bytes.
+    pub cover: Option<&'a [u8]>,
+    /// The words, as LRC when there are timings.
+    pub lyrics: Option<&'a str>,
+}
+
+/// Writes tags into a file of a kind that can hold them (MP4, Ogg, FLAC, MP3). Opus in WebM
+/// can't, and gets an error, which callers treat as "kept beside the file instead".
+pub fn write(path: &Path, tags: &NewTags<'_>) -> Result<(), String> {
+    use lofty::config::WriteOptions;
+    use lofty::picture::Picture;
+    use lofty::tag::TagExt;
+
+    let mut file = lofty::read_from_path(path).map_err(|e| e.to_string())?;
+    let kind = file.primary_tag_type();
+    if file.primary_tag().is_none() {
+        file.insert_tag(Tag::new(kind));
+    }
+    let Some(tag) = file.primary_tag_mut() else {
+        return Ok(());
+    };
+    tag.set_title(tags.title.to_string());
+    tag.set_artist(tags.artist.to_string());
+    if let Some(album) = tags.album.filter(|a| !a.trim().is_empty()) {
+        tag.set_album(album.to_string());
+    }
+    if let Some(lyrics) = tags.lyrics.filter(|l| !l.trim().is_empty()) {
+        tag.insert_text(ItemKey::Lyrics, lyrics.to_string());
+    }
+    if let Some(bytes) = tags.cover.filter(|b| !b.is_empty()) {
+        let mime = match bytes.get(..4) {
+            Some([0x89, b'P', b'N', b'G']) => MimeType::Png,
+            _ => MimeType::Jpeg,
+        };
+        tag.remove_picture_type(PictureType::CoverFront);
+        tag.push_picture(
+            Picture::unchecked(bytes.to_vec())
+                .pic_type(PictureType::CoverFront)
+                .mime_type(mime)
+                .build(),
+        );
+    }
+    tag.save_to_path(path, WriteOptions::default())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+
+    #[test]
+    fn a_youtube_m4a_takes_tags_and_keeps_its_length() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../melo-engine/fixtures/tone-440hz-dash.m4a");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("song.m4a");
+        std::fs::copy(&fixture, &path).unwrap();
+        let before = read(&path).unwrap().duration_ms;
+        let png = [0x89, b'P', b'N', b'G', 0, 0, 0, 0];
+        write(
+            &path,
+            &NewTags {
+                title: "Kesariya",
+                artist: "Arijit Singh",
+                album: Some("Brahmastra"),
+                cover: Some(&png),
+                lyrics: Some("[00:01.00]Hello"),
+            },
+        )
+        .unwrap();
+        let after = read(&path).unwrap();
+        assert_eq!(after.title, "Kesariya");
+        assert_eq!(after.artist, "Arijit Singh");
+        assert_eq!(after.album.as_deref(), Some("Brahmastra"));
+        assert_eq!(after.duration_ms, before);
+        assert!(after.picture.is_some());
+        assert_eq!(read_lyrics(&path).as_deref(), Some("[00:01.00]Hello"));
+    }
+}

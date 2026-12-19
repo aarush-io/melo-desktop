@@ -1,20 +1,24 @@
 // YouTube Music search, and Spotify's when signed in, kept outside the screen so results
 // survive switching screens.
 
+import { t } from "./i18n.svelte";
+
 import {
+  addonSearch,
   spotifySearch,
   youtubeMore,
   youtubeSearch,
   youtubeSuggestions,
 } from "./api";
 import type {
+  AddonRow,
   SpotifySearch,
   YouTubeItem,
   YouTubeSearchFilter,
   YouTubeShelf,
 } from "./types";
 
-export type SearchTab = "all" | YouTubeSearchFilter | "spotify";
+export type SearchTab = "all" | YouTubeSearchFilter | "spotify" | "addons";
 
 class SearchStore {
   query = $state("");
@@ -28,6 +32,8 @@ class SearchStore {
   continuation = $state<string | null>(null);
   /** What the Spotify tab shows. */
   spotify = $state<SpotifySearch>({ songs: [], playlists: [] });
+  /** What the Add-ons tab shows. */
+  addonRows = $state<AddonRow[]>([]);
   suggestions = $state<string[]>([]);
   searching = $state(false);
   loadingMore = $state(false);
@@ -45,6 +51,13 @@ class SearchStore {
     this.error = null;
     this.suggestions = [];
     try {
+      if (tab === "addons") {
+        const found = await addonSearch(q);
+        if (ticket !== this.latest) return;
+        this.addonRows = found;
+        this.searched = q;
+        return;
+      }
       if (tab === "spotify") {
         const found = await spotifySearch(q);
         if (ticket !== this.latest) return;
@@ -60,8 +73,8 @@ class SearchStore {
       this.searched = q;
     } catch (e) {
       if (ticket === this.latest) {
-        const where = tab === "spotify" ? "Spotify" : "YouTube Music";
-        this.error = `Could not search ${where}: ${String(e)}`;
+        const where = tab === "spotify" ? "Spotify" : tab === "addons" ? t("your add-ons") : "YouTube Music";
+        this.error = t("Could not search {where}: {error}", { where, error: String(e) });
       }
     } finally {
       if (ticket === this.latest) this.searching = false;
@@ -84,7 +97,7 @@ class SearchStore {
       this.continuation = next.continuation;
     } catch (e) {
       if (ticket === this.latest)
-        this.error = `Could not load more results: ${String(e)}`;
+        this.error = t("Could not load more results: {error}", { error: String(e) });
     } finally {
       this.loadingMore = false;
     }

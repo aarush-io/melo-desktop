@@ -2,6 +2,8 @@
 // playlist the user has opened, kept outside the screens so they survive switching screens.
 // Spotify songs play through their match on YouTube Music.
 
+import { t } from "./i18n.svelte";
+
 import {
   spotifyLiked,
   spotifyPlay,
@@ -45,7 +47,7 @@ class SpotifyStore {
       }
       this.session = next;
     } catch (e) {
-      this.error = `Could not check your Spotify account: ${String(e)}`;
+      this.error = t("Could not check your Spotify account: {error}", { error: String(e) });
     }
   }
 
@@ -66,7 +68,7 @@ class SpotifyStore {
   async openPlaylist(playlist: SpotifyPlaylist, from: Screen) {
     // Show the name and cover at once; the songs follow.
     this.open = { playlist, songs: [], from };
-    await this.load(`open “${playlist.name}”`, async () => {
+    await this.load(t("open “{name}”", { name: playlist.name }), async () => {
       const page = await spotifyPlaylist(playlist.uri);
       if (this.open?.playlist.uri === playlist.uri)
         this.open = { ...page, from };
@@ -75,7 +77,7 @@ class SpotifyStore {
 
   /** Plays a playlist without opening it. */
   async playPlaylist(playlist: SpotifyPlaylist) {
-    await this.load(`play “${playlist.name}”`, async () => {
+    await this.load(t("play “{name}”", { name: playlist.name }), async () => {
       const page = await spotifyPlaylist(playlist.uri);
       await this.play(page.songs, "play");
     });
@@ -90,7 +92,7 @@ class SpotifyStore {
     try {
       await spotifyPlay(songs, action, start);
     } catch (e) {
-      this.error = `Could not play that: ${String(e)}`;
+      this.error = t("Could not play that: {error}", { error: String(e) });
     }
   }
 
@@ -110,7 +112,7 @@ class SpotifyStore {
     try {
       await run();
     } catch (e) {
-      this.error = `Could not ${what}: ${String(e)}`;
+      this.error = t("Could not {what}: {error}", { what: t(what), error: String(e) });
       // A sign-in Spotify no longer accepts is cleared by the app; show that.
       await this.refreshSession();
     } finally {

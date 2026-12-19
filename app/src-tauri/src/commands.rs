@@ -14,6 +14,7 @@ use crate::library::LibraryService;
 use crate::playback::Playback;
 use crate::spotify::SpotifyService;
 use crate::state::AppState;
+use crate::together::{Op, allow};
 use crate::youtube::YouTubeService;
 
 /// An error the UI can show. Serialized as a plain message.
@@ -67,9 +68,19 @@ pub fn save_settings<R: Runtime>(
     if let Some(discord) = app.try_state::<crate::discord::Discord>() {
         discord.set_enabled(settings.discord_presence);
     }
+    if let Some(together) = app.try_state::<crate::together::TogetherService>() {
+        together.set_name(&settings.together_name);
+    }
     let mut db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    let before = db.settings().ok();
     db.save_settings(&settings)
         .inspect_err(|e| warn!(error = %e, "saving settings failed"))?;
+    let keys_changed = before.is_none_or(|b| {
+        b.global_hotkeys != settings.global_hotkeys || b.hotkeys != settings.hotkeys
+    });
+    if keys_changed {
+        crate::hotkeys::apply(&app, &settings);
+    }
     info!(theme = ?settings.theme, "settings saved");
     Ok(db.settings()?)
 }
@@ -202,11 +213,15 @@ pub fn player_queue(playback: State<'_, Playback>) -> QueueView {
 /// Replaces the queue with these tracks and plays the one at `start`.
 #[tauri::command]
 pub fn play_tracks(
+    app: AppHandle,
     state: State<'_, AppState>,
     playback: State<'_, Playback>,
     ids: Vec<i64>,
     start: usize,
 ) -> CommandResult<()> {
+    if !local_allowed(&app) {
+        return Ok(());
+    }
     let start_id = ids.get(start).copied();
     let tracks = tracks(&state, &ids)?;
     // Some ids may be gone since the UI loaded them; start on the same track anyway.
@@ -219,11 +234,15 @@ pub fn play_tracks(
 
 #[tauri::command]
 pub fn play_album(
+    app: AppHandle,
     state: State<'_, AppState>,
     playback: State<'_, Playback>,
     album_id: i64,
     start: usize,
 ) -> CommandResult<()> {
+    if !local_allowed(&app) {
+        return Ok(());
+    }
     let tracks = state
         .db
         .lock()
@@ -238,62 +257,86 @@ pub fn play_album(
 
 #[tauri::command]
 pub fn enqueue(
+    app: AppHandle,
     state: State<'_, AppState>,
     playback: State<'_, Playback>,
     ids: Vec<i64>,
 ) -> CommandResult<()> {
+    if !local_allowed(&app) {
+        return Ok(());
+    }
     playback.player.enqueue(tracks(&state, &ids)?);
     Ok(())
 }
 
 #[tauri::command]
 pub fn play_next(
+    app: AppHandle,
     state: State<'_, AppState>,
     playback: State<'_, Playback>,
     ids: Vec<i64>,
 ) -> CommandResult<()> {
+    if !local_allowed(&app) {
+        return Ok(());
+    }
     playback.player.play_next(tracks(&state, &ids)?);
     Ok(())
 }
 
 #[tauri::command]
-pub fn remove_from_queue(playback: State<'_, Playback>, index: usize) {
-    playback.player.remove(index);
+pub fn remove_from_queue(app: AppHandle, playback: State<'_, Playback>, index: usize) {
+    if allow(&app, Op::Skip) {
+        playback.player.remove(index);
+    }
 }
 
 #[tauri::command]
-pub fn move_in_queue(playback: State<'_, Playback>, from: usize, to: usize) {
-    playback.player.move_track(from, to);
+pub fn move_in_queue(app: AppHandle, playback: State<'_, Playback>, from: usize, to: usize) {
+    if allow(&app, Op::Skip) {
+        playback.player.move_track(from, to);
+    }
 }
 
 #[tauri::command]
-pub fn clear_queue(playback: State<'_, Playback>) {
-    playback.player.clear_queue();
+pub fn clear_queue(app: AppHandle, playback: State<'_, Playback>) {
+    if allow(&app, Op::Skip) {
+        playback.player.clear_queue();
+    }
 }
 
 #[tauri::command]
-pub fn jump_to(playback: State<'_, Playback>, index: usize) {
-    playback.player.jump(index);
+pub fn jump_to(app: AppHandle, playback: State<'_, Playback>, index: usize) {
+    if allow(&app, Op::Skip) {
+        playback.player.jump(index);
+    }
 }
 
 #[tauri::command]
-pub fn toggle_play(playback: State<'_, Playback>) {
-    playback.player.toggle();
+pub fn toggle_play(app: AppHandle, playback: State<'_, Playback>) {
+    if allow(&app, Op::Toggle) {
+        playback.player.toggle();
+    }
 }
 
 #[tauri::command]
-pub fn next_track(playback: State<'_, Playback>) {
-    playback.player.next();
+pub fn next_track(app: AppHandle, playback: State<'_, Playback>) {
+    if allow(&app, Op::Skip) {
+        playback.player.next();
+    }
 }
 
 #[tauri::command]
-pub fn previous_track(playback: State<'_, Playback>) {
-    playback.player.previous();
+pub fn previous_track(app: AppHandle, playback: State<'_, Playback>) {
+    if allow(&app, Op::Skip) {
+        playback.player.previous();
+    }
 }
 
 #[tauri::command]
-pub fn seek(playback: State<'_, Playback>, position_ms: u64) {
-    playback.player.seek(position_ms);
+pub fn seek(app: AppHandle, playback: State<'_, Playback>, position_ms: u64) {
+    if allow(&app, Op::Seek) {
+        playback.player.seek(position_ms);
+    }
 }
 
 /// Sets the volume, 0 to 1. With `save`, it is also kept for next time.
@@ -581,6 +624,11 @@ pub enum YouTubeAction {
 
 fn hand_to_player(app: &AppHandle, tracks: Vec<Track>, start: usize, action: YouTubeAction) {
     if tracks.is_empty() {
+        return;
+    }
+    // A listener's songs go to the room's queue; the host's player takes them from there.
+    let play_next = action != YouTubeAction::Enqueue;
+    if crate::together::queue_from_listener(app, &tracks, play_next) {
         return;
     }
     let player = &app.state::<Playback>().player;
@@ -908,4 +956,494 @@ pub fn spotify_play(
         .collect();
     hand_to_player(&app, tracks, start.unwrap_or(0), action);
     Ok(())
+}
+
+/// Whether a file from the library may go to the player: not while following a room's host,
+/// since nobody else could play it.
+fn local_allowed(app: &AppHandle) -> bool {
+    if crate::together::following(app) {
+        let _ = tauri::Emitter::emit(
+            app,
+            "together://notice",
+            melo_together::Notice::NotShareable,
+        );
+        return false;
+    }
+    true
+}
+
+// ------------------------------------------------------------------------------- Together --
+
+fn together_error(e: melo_together::Error) -> CommandError {
+    CommandError::Message(e.to_string())
+}
+
+async fn together<T: Send + 'static>(
+    app: AppHandle,
+    work: impl FnOnce(&melo_together::Together, String) -> melo_together::Result<T> + Send + 'static,
+) -> CommandResult<T> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let server = crate::together::server(&app);
+        let client = app
+            .state::<crate::together::TogetherService>()
+            .client
+            .clone();
+        work(&client, server).map_err(together_error)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+}
+
+#[tauri::command]
+pub fn together_state(app: AppHandle) -> melo_together::RoomState {
+    app.state::<crate::together::TogetherService>()
+        .client
+        .state()
+}
+
+/// Makes a room with this computer as host. Returns its code.
+#[tauri::command]
+pub async fn together_create(
+    app: AppHandle,
+    name: String,
+    discoverable: bool,
+    guests_can_queue: bool,
+    max_members: Option<u32>,
+) -> CommandResult<String> {
+    together(app, move |c, server| {
+        c.create(&server, &name, discoverable, guests_can_queue, max_members)
+    })
+    .await
+}
+
+/// Joins a room by a code or a pasted link. Returns its code.
+#[tauri::command]
+pub async fn together_join(app: AppHandle, invite: String) -> CommandResult<String> {
+    together(app, move |c, server| {
+        let invite = parse_invite(&invite)?;
+        c.join(&invite, &server)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn together_preview(
+    app: AppHandle,
+    invite: String,
+) -> CommandResult<melo_together::RoomPreview> {
+    together(app, move |c, server| {
+        let invite = parse_invite(&invite)?;
+        c.preview(&invite, &server)
+    })
+    .await
+}
+
+/// The rooms their hosts made discoverable.
+#[tauri::command]
+pub async fn together_rooms(app: AppHandle) -> CommandResult<Vec<melo_together::RoomListing>> {
+    together(app, |c, server| c.discoverable(&server)).await
+}
+
+/// Leaves the room; a host may hand it to another member first.
+#[tauri::command]
+pub async fn together_leave(app: AppHandle, hand_to: Option<String>) -> CommandResult<()> {
+    together(app, move |c, _| {
+        c.leave(hand_to.as_deref());
+        Ok(())
+    })
+    .await
+}
+
+/// Ends the room for everyone.
+#[tauri::command]
+pub fn together_end(app: AppHandle) {
+    app.state::<crate::together::TogetherService>().client.end();
+}
+
+#[tauri::command]
+pub fn together_kick(app: AppHandle, member_id: String) {
+    crate::together::send(&app, &melo_together::Control::Kick { member_id });
+}
+
+#[tauri::command]
+pub fn together_make_host(app: AppHandle, member_id: String) {
+    crate::together::send(&app, &melo_together::Control::SetHost { member_id });
+}
+
+#[tauri::command]
+pub fn together_set_guests_can_queue(app: AppHandle, enabled: bool) {
+    crate::together::send(&app, &melo_together::Control::SetGuestsCanQueue(enabled));
+}
+
+/// The links to share for the current room: the web page and the in-app link.
+#[derive(Debug, Serialize)]
+pub struct TogetherLinks {
+    pub web: String,
+    pub app: String,
+}
+
+#[tauri::command]
+pub fn together_links(app: AppHandle) -> Option<TogetherLinks> {
+    let state = app
+        .state::<crate::together::TogetherService>()
+        .client
+        .state();
+    let (code, server) = (state.code?, state.server?);
+    Some(TogetherLinks {
+        web: melo_together::invite::web_url(&code, &server),
+        app: melo_together::invite::app_url(&code, &server),
+    })
+}
+
+fn parse_invite(text: &str) -> melo_together::Result<melo_together::RoomInvite> {
+    melo_together::invite::parse(text).ok_or_else(|| melo_together::Error::Refused {
+        code: "bad_invite".into(),
+        message: "That isn't a room code or a Melo Together link.".into(),
+        status: 0,
+    })
+}
+
+// ------------------------------------------------------------------------------ Scrobbling --
+
+#[tauri::command]
+pub fn scrobble_services() -> Vec<crate::scrobble::ServiceView> {
+    crate::scrobble::Scrobbler::services()
+}
+
+#[tauri::command]
+pub fn scrobble_accounts(app: AppHandle) -> Vec<crate::scrobble::AccountView> {
+    app.state::<crate::scrobble::Scrobbler>().views()
+}
+
+/// Opens Last.fm's or Libre.fm's page to allow Melo; the account appears once allowed.
+#[tauri::command]
+pub async fn scrobble_web_sign_in(
+    app: AppHandle,
+    service: melo_scrobble::Service,
+    api_key: Option<String>,
+    api_secret: Option<String>,
+) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::scrobble::Scrobbler>().web_sign_in(
+            &app,
+            service,
+            api_key.as_deref().unwrap_or_default(),
+            api_secret.as_deref().unwrap_or_default(),
+        )
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+    .map_err(CommandError::Message)
+}
+
+/// Connects ListenBrainz with the person's token. Returns their ListenBrainz name.
+#[tauri::command]
+pub async fn scrobble_listenbrainz(app: AppHandle, token: String) -> CommandResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::scrobble::Scrobbler>()
+            .connect_listenbrainz(&app, &token)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+    .map_err(CommandError::Message)
+}
+
+#[tauri::command]
+pub fn scrobble_set_enabled(app: AppHandle, service: melo_scrobble::Service, enabled: bool) {
+    app.state::<crate::scrobble::Scrobbler>()
+        .set_enabled(&app, service, enabled);
+}
+
+#[tauri::command]
+pub fn scrobble_sign_out(app: AppHandle, service: melo_scrobble::Service) {
+    app.state::<crate::scrobble::Scrobbler>()
+        .sign_out(&app, service);
+}
+
+// ------------------------------------------------------------------------------- Downloads --
+
+#[tauri::command]
+pub fn downloads_list(state: State<'_, AppState>) -> CommandResult<Vec<melo_models::Download>> {
+    let db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
+    Ok(db.downloads()?)
+}
+
+/// Saves YouTube Music songs to play without the network. Returns how many were new.
+#[tauri::command]
+pub fn download_youtube(app: AppHandle, songs: Vec<YouTubeSong>) -> usize {
+    let jobs = songs
+        .iter()
+        .filter(|s| melo_youtube::is_video_id(&s.video_id))
+        .map(crate::downloads::from_youtube)
+        .collect();
+    app.state::<crate::downloads::DownloadService>()
+        .queue(&app, jobs)
+}
+
+/// Saves Spotify songs, through their YouTube Music match. Returns how many were new.
+#[tauri::command]
+pub fn download_spotify(app: AppHandle, songs: Vec<SpotifySong>) -> usize {
+    let jobs = songs
+        .iter()
+        .filter(|s| s.uri.starts_with("spotify:track:"))
+        .map(crate::downloads::from_spotify)
+        .collect();
+    app.state::<crate::downloads::DownloadService>()
+        .queue(&app, jobs)
+}
+
+#[tauri::command]
+pub fn download_remove(app: AppHandle, id: String) {
+    crate::downloads::remove(&app, &id);
+}
+
+/// Asks again for a download that failed.
+#[tauri::command]
+pub fn download_retry(app: AppHandle, state: State<'_, AppState>, id: String) -> CommandResult<()> {
+    let found = state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .download(&id)?;
+    if let Some(d) = found {
+        app.state::<crate::downloads::DownloadService>()
+            .queue(&app, vec![d]);
+    }
+    Ok(())
+}
+
+/// Plays saved songs from `start`.
+#[tauri::command]
+pub fn downloads_play(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    start: usize,
+    action: YouTubeAction,
+) -> CommandResult<()> {
+    let all = state
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .downloads()?;
+    let start_id = ids.get(start).cloned();
+    let picked: Vec<&melo_models::Download> = ids
+        .iter()
+        .filter_map(|id| all.iter().find(|d| &d.id == id))
+        .collect();
+    let tracks: Vec<Track> = picked
+        .iter()
+        .filter_map(|d| crate::downloads::track_of(d))
+        .collect();
+    let start = start_id
+        .and_then(|id| {
+            picked
+                .iter()
+                .filter(|d| d.path.is_some())
+                .position(|d| d.id == id)
+        })
+        .unwrap_or(0);
+    hand_to_player(&app, tracks, start, action);
+    Ok(())
+}
+
+// --------------------------------------------------------------------------------- Backups --
+
+/// The sections of the last backup restored here that only Melo for Android uses, written
+/// back in the next backup so nothing is lost on the way from a phone and back.
+fn kept_backup_path(app: &AppHandle) -> std::path::PathBuf {
+    app.state::<AppState>()
+        .paths
+        .data_dir
+        .join("android-backup.json")
+}
+
+/// Asks where to save, then writes a backup Melo for Android can restore.
+/// Returns where it was saved, or `None` if the user cancelled.
+#[tauri::command]
+pub async fn backup_export(app: AppHandle) -> CommandResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .set_title("Back up Melo")
+                .set_file_name("melo-backup.json")
+                .add_filter("Melo backup", &["json"])
+                .blocking_save_file()
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let settings = app
+        .state::<AppState>()
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .settings()?;
+    let mut kept: Option<serde_json::Map<String, serde_json::Value>> =
+        std::fs::read_to_string(kept_backup_path(&app))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok());
+    // This computer's add-ons, in the shape Melo for Android keeps them.
+    let addons = app.state::<crate::addons::AddonService>().all();
+    if let Ok(list) = serde_json::to_value(&addons) {
+        kept.get_or_insert_with(Default::default)
+            .insert("addons".into(), list);
+    }
+    let content = melo_backup::export(&settings, kept.as_ref());
+    std::fs::write(&path, content)
+        .map_err(|e| CommandError::Message(format!("Could not save the backup: {e}")))?;
+    info!("backup saved");
+    Ok(Some(path.display().to_string()))
+}
+
+/// Asks for a backup from either app and restores it. Returns the settings now in use, or
+/// `None` if the user cancelled.
+#[tauri::command]
+pub async fn backup_import(app: AppHandle) -> CommandResult<Option<Settings>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .set_title("Restore a Melo backup")
+                .add_filter("Melo backup", &["json"])
+                .blocking_pick_file()
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| CommandError::Message(format!("Could not read the backup: {e}")))?;
+    let current = app
+        .state::<AppState>()
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .settings()?;
+    let restored = melo_backup::restore(&content, &current)
+        .map_err(|e| CommandError::Message(e.to_string()))?;
+    if let Some(list) = restored
+        .kept
+        .get("addons")
+        .and_then(|v| serde_json::from_value::<Vec<melo_addons::Addon>>(v.clone()).ok())
+    {
+        app.state::<crate::addons::AddonService>()
+            .replace_all(&app, list);
+    }
+    // Add-on addresses can hold tokens; they live in the encrypted add-on store, not here.
+    let mut kept_sections = restored.kept.clone();
+    kept_sections.remove("addons");
+    let kept = serde_json::to_string(&kept_sections).unwrap_or_default();
+    if let Err(e) = std::fs::write(kept_backup_path(&app), kept) {
+        warn!(error = %e, "could not keep the phone's backup sections");
+    }
+    info!("backup restored");
+    let state = app.state::<AppState>();
+    save_settings(app.clone(), state, restored.settings).map(Some)
+}
+
+// ------------------------------------------------------------------------- Mini-player, keys --
+
+/// Opens the mini-player in place of the main window, or with `open` false, goes back.
+/// Async so it runs off the main thread: on Windows, building a window from a command
+/// that runs on the main thread deadlocks the new webview, which then stays blank.
+#[tauri::command]
+pub async fn mini_player(app: AppHandle, open: bool) {
+    if open {
+        crate::mini::open(&app);
+    } else {
+        crate::mini::close(&app);
+    }
+}
+
+/// Hotkeys that could not be taken, by action, with the reason.
+#[tauri::command]
+pub fn hotkey_problems(app: AppHandle) -> std::collections::BTreeMap<String, String> {
+    app.try_state::<crate::hotkeys::Hotkeys>()
+        .map(|h| h.problems())
+        .unwrap_or_default()
+}
+
+// ---------------------------------------------------------------------------------- Add-ons --
+
+#[tauri::command]
+pub fn addons_list(app: AppHandle) -> Vec<crate::addons::AddonView> {
+    app.state::<crate::addons::AddonService>().views()
+}
+
+/// Asks the add-on at `url` what it is and adds it. Slow: it waits for the add-on.
+#[tauri::command]
+pub async fn addon_add(app: AppHandle, url: String) -> CommandResult<crate::addons::AddonView> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::addons::AddonService>().add(&app, &url)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+    .map_err(CommandError::Message)
+}
+
+#[tauri::command]
+pub fn addon_remove(app: AppHandle, id: String) {
+    app.state::<crate::addons::AddonService>().remove(&app, &id);
+}
+
+#[tauri::command]
+pub fn addon_set_enabled(app: AppHandle, id: String, enabled: bool) {
+    app.state::<crate::addons::AddonService>()
+        .set_enabled(&app, &id, enabled);
+}
+
+#[tauri::command]
+pub fn addon_set_quality(app: AppHandle, id: String, value: Option<String>) {
+    app.state::<crate::addons::AddonService>()
+        .set_quality(&app, &id, value);
+}
+
+/// Moves an add-on one place up (-1) or down (1).
+#[tauri::command]
+pub fn addon_move(app: AppHandle, id: String, by: i32) {
+    app.state::<crate::addons::AddonService>()
+        .shift(&app, &id, by);
+}
+
+/// Searches every enabled add-on. Slow: add-ons look things up themselves.
+#[tauri::command]
+pub async fn addon_search(
+    app: AppHandle,
+    query: String,
+) -> CommandResult<Vec<crate::addons::AddonRow>> {
+    if app.state::<AppState>().settings().offline_mode {
+        return Ok(Vec::new());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let quality = app.state::<AppState>().settings().stream_quality;
+        app.state::<crate::addons::AddonService>()
+            .search(&query, quality)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)
+}
+
+/// Plays or queues songs from the add-ons' search; each file is fetched just before its turn.
+#[tauri::command]
+pub fn addon_play(
+    app: AppHandle,
+    rows: Vec<crate::addons::AddonRow>,
+    start: Option<usize>,
+    action: YouTubeAction,
+) {
+    let tracks = rows.iter().map(crate::addons::track_of).collect();
+    hand_to_player(&app, tracks, start.unwrap_or(0), action);
 }

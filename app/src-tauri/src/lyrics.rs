@@ -47,6 +47,9 @@ pub fn find(app: &AppHandle, track: &Track) -> Option<Lyrics> {
     {
         return Some(from_text(&text, LyricsSource::File, None));
     }
+    if let Some(text) = crate::downloads::saved_lyrics(app, track) {
+        return Some(from_text(&text, LyricsSource::Lrclib, None));
+    }
     let state = app.state::<AppState>();
     let key = cache_key(track);
     if let Some(cached) = state.db.lock().ok().and_then(|db| {

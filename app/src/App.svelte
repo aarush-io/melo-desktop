@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t, setLanguage } from "./lib/i18n.svelte";
   import { onMount } from "svelte";
   import Icon, { type IconName } from "./components/Icon.svelte";
   import LyricsPanel from "./components/LyricsPanel.svelte";
@@ -7,6 +8,7 @@
   import QueuePanel from "./components/QueuePanel.svelte";
   import { setAccent } from "./lib/accent";
   import {
+    artUrl,
     coverColour,
     crashReport,
     dismissCrash,
@@ -35,15 +37,20 @@
   import Search from "./screens/Search.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import YouTubePage from "./screens/YouTubePage.svelte";
+  import TogetherScreen from "./screens/Together.svelte";
+  import { together } from "./lib/together.svelte";
   import { youtube } from "./lib/youtube.svelte";
   import { spotify } from "./lib/spotify.svelte";
+  import { downloads } from "./lib/downloads.svelte";
+  import { addons } from "./lib/addons.svelte";
 
-  type Screen = "home" | "search" | "library" | "settings";
+  type Screen = "home" | "search" | "library" | "together" | "settings";
 
   const nav: { id: Screen; label: string; icon: IconName }[] = [
     { id: "home", label: "Home", icon: "home" },
     { id: "search", label: "Search", icon: "search" },
     { id: "library", label: "Library", icon: "library" },
+    { id: "together", label: "Together", icon: "users" },
     { id: "settings", label: "Settings", icon: "settings" },
   ];
 
@@ -66,7 +73,7 @@
 
   const openPage = $derived(youtube.pages.at(-1) ?? null);
   const backLabel = $derived(
-    youtube.pages.length > 1 ? "Back" : (nav.find((n) => n.id === screen)?.label ?? "Back"),
+    youtube.pages.length > 1 ? t("Back") : t(nav.find((n) => n.id === screen)?.label ?? "Back"),
   );
 
   // Each page opened scrolls back to the top.
@@ -116,6 +123,13 @@
     return () => clearTimeout(timer);
   }
   $effect(() => (notice ? expire(() => (notice = null), 8000) : undefined));
+  // The room's passing lines show like any other notice.
+  $effect(() => {
+    if (together.notice) {
+      notice = together.notice;
+      together.notice = null;
+    }
+  });
   $effect(() => (error ? expire(() => (error = null), 12000) : undefined));
   $effect(() => (youtube.error ? expire(() => (youtube.error = null), 12000) : undefined));
   $effect(() => (spotify.error ? expire(() => (spotify.error = null), 12000) : undefined));
@@ -127,6 +141,15 @@
   let updating = $state(false);
 
   $effect(() => applyTheme(settings.theme));
+  $effect(() => setLanguage(settings.language));
+  $effect(() => {
+    document.documentElement.dataset.surface = settings.surface_style;
+  });
+  const glass = $derived(settings.surface_style !== "solid");
+  const backdrop = $derived.by(() => {
+    const t = playerStore.state.track;
+    return t ? (artUrl(t.art) ?? t.art_url) : null;
+  });
 
   // The accent follows the cover playing, when that setting is on.
   const art = $derived(playerStore.state.track?.art ?? null);
@@ -152,7 +175,7 @@
   onMount(() => {
     getSettings()
       .then((s) => (settings = s))
-      .catch((e) => (error = `Could not load settings: ${String(e)}`));
+      .catch((e) => (error = t("Could not load settings: {error}", { error: String(e) })));
     crashReport()
       .then((c) => (crash = c))
       .catch(() => {});
@@ -160,6 +183,9 @@
       playerStore.connect(),
       youtube.connect(),
       spotify.refreshSession().then(() => () => {}),
+      together.connect(),
+      downloads.connect(),
+      addons.connect(),
       onLink(openLink).then((u) => () => u()),
       onUpdate((u) => (update = u)).then((u) => () => u()),
     ]);
@@ -177,10 +203,13 @@
         youtube.open({ browse_id: link.browse_id, params: null });
         break;
       case "play":
-        youtubePlayId(link.video_id).catch((e) => (error = `Could not play the link: ${String(e)}`));
+        youtubePlayId(link.video_id).catch((e) => (error = t("Could not play the link: {error}", { error: String(e) })));
         break;
       case "together":
-        notice = `This is an invite to Melo Together room ${link.code}. Rooms open from the Together screen.`;
+        together.invite = link.server
+          ? `melo://together/${link.code}?server=${encodeURIComponent(link.server)}`
+          : link.code;
+        go("together");
         break;
     }
   }
@@ -188,10 +217,10 @@
   async function sendLogs() {
     try {
       const saved = await exportLogs();
-      if (saved) notice = `Logs saved to ${saved}. Send that file with your report.`;
+      if (saved) notice = t("Logs saved to {path}. Send that file with your report.", { path: saved });
       if (saved && crash) await closeCrash();
     } catch (e) {
-      error = `Could not export the logs: ${String(e)}`;
+      error = t("Could not export the logs: {error}", { error: String(e) });
     }
   }
 
@@ -261,16 +290,24 @@
       error = null;
     } catch (e) {
       settings = previous;
-      error = `Could not save settings: ${String(e)}`;
+      error = t("Could not save settings: {error}", { error: String(e) });
     }
   }
 </script>
 
 <svelte:window {onkeydown} onpointerdown={() => (pointing = true)} />
 
+{#if glass}
+  <!-- Liquid Glass: the cover playing, blurred, behind every see-through surface. -->
+  <div class="backdrop" aria-hidden="true">
+    {#if backdrop}<img src={backdrop} alt="" referrerpolicy="no-referrer" />{/if}
+    <span class="veil"></span>
+  </div>
+{/if}
+
 <div class="shell" class:with-panel={panel !== null}>
-  <nav class="sidebar" aria-label="Main">
-    <div class="brand">Melo</div>
+  <nav class="sidebar" aria-label={t("Main")}>
+    <div class="brand">{t("Melo")}</div>
     {#each nav as item (item.id)}
       <button
         class="nav-item"
@@ -283,7 +320,7 @@
         }}
       >
         <Icon name={item.icon} size={20} />
-        {item.label}
+        {t(item.label)}
       </button>
     {/each}
   </nav>
@@ -296,6 +333,8 @@
     <div class="screen" hidden={openPage !== null}>
       {#if screen === "settings"}
         <SettingsScreen {settings} onchange={updateSettings} onexportlogs={sendLogs} />
+      {:else if screen === "together"}
+        <TogetherScreen />
       {:else if screen === "library"}
         <Library />
       {:else if screen === "search"}
@@ -325,48 +364,48 @@
     <div class="notices" aria-live="polite">
     {#if crash}
       <div class="error-box" role="alert">
-        <span class="grow">Melo closed unexpectedly last time. Exporting the logs helps find out why.</span>
-        <button class="secondary" onclick={sendLogs}>Export logs</button>
-        <button class="text-button" onclick={closeCrash}>Dismiss</button>
+        <span class="grow">{t("Melo closed unexpectedly last time. Exporting the logs helps find out why.")}</span>
+        <button class="secondary" onclick={sendLogs}>{t("Export logs")}</button>
+        <button class="text-button" onclick={closeCrash}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if update}
       <div class="notice-box" role="status">
-        <span class="grow">Melo {update.version} is ready to install.</span>
+        <span class="grow">{t("Melo {version} is ready to install.", { version: update.version })}</span>
         <button class="primary" disabled={updating} onclick={runUpdate}
-          >{updating ? "Installing" : "Install and restart"}</button
+          >{updating ? t("Installing") : t("Install and restart")}</button
         >
-        <button class="text-button" onclick={() => (update = null)}>Later</button>
+        <button class="text-button" onclick={() => (update = null)}>{t("Later")}</button>
       </div>
     {/if}
     {#if notice}
       <div class="notice-box" role="status">
         <span class="grow">{notice}</span>
-        <button class="text-button" onclick={() => (notice = null)}>Dismiss</button>
+        <button class="text-button" onclick={() => (notice = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if error}
       <div class="error-box" role="alert">
         <span class="grow">{error}</span>
-        <button class="text-button" onclick={() => (error = null)}>Dismiss</button>
+        <button class="text-button" onclick={() => (error = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if playerError}
       <div class="error-box" role="alert">
         <span class="grow">{playerError}</span>
-        <button class="text-button" onclick={() => (dismissedError = playerStore.state.error_id)}>Dismiss</button>
+        <button class="text-button" onclick={() => (dismissedError = playerStore.state.error_id)}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if youtube.error}
       <div class="error-box" role="alert">
         <span class="grow">{youtube.error}</span>
-        <button class="text-button" onclick={() => (youtube.error = null)}>Dismiss</button>
+        <button class="text-button" onclick={() => (youtube.error = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
     {#if spotify.error}
       <div class="error-box" role="alert">
         <span class="grow">{spotify.error}</span>
-        <button class="text-button" onclick={() => (spotify.error = null)}>Dismiss</button>
+        <button class="text-button" onclick={() => (spotify.error = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
   </div>
@@ -375,6 +414,34 @@
 </div>
 
 <style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 55%),
+      radial-gradient(circle at 85% 85%, color-mix(in srgb, var(--accent-strong) 35%, transparent), transparent 50%),
+      var(--glass-base);
+  }
+
+  .backdrop img {
+    position: absolute;
+    inset: -15%;
+    width: 130%;
+    height: 130%;
+    object-fit: cover;
+    filter: blur(var(--glass-blur, 80px)) saturate(var(--glass-saturate, 1.5));
+    transition: opacity var(--duration-slow) var(--ease-standard);
+  }
+
+  .veil {
+    position: absolute;
+    inset: 0;
+    background: var(--glass-veil);
+    opacity: var(--glass-veil-strength, 1);
+  }
+
   .shell {
     display: grid;
     grid-template-columns: var(--sidebar-width) 1fr;

@@ -8,5 +8,5 @@ pub mod lrc;
 pub mod lrclib;
 
 pub use clean::{clean_artist, clean_title};
-pub use lrc::parse_lrc;
+pub use lrc::{parse_lrc, to_lrc};
 pub use lrclib::{Lrclib, Query};

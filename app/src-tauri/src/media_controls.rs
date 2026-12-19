@@ -83,6 +83,22 @@ fn on_event(app: &AppHandle, event: MediaControlEvent) {
         return;
     };
     let player: &Player = &playback.player;
+    use crate::together::{Op, allow};
+    let op = match &event {
+        MediaControlEvent::Play => Some(Op::Play),
+        MediaControlEvent::Pause => Some(Op::Pause),
+        MediaControlEvent::Toggle => Some(Op::Toggle),
+        MediaControlEvent::Next | MediaControlEvent::Previous | MediaControlEvent::Stop => {
+            Some(Op::Skip)
+        }
+        MediaControlEvent::Seek(_)
+        | MediaControlEvent::SeekBy(..)
+        | MediaControlEvent::SetPosition(_) => Some(Op::Seek),
+        _ => None,
+    };
+    if op.is_some_and(|op| !allow(app, op)) {
+        return;
+    }
     match event {
         MediaControlEvent::Play => player.play(),
         MediaControlEvent::Pause => player.pause(),

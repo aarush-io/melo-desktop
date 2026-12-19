@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { player } from "../lib/api";
+  import { t } from "../lib/i18n.svelte";
+  import { miniPlayer, player } from "../lib/api";
   import { duration } from "../lib/format";
   import { playerStore } from "../lib/player.svelte";
   import type { Panel, Repeat } from "../lib/types";
@@ -65,13 +66,13 @@
   };
 </script>
 
-<footer class="player" aria-label="Player">
+<footer class="player" aria-label={t("Player")}>
   <div class="now">
     {#if track}
       <button
         class="art"
         class:open={stage}
-        title={stage ? "Close full screen (Esc)" : "Show the song full screen"}
+        title={stage ? t("Close full screen (Esc)") : t("Show the song full screen")}
         aria-pressed={stage}
         onclick={onexpand}
       >
@@ -81,9 +82,10 @@
       <div class="meta">
         <span class="title" title={track.title}>{track.title}</span>
         <span class="artist" title={track.artist}>{track.artist}</span>
+        {#if track.quality}<span class="quality" title={track.quality}>{track.quality}</span>{/if}
       </div>
     {:else}
-      <span class="muted">Nothing playing</span>
+      <span class="muted">{t("Nothing playing")}</span>
     {/if}
   </div>
 
@@ -93,30 +95,30 @@
         class="icon small"
         class:on={s.shuffle}
         aria-pressed={s.shuffle}
-        title={s.shuffle ? "Shuffle is on" : "Shuffle is off"}
+        title={s.shuffle ? t("Shuffle is on") : t("Shuffle is off")}
         onclick={() => player.setShuffle(!s.shuffle)}><Icon name="shuffle" size={18} /></button
       >
-      <button class="icon" title="Previous" disabled={!track} onclick={() => player.previous()}
+      <button class="icon" title={t("Previous")} disabled={!track} onclick={() => player.previous()}
         ><Icon name="previous" /></button
       >
       <button
         class="play"
-        title={s.loading ? "Getting the song from YouTube Music" : playing ? "Pause" : "Play"}
+        title={s.loading ? t("Getting the song from YouTube Music") : playing ? t("Pause") : t("Play")}
         disabled={s.queue_len === 0}
         onclick={() => player.toggle()}
-        >{#if s.loading}<span class="spinner loading" aria-label="Loading"></span>{:else}<Icon
+        >{#if s.loading}<span class="spinner loading" aria-label={t("Loading")}></span>{:else}<Icon
             name={playing ? "pause" : "play"}
             size={22}
           />{/if}</button
       >
-      <button class="icon" title="Next" disabled={!track} onclick={() => player.next()}
+      <button class="icon" title={t("Next")} disabled={!track} onclick={() => player.next()}
         ><Icon name="next" /></button
       >
       <button
         class="icon small repeat"
         class:on={s.repeat !== "off"}
-        aria-label={repeatLabel[s.repeat]}
-        title={repeatLabel[s.repeat]}
+        aria-label={t(repeatLabel[s.repeat])}
+        title={t(repeatLabel[s.repeat])}
         onclick={() => player.setRepeat(nextRepeat[s.repeat])}
         ><Icon name="repeat" size={18} />{#if s.repeat === "one"}<span class="one">1</span>{/if}</button
       >
@@ -130,7 +132,7 @@
         step="250"
         bind:value={seekValue}
         disabled={!track}
-        aria-label="Position"
+        aria-label={t("Position")}
         style:--fill="{length ? (seekValue / length) * 100 : 0}%"
         onpointerdown={startSeek}
         onkeydown={startSeek}
@@ -141,7 +143,7 @@
   </div>
 
   <div class="side">
-    <button class="icon small" title={volume > 0 ? "Mute" : "Unmute"} onclick={toggleMute}
+    <button class="icon small" title={volume > 0 ? t("Mute") : t("Unmute")} onclick={toggleMute}
       ><Icon name={volume > 0 ? "volume" : "muted"} size={18} /></button
     >
     <input
@@ -151,30 +153,41 @@
       max="1"
       step="0.01"
       bind:value={volume}
-      aria-label="Volume"
+      aria-label={t("Volume")}
       style:--fill="{volume * 100}%"
       oninput={() => player.setVolume(volume, false)}
       onchange={() => player.setVolume(volume, true)}
     />
     <SleepTimerMenu />
+    <button class="icon small" title={t("Mini-player")} onclick={() => miniPlayer(true)}
+      ><Icon name="mini" size={18} /></button
+    >
     <button
       class="icon small"
       class:on={panel === "lyrics"}
       aria-pressed={panel === "lyrics"}
-      title="Lyrics"
+      title={t("Lyrics")}
       onclick={() => onpanel("lyrics")}><Icon name="lyrics" size={18} /></button
     >
     <button
       class="icon small"
       class:on={panel === "queue"}
       aria-pressed={panel === "queue"}
-      title="Queue"
+      title={t("Queue")}
       onclick={() => onpanel("queue")}><Icon name="queue" size={18} /></button
     >
   </div>
 </footer>
 
 <style>
+  .quality {
+    color: var(--accent);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .player {
     grid-area: player;
     display: grid;

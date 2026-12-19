@@ -25,8 +25,13 @@ pub struct UpdateInfo {
     pub notes: Option<String>,
 }
 
-/// Whether this build can update itself: it carries a key and somewhere to look.
+/// Whether this build can update itself: it carries a key and somewhere to look, and no
+/// package manager looks after it. On Linux only the AppImage replaces itself; the deb, rpm
+/// and Flatpak get new versions from the system's own updates.
 pub fn configured(app: &AppHandle) -> bool {
+    if cfg!(target_os = "linux") && !self_replacing(|name| std::env::var_os(name).is_some()) {
+        return false;
+    }
     let config = app.config().plugins.0.get("updater");
     let pubkey = config
         .and_then(|c| c.get("pubkey"))
@@ -37,6 +42,11 @@ pub fn configured(app: &AppHandle) -> bool {
         .and_then(|e| e.as_array())
         .is_some_and(|e| !e.is_empty());
     !pubkey.trim().is_empty() && endpoints
+}
+
+/// On Linux: an AppImage that isn't running inside Flatpak.
+fn self_replacing(has: impl Fn(&str) -> bool) -> bool {
+    has("APPIMAGE") && !has("FLATPAK_ID")
 }
 
 pub async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
@@ -86,7 +96,8 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
 
 /// Looks for an update a little after start, when the setting is on, and tells the UI.
 pub fn check_in_background(app: AppHandle) {
-    if !configured(&app) || !app.state::<AppState>().settings().check_updates {
+    let settings = app.state::<AppState>().settings();
+    if !configured(&app) || !settings.check_updates || settings.offline_mode {
         return;
     }
     tauri::async_runtime::spawn(async move {
@@ -103,4 +114,17 @@ pub fn check_in_background(app: AppHandle) {
 
 async fn tokio_sleep(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::self_replacing;
+
+    #[test]
+    fn only_a_plain_appimage_replaces_itself() {
+        assert!(self_replacing(|n| n == "APPIMAGE"));
+        assert!(!self_replacing(|_| false));
+        assert!(!self_replacing(|n| n == "FLATPAK_ID"));
+        assert!(!self_replacing(|_| true));
+    }
 }

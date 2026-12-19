@@ -324,6 +324,47 @@ fn opus_in_webm_decodes_to_the_tone() {
     assert!(block.iter().any(|s| s.abs() > 0.01));
 }
 
+#[test]
+fn opus_moves_from_webm_to_ogg_unchanged() {
+    let webm = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/tone-440hz.webm");
+    let dir = tempfile::tempdir().unwrap();
+    let ogg = dir.path().join("tone.opus");
+    crate::webm_opus_to_ogg(&webm, &ogg).unwrap();
+
+    let decode = |path: &Path| {
+        let mut decoder = Decoder::open(path).unwrap();
+        let mut samples = Vec::new();
+        while let Some(block) = decoder.next_block().unwrap() {
+            samples.extend_from_slice(block);
+        }
+        (decoder.sample_rate(), samples)
+    };
+    let (rate, from_ogg) = decode(&ogg);
+    let (_, from_webm) = decode(&webm);
+    assert_eq!(rate, 48_000);
+    // The same packets decode to the same sound; only the very end may differ by a frame.
+    let frames = |s: &[f32]| s.len() / 2;
+    assert!(
+        frames(&from_ogg).abs_diff(frames(&from_webm)) <= 960,
+        "{} frames from Ogg, {} from WebM",
+        frames(&from_ogg),
+        frames(&from_webm)
+    );
+    let n = from_ogg.len().min(from_webm.len());
+    assert!(
+        from_ogg[..n]
+            .iter()
+            .zip(&from_webm[..n])
+            .all(|(a, b)| (a - b).abs() < 1e-6)
+    );
+    assert!(
+        Decoder::open(&ogg)
+            .unwrap()
+            .duration_ms()
+            .is_some_and(|ms| (980..=1020).contains(&ms))
+    );
+}
+
 /// Plays `fixture` while it is "downloaded": only the first quarter is written at first, and
 /// the decoder must open it and give sound from that alone. Then, as the rest arrives, it
 /// seeks two thirds of the way in and reads to the end. Once the file is whole, it seeks back.
