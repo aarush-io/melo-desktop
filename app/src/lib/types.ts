@@ -31,6 +31,10 @@ export interface Settings {
   eq_bands: number[];
   /** Play each song exclusively at its own rate, untouched. Windows only for now. */
   bit_perfect: boolean;
+  /** The Melo Together server new rooms go on; empty for Melo's own. */
+  together_server: string;
+  /** The name others see in a Together room; empty for this computer's name. */
+  together_name: string;
 }
 
 export interface AppInfo {
@@ -61,6 +65,8 @@ export const defaultSettings: Settings = {
   eq_preamp: 0,
   eq_bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   bit_perfect: false,
+  together_server: "",
+  together_name: "",
 };
 
 export type Repeat = "off" | "all" | "one";
@@ -376,3 +382,133 @@ export interface SpotifyPlaylistPage {
 
 /** The side panels beside the content. */
 export type Panel = "queue" | "lyrics";
+
+// Melo Together. The room's own parts come from the server and are camelCase.
+
+export interface RoomTrack {
+  videoId: string;
+  title: string;
+  artist: string;
+  album: string;
+  thumbnailUrl?: string | null;
+  durationMs?: number | null;
+  fromAutoplay: boolean;
+  addedBy?: string | null;
+}
+
+export interface RoomMember {
+  memberId: string;
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  isHost: boolean;
+  connected: boolean;
+  joinedAtMs: number;
+  lastSeenMs: number;
+}
+
+export interface RoomPlayback {
+  seq: number;
+  track: RoomTrack | null;
+  queueSeq: number;
+  queueIndex: number;
+  isPlaying: boolean;
+  positionMs: number;
+  anchorMs: number;
+}
+
+export interface RoomQueue {
+  seq: number;
+  index: number;
+  items: RoomTrack[];
+}
+
+export type RoomConnection = "offline" | "connecting" | "live";
+
+export interface RoomState {
+  code: string | null;
+  server: string | null;
+  name: string;
+  discoverable: boolean;
+  you: RoomMember | null;
+  members: RoomMember[];
+  max_members: number;
+  host_only_control: boolean;
+  guests_can_queue: boolean;
+  playback: RoomPlayback;
+  queue: RoomQueue;
+  connection: RoomConnection;
+  clock_synced: boolean;
+  round_trip_ms: number;
+  error: string | null;
+}
+
+export const emptyRoom: RoomState = {
+  code: null,
+  server: null,
+  name: "",
+  discoverable: false,
+  you: null,
+  members: [],
+  max_members: 5,
+  host_only_control: true,
+  guests_can_queue: true,
+  playback: {
+    seq: 0,
+    track: null,
+    queueSeq: 0,
+    queueIndex: -1,
+    isPlaying: false,
+    positionMs: 0,
+    anchorMs: 0,
+  },
+  queue: { seq: 0, index: -1, items: [] },
+  connection: "offline",
+  clock_synced: false,
+  round_trip_ms: 0,
+  error: null,
+};
+
+export interface RoomPreview {
+  code: string;
+  hostName: string;
+  memberCount: number;
+  maxMembers: number;
+  isFull: boolean;
+  name: string;
+  isPlaying: boolean;
+  trackTitle: string | null;
+  trackArtist: string | null;
+  members: { displayName: string; avatarUrl: string | null; isHost: boolean }[];
+}
+
+export interface RoomListing {
+  code: string;
+  name: string;
+  hostName: string;
+  memberCount: number;
+  maxMembers: number;
+  isPlaying: boolean;
+  trackTitle: string | null;
+  trackArtist: string | null;
+}
+
+export type RoomNotice =
+  | { kind: "joined" | "left" | "new_host"; value: string }
+  | { kind: "added"; value: { by: string; title: string; more: number } }
+  | {
+      kind:
+        | "you_are_host"
+        | "added_to_room"
+        | "queue_full"
+        | "host_controls"
+        | "not_shareable"
+        | "room_back";
+    };
+
+export type RoomEndReason = "ended" | "removed" | "gone";
+
+export interface TogetherLinks {
+  web: string;
+  app: string;
+}

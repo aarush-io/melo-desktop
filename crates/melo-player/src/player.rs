@@ -180,6 +180,54 @@ impl Player {
         self.lock().queue_view()
     }
 
+    /// Where the music is now, read from the engine rather than the last position event.
+    pub fn position_ms(&self) -> u64 {
+        let p = self.lock();
+        if p.loaded.is_some() && p.started {
+            p.engine.position_ms()
+        } else {
+            p.position_ms
+        }
+    }
+
+    /// Whether sound is actually coming out: playing, fetched and started.
+    pub fn audible(&self) -> bool {
+        let p = self.lock();
+        p.status == PlaybackStatus::Playing && p.pending.is_none() && p.started
+    }
+
+    /// The queue place of the current track, which differs each time the same song is queued.
+    pub fn current_key(&self) -> Option<i64> {
+        self.lock().queue.current().map(|e| e.key)
+    }
+
+    /// Replaces the queue with `tracks` and opens `start` at `position_ms`, playing or paused.
+    pub fn load_tracks(&self, tracks: Vec<Track>, start: usize, position_ms: u64, play: bool) {
+        let mut p = self.act();
+        p.failed.clear();
+        p.queue.set(tracks, start);
+        p.emit_queue();
+        p.load_current(position_ms, play);
+    }
+
+    /// Replaces the tracks after the current one, leaving the current one playing.
+    pub fn replace_upcoming(&self, tracks: Vec<Track>) {
+        let mut p = self.lock();
+        p.queue.replace_upcoming(tracks);
+        p.after_queue_change();
+    }
+
+    /// Puts tracks at `index` in the queue.
+    pub fn insert_at(&self, index: usize, tracks: Vec<Track>) {
+        let mut p = self.lock();
+        let was_empty = p.queue.is_empty();
+        p.queue.insert_at(index, tracks);
+        if was_empty {
+            p.queue.jump(0);
+        }
+        p.after_queue_change();
+    }
+
     /// Recently played tracks, newest first.
     pub fn history(&self) -> Vec<Track> {
         self.lock().queue.history().cloned().collect()

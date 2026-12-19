@@ -32,6 +32,13 @@ import {
   type YouTubeSearchFilter,
   type YouTubeSession,
   type YouTubeSong,
+  emptyRoom,
+  type RoomEndReason,
+  type RoomListing,
+  type RoomNotice,
+  type RoomPreview,
+  type RoomState,
+  type TogetherLinks,
 } from "./types";
 
 // Outside Tauri (plain `npm run dev` in a browser) the UI still runs, with
@@ -392,4 +399,74 @@ export async function spotifyPlay(
   start = 0,
 ): Promise<void> {
   if (isTauri()) await invoke("spotify_play", { songs, start, action });
+}
+
+// Melo Together. Outside Tauri there is no room.
+
+const notInApp = () => Promise.reject(new Error("Melo Together needs the desktop app."));
+
+export async function togetherState(): Promise<RoomState> {
+  return isTauri() ? invoke<RoomState>("together_state") : { ...emptyRoom };
+}
+
+export async function togetherCreate(
+  name: string,
+  discoverable: boolean,
+  guestsCanQueue: boolean,
+): Promise<string> {
+  if (!isTauri()) return notInApp();
+  return invoke<string>("together_create", { name, discoverable, guestsCanQueue, maxMembers: null });
+}
+
+/** Joins by a code or a pasted link. */
+export async function togetherJoin(invite: string): Promise<string> {
+  if (!isTauri()) return notInApp();
+  return invoke<string>("together_join", { invite });
+}
+
+export async function togetherPreview(invite: string): Promise<RoomPreview> {
+  if (!isTauri()) return notInApp();
+  return invoke<RoomPreview>("together_preview", { invite });
+}
+
+export async function togetherRooms(): Promise<RoomListing[]> {
+  return isTauri() ? invoke<RoomListing[]>("together_rooms") : [];
+}
+
+export async function togetherLeave(handTo: string | null = null): Promise<void> {
+  if (isTauri()) await invoke("together_leave", { handTo });
+}
+
+export async function togetherEnd(): Promise<void> {
+  if (isTauri()) await invoke("together_end");
+}
+
+export async function togetherKick(memberId: string): Promise<void> {
+  if (isTauri()) await invoke("together_kick", { memberId });
+}
+
+export async function togetherMakeHost(memberId: string): Promise<void> {
+  if (isTauri()) await invoke("together_make_host", { memberId });
+}
+
+export async function togetherSetGuestsCanQueue(enabled: boolean): Promise<void> {
+  if (isTauri()) await invoke("together_set_guests_can_queue", { enabled });
+}
+
+export async function togetherLinks(): Promise<TogetherLinks | null> {
+  return isTauri() ? invoke<TogetherLinks | null>("together_links") : null;
+}
+
+export function onTogetherState(handler: (s: RoomState) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<RoomState>("together://state", (e) => handler(e.payload)) : noop();
+}
+
+export function onTogetherNotice(handler: (n: RoomNotice) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<RoomNotice>("together://notice", (e) => handler(e.payload)) : noop();
+}
+
+export function onTogetherEnded(handler: (r: RoomEndReason) => void): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<RoomEndReason>("together://ended", (e) => handler(e.payload))
+    : noop();
 }

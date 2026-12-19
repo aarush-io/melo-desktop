@@ -36,9 +36,15 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "toggle" => with_player(app, |p| p.toggle()),
-            "next" => with_player(app, |p| p.next()),
-            "previous" => with_player(app, |p| p.previous()),
+            "toggle" if crate::together::allow(app, crate::together::Op::Toggle) => {
+                with_player(app, |p| p.toggle())
+            }
+            "next" if crate::together::allow(app, crate::together::Op::Skip) => {
+                with_player(app, |p| p.next())
+            }
+            "previous" if crate::together::allow(app, crate::together::Op::Skip) => {
+                with_player(app, |p| p.previous())
+            }
             "show" => show_main_window(app),
             "quit" => app.exit(0),
             _ => {}

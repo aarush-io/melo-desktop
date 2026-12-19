@@ -63,6 +63,10 @@ pub struct Settings {
     pub eq_bands: [i16; 10],
     /// Play each song exclusively at its own rate, untouched. Windows only for now.
     pub bit_perfect: bool,
+    /// The Melo Together server new rooms go on; empty for Melo's own.
+    pub together_server: String,
+    /// The name others see in a Together room; empty for this computer's name.
+    pub together_name: String,
 }
 
 impl Default for Settings {
@@ -86,6 +90,8 @@ impl Default for Settings {
             eq_preamp: 0,
             eq_bands: [0; 10],
             bit_perfect: false,
+            together_server: String::new(),
+            together_name: String::new(),
         }
     }
 }

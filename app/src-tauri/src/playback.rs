@@ -46,9 +46,11 @@ fn on_event(app: &AppHandle, event: PlayerEvent) {
                 discord.update(&state);
             }
             let _ = app.emit("player://state", &*state);
+            crate::together::player_changed(app);
         }
         PlayerEvent::Queue(queue) => {
             let _ = app.emit("player://queue", queue);
+            crate::together::player_changed(app);
         }
         PlayerEvent::Position { position_ms } => {
             let _ = app.emit("player://position", position_ms);

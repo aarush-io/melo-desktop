@@ -14,6 +14,7 @@ use crate::library::LibraryService;
 use crate::playback::Playback;
 use crate::spotify::SpotifyService;
 use crate::state::AppState;
+use crate::together::{Op, allow};
 use crate::youtube::YouTubeService;
 
 /// An error the UI can show. Serialized as a plain message.
@@ -66,6 +67,9 @@ pub fn save_settings<R: Runtime>(
     }
     if let Some(discord) = app.try_state::<crate::discord::Discord>() {
         discord.set_enabled(settings.discord_presence);
+    }
+    if let Some(together) = app.try_state::<crate::together::TogetherService>() {
+        together.set_name(&settings.together_name);
     }
     let mut db = state.db.lock().map_err(|_| CommandError::Poisoned)?;
     db.save_settings(&settings)
@@ -202,11 +206,15 @@ pub fn player_queue(playback: State<'_, Playback>) -> QueueView {
 /// Replaces the queue with these tracks and plays the one at `start`.
 #[tauri::command]
 pub fn play_tracks(
+    app: AppHandle,
     state: State<'_, AppState>,
     playback: State<'_, Playback>,
     ids: Vec<i64>,
     start: usize,
 ) -> CommandResult<()> {
+    if !local_allowed(&app) {
+        return Ok(());
+    }
     let start_id = ids.get(start).copied();
     let tracks = tracks(&state, &ids)?;
     // Some ids may be gone since the UI loaded them; start on the same track anyway.
@@ -219,11 +227,15 @@ pub fn play_tracks(
 
 #[tauri::command]
 pub fn play_album(
+    app: AppHandle,
     state: State<'_, AppState>,
     playback: State<'_, Playback>,
     album_id: i64,
     start: usize,
 ) -> CommandResult<()> {
+    if !local_allowed(&app) {
+        return Ok(());
+    }
     let tracks = state
         .db
         .lock()
@@ -238,62 +250,86 @@ pub fn play_album(
 
 #[tauri::command]
 pub fn enqueue(
+    app: AppHandle,
     state: State<'_, AppState>,
     playback: State<'_, Playback>,
     ids: Vec<i64>,
 ) -> CommandResult<()> {
+    if !local_allowed(&app) {
+        return Ok(());
+    }
     playback.player.enqueue(tracks(&state, &ids)?);
     Ok(())
 }
 
 #[tauri::command]
 pub fn play_next(
+    app: AppHandle,
     state: State<'_, AppState>,
     playback: State<'_, Playback>,
     ids: Vec<i64>,
 ) -> CommandResult<()> {
+    if !local_allowed(&app) {
+        return Ok(());
+    }
     playback.player.play_next(tracks(&state, &ids)?);
     Ok(())
 }
 
 #[tauri::command]
-pub fn remove_from_queue(playback: State<'_, Playback>, index: usize) {
-    playback.player.remove(index);
+pub fn remove_from_queue(app: AppHandle, playback: State<'_, Playback>, index: usize) {
+    if allow(&app, Op::Skip) {
+        playback.player.remove(index);
+    }
 }
 
 #[tauri::command]
-pub fn move_in_queue(playback: State<'_, Playback>, from: usize, to: usize) {
-    playback.player.move_track(from, to);
+pub fn move_in_queue(app: AppHandle, playback: State<'_, Playback>, from: usize, to: usize) {
+    if allow(&app, Op::Skip) {
+        playback.player.move_track(from, to);
+    }
 }
 
 #[tauri::command]
-pub fn clear_queue(playback: State<'_, Playback>) {
-    playback.player.clear_queue();
+pub fn clear_queue(app: AppHandle, playback: State<'_, Playback>) {
+    if allow(&app, Op::Skip) {
+        playback.player.clear_queue();
+    }
 }
 
 #[tauri::command]
-pub fn jump_to(playback: State<'_, Playback>, index: usize) {
-    playback.player.jump(index);
+pub fn jump_to(app: AppHandle, playback: State<'_, Playback>, index: usize) {
+    if allow(&app, Op::Skip) {
+        playback.player.jump(index);
+    }
 }
 
 #[tauri::command]
-pub fn toggle_play(playback: State<'_, Playback>) {
-    playback.player.toggle();
+pub fn toggle_play(app: AppHandle, playback: State<'_, Playback>) {
+    if allow(&app, Op::Toggle) {
+        playback.player.toggle();
+    }
 }
 
 #[tauri::command]
-pub fn next_track(playback: State<'_, Playback>) {
-    playback.player.next();
+pub fn next_track(app: AppHandle, playback: State<'_, Playback>) {
+    if allow(&app, Op::Skip) {
+        playback.player.next();
+    }
 }
 
 #[tauri::command]
-pub fn previous_track(playback: State<'_, Playback>) {
-    playback.player.previous();
+pub fn previous_track(app: AppHandle, playback: State<'_, Playback>) {
+    if allow(&app, Op::Skip) {
+        playback.player.previous();
+    }
 }
 
 #[tauri::command]
-pub fn seek(playback: State<'_, Playback>, position_ms: u64) {
-    playback.player.seek(position_ms);
+pub fn seek(app: AppHandle, playback: State<'_, Playback>, position_ms: u64) {
+    if allow(&app, Op::Seek) {
+        playback.player.seek(position_ms);
+    }
 }
 
 /// Sets the volume, 0 to 1. With `save`, it is also kept for next time.
@@ -581,6 +617,11 @@ pub enum YouTubeAction {
 
 fn hand_to_player(app: &AppHandle, tracks: Vec<Track>, start: usize, action: YouTubeAction) {
     if tracks.is_empty() {
+        return;
+    }
+    // A listener's songs go to the room's queue; the host's player takes them from there.
+    let play_next = action != YouTubeAction::Enqueue;
+    if crate::together::queue_from_listener(app, &tracks, play_next) {
         return;
     }
     let player = &app.state::<Playback>().player;
@@ -908,4 +949,149 @@ pub fn spotify_play(
         .collect();
     hand_to_player(&app, tracks, start.unwrap_or(0), action);
     Ok(())
+}
+
+/// Whether a file from the library may go to the player: not while following a room's host,
+/// since nobody else could play it.
+fn local_allowed(app: &AppHandle) -> bool {
+    if crate::together::following(app) {
+        let _ = tauri::Emitter::emit(
+            app,
+            "together://notice",
+            melo_together::Notice::NotShareable,
+        );
+        return false;
+    }
+    true
+}
+
+// ------------------------------------------------------------------------------- Together --
+
+fn together_error(e: melo_together::Error) -> CommandError {
+    CommandError::Message(e.to_string())
+}
+
+async fn together<T: Send + 'static>(
+    app: AppHandle,
+    work: impl FnOnce(&melo_together::Together, String) -> melo_together::Result<T> + Send + 'static,
+) -> CommandResult<T> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let server = crate::together::server(&app);
+        let client = app
+            .state::<crate::together::TogetherService>()
+            .client
+            .clone();
+        work(&client, server).map_err(together_error)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+}
+
+#[tauri::command]
+pub fn together_state(app: AppHandle) -> melo_together::RoomState {
+    app.state::<crate::together::TogetherService>()
+        .client
+        .state()
+}
+
+/// Makes a room with this computer as host. Returns its code.
+#[tauri::command]
+pub async fn together_create(
+    app: AppHandle,
+    name: String,
+    discoverable: bool,
+    guests_can_queue: bool,
+    max_members: Option<u32>,
+) -> CommandResult<String> {
+    together(app, move |c, server| {
+        c.create(&server, &name, discoverable, guests_can_queue, max_members)
+    })
+    .await
+}
+
+/// Joins a room by a code or a pasted link. Returns its code.
+#[tauri::command]
+pub async fn together_join(app: AppHandle, invite: String) -> CommandResult<String> {
+    together(app, move |c, server| {
+        let invite = parse_invite(&invite)?;
+        c.join(&invite, &server)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn together_preview(
+    app: AppHandle,
+    invite: String,
+) -> CommandResult<melo_together::RoomPreview> {
+    together(app, move |c, server| {
+        let invite = parse_invite(&invite)?;
+        c.preview(&invite, &server)
+    })
+    .await
+}
+
+/// The rooms their hosts made discoverable.
+#[tauri::command]
+pub async fn together_rooms(app: AppHandle) -> CommandResult<Vec<melo_together::RoomListing>> {
+    together(app, |c, server| c.discoverable(&server)).await
+}
+
+/// Leaves the room; a host may hand it to another member first.
+#[tauri::command]
+pub async fn together_leave(app: AppHandle, hand_to: Option<String>) -> CommandResult<()> {
+    together(app, move |c, _| {
+        c.leave(hand_to.as_deref());
+        Ok(())
+    })
+    .await
+}
+
+/// Ends the room for everyone.
+#[tauri::command]
+pub fn together_end(app: AppHandle) {
+    app.state::<crate::together::TogetherService>().client.end();
+}
+
+#[tauri::command]
+pub fn together_kick(app: AppHandle, member_id: String) {
+    crate::together::send(&app, &melo_together::Control::Kick { member_id });
+}
+
+#[tauri::command]
+pub fn together_make_host(app: AppHandle, member_id: String) {
+    crate::together::send(&app, &melo_together::Control::SetHost { member_id });
+}
+
+#[tauri::command]
+pub fn together_set_guests_can_queue(app: AppHandle, enabled: bool) {
+    crate::together::send(&app, &melo_together::Control::SetGuestsCanQueue(enabled));
+}
+
+/// The links to share for the current room: the web page and the in-app link.
+#[derive(Debug, Serialize)]
+pub struct TogetherLinks {
+    pub web: String,
+    pub app: String,
+}
+
+#[tauri::command]
+pub fn together_links(app: AppHandle) -> Option<TogetherLinks> {
+    let state = app
+        .state::<crate::together::TogetherService>()
+        .client
+        .state();
+    let (code, server) = (state.code?, state.server?);
+    Some(TogetherLinks {
+        web: melo_together::invite::web_url(&code, &server),
+        app: melo_together::invite::app_url(&code, &server),
+    })
+}
+
+fn parse_invite(text: &str) -> melo_together::Result<melo_together::RoomInvite> {
+    melo_together::invite::parse(text).ok_or_else(|| melo_together::Error::Refused {
+        code: "bad_invite".into(),
+        message: "That isn't a room code or a Melo Together link.".into(),
+        status: 0,
+    })
 }

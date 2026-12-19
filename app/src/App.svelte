@@ -35,15 +35,18 @@
   import Search from "./screens/Search.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import YouTubePage from "./screens/YouTubePage.svelte";
+  import TogetherScreen from "./screens/Together.svelte";
+  import { together } from "./lib/together.svelte";
   import { youtube } from "./lib/youtube.svelte";
   import { spotify } from "./lib/spotify.svelte";
 
-  type Screen = "home" | "search" | "library" | "settings";
+  type Screen = "home" | "search" | "library" | "together" | "settings";
 
   const nav: { id: Screen; label: string; icon: IconName }[] = [
     { id: "home", label: "Home", icon: "home" },
     { id: "search", label: "Search", icon: "search" },
     { id: "library", label: "Library", icon: "library" },
+    { id: "together", label: "Together", icon: "users" },
     { id: "settings", label: "Settings", icon: "settings" },
   ];
 
@@ -116,6 +119,13 @@
     return () => clearTimeout(timer);
   }
   $effect(() => (notice ? expire(() => (notice = null), 8000) : undefined));
+  // The room's passing lines show like any other notice.
+  $effect(() => {
+    if (together.notice) {
+      notice = together.notice;
+      together.notice = null;
+    }
+  });
   $effect(() => (error ? expire(() => (error = null), 12000) : undefined));
   $effect(() => (youtube.error ? expire(() => (youtube.error = null), 12000) : undefined));
   $effect(() => (spotify.error ? expire(() => (spotify.error = null), 12000) : undefined));
@@ -160,6 +170,7 @@
       playerStore.connect(),
       youtube.connect(),
       spotify.refreshSession().then(() => () => {}),
+      together.connect(),
       onLink(openLink).then((u) => () => u()),
       onUpdate((u) => (update = u)).then((u) => () => u()),
     ]);
@@ -180,7 +191,10 @@
         youtubePlayId(link.video_id).catch((e) => (error = `Could not play the link: ${String(e)}`));
         break;
       case "together":
-        notice = `This is an invite to Melo Together room ${link.code}. Rooms open from the Together screen.`;
+        together.invite = link.server
+          ? `melo://together/${link.code}?server=${encodeURIComponent(link.server)}`
+          : link.code;
+        go("together");
         break;
     }
   }
@@ -296,6 +310,8 @@
     <div class="screen" hidden={openPage !== null}>
       {#if screen === "settings"}
         <SettingsScreen {settings} onchange={updateSettings} onexportlogs={sendLogs} />
+      {:else if screen === "together"}
+        <TogetherScreen />
       {:else if screen === "library"}
         <Library />
       {:else if screen === "search"}

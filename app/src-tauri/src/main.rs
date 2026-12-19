@@ -17,6 +17,7 @@ mod secret_store;
 mod spotify;
 mod state;
 mod stats;
+mod together;
 mod tray;
 mod updates;
 mod youtube;
@@ -50,6 +51,7 @@ fn main() {
             info!(version = env!("CARGO_PKG_VERSION"), data_dir = %paths.data_dir.display(), "starting Melo");
 
             let db_path = paths.database();
+            let data_dir = paths.data_dir.clone();
             let art_dir = paths.art_dir();
             app.manage(lyrics::LyricsService::new());
             app.manage(spotify::SpotifyService::new(&paths.data_dir));
@@ -81,6 +83,10 @@ fn main() {
                     .preparer(app.handle().clone()),
             );
             app.manage(playback);
+            let together = together::TogetherService::start(app.handle().clone(), &data_dir);
+            together.set_name(&settings.together_name);
+            app.manage(together);
+            app.state::<together::TogetherService>().restore();
             youtube_session::restore(app.handle());
             app.state::<youtube::YouTubeService>().prepare_in_background();
 
@@ -125,6 +131,17 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::preview_sound,
+            commands::together_state,
+            commands::together_create,
+            commands::together_join,
+            commands::together_preview,
+            commands::together_rooms,
+            commands::together_leave,
+            commands::together_end,
+            commands::together_kick,
+            commands::together_make_host,
+            commands::together_set_guests_can_queue,
+            commands::together_links,
             commands::spotify_session,
             commands::spotify_sign_in,
             commands::spotify_enter_code,

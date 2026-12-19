@@ -20,6 +20,7 @@ melo-net = { path = "crates/melo-net" }
 melo-lyrics = { path = "crates/melo-lyrics" }
 melo-spotify = { path = "crates/melo-spotify" }
 melo-stream = { path = "crates/melo-stream" }
+melo-together = { path = "crates/melo-together" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

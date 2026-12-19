@@ -351,6 +351,36 @@
   </div>
 
   <div>
+    <h2 class="section-title">Melo Together</h2>
+    <div class="card-group">
+      <label class="card-row">
+        <span>
+          Your name in rooms
+          <small>Left empty, others see this computer's name.</small>
+        </span>
+        <input
+          type="text"
+          maxlength="40"
+          value={settings.together_name}
+          onchange={(e) => set("together_name", e.currentTarget.value.trim())}
+        />
+      </label>
+      <label class="card-row">
+        <span>
+          Server
+          <small>Left empty, rooms go on Melo's own server. Phones and computers must use the same one.</small>
+        </span>
+        <input
+          type="url"
+          placeholder="https://melo-together.onrender.com"
+          value={settings.together_server}
+          onchange={(e) => set("together_server", e.currentTarget.value.trim())}
+        />
+      </label>
+    </div>
+  </div>
+
+  <div>
     <h2 class="section-title">Sharing and updates</h2>
     <div class="card-group">
       {@render toggleRows(privacyToggles)}
