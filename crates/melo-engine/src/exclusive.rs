@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use wasapi::{
     DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat, calculate_period_100ns,
@@ -78,9 +79,17 @@ pub(crate) fn open(
 struct Started {
     client: wasapi::AudioClient,
     render: wasapi::AudioRenderClient,
-    event: wasapi::Handle,
+    /// How often the device takes audio.
+    period: Duration,
     format: WaveFormat,
 }
+
+/// How much audio the device's buffer holds. Timer-driven exclusive mode needs a buffer
+/// longer than the device period; this is long enough to ride out a busy moment.
+const BUFFER_HNS: i64 = 1_000_000; // 100 ms
+
+/// How long the device may take nothing before the stream counts as stuck.
+const STALL: Duration = Duration::from_secs(2);
 
 fn start(rate: u32) -> Result<Started, String> {
     let text = |e: wasapi::WasapiError| e.to_string();
@@ -97,30 +106,33 @@ fn start(rate: u32) -> Result<Started, String> {
             client.is_supported_exclusive_with_quirks(&wanted).ok()
         })
         .ok_or_else(|| format!("the device can't play {rate} Hz exclusively"))?;
-    let (_, min_period) = client.get_device_period().map_err(text)?;
-    let period = client
-        .calculate_aligned_period_near(3 * min_period / 2, Some(128), &format)
-        .map_err(text)?;
-    let mode = StreamMode::EventsExclusive { period_hns: period };
+    let (default_period, _) = client.get_device_period().map_err(text)?;
+    // Timer-driven rather than event-driven: many USB and HDMI drivers never signal the
+    // event in exclusive mode, which looked like a device that stopped answering.
+    let mode = StreamMode::PollingExclusive {
+        period_hns: default_period,
+        buffer_duration_hns: BUFFER_HNS,
+    };
     if let Err(e) = client.initialize_client(&format, Direction::Render, mode, None) {
-        // Some devices want the period lined up with their buffer; ask again with that.
+        // Some devices want the buffer lined up with their own size; ask again with that.
         let frames = client.get_buffer_size().map_err(text)?;
         let aligned = calculate_period_100ns(i64::from(frames), rate as i64);
-        tracing::debug!(error = %e, aligned, "trying an aligned period");
+        tracing::debug!(error = %e, aligned, "trying an aligned buffer");
         client = device.get_iaudioclient().map_err(text)?;
-        let mode = StreamMode::EventsExclusive {
-            period_hns: aligned,
+        let mode = StreamMode::PollingExclusive {
+            period_hns: default_period,
+            buffer_duration_hns: aligned,
         };
         client
             .initialize_client(&format, Direction::Render, mode, None)
             .map_err(text)?;
     }
-    let event = client.set_get_eventhandle().map_err(text)?;
     let render = client.get_audiorenderclient().map_err(text)?;
+    let period = Duration::from_micros((default_period / 10).max(1000) as u64);
     Ok(Started {
         client,
         render,
-        event,
+        period,
         format,
     })
 }
@@ -130,7 +142,7 @@ fn run(started: Started, renderer: &mut Renderer, stop: &AtomicBool) -> Result<(
     let Started {
         client,
         render,
-        event,
+        period,
         format,
     } = started;
     let block_align = format.get_blockalign() as usize;
@@ -151,16 +163,20 @@ fn run(started: Started, renderer: &mut Renderer, stop: &AtomicBool) -> Result<(
     tracing::info!(
         rate = format.get_samplespersec(),
         bits = format.get_validbitspersample(),
+        period_ms = period.as_secs_f32() * 1000.0,
         "bit-perfect output open"
     );
+    let mut last_taken = Instant::now();
     while !stop.load(Ordering::Acquire) {
-        if event.wait_for_event(1000).is_err() {
-            let _ = client.stop_stream();
-            return Err("the device stopped answering".into());
-        }
+        // Half a period keeps the buffer topped up well before it runs dry.
+        std::thread::sleep(period / 2);
         let frames = client.get_available_space_in_frames().map_err(text)? as usize;
         if frames > 0 {
             fill(frames)?;
+            last_taken = Instant::now();
+        } else if last_taken.elapsed() > STALL {
+            let _ = client.stop_stream();
+            return Err("the device stopped taking audio".into());
         }
     }
     let _ = client.stop_stream();

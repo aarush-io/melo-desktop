@@ -21,6 +21,11 @@ export const eqPresets: { id: string; label: string; bands: number[] }[] = [
   { id: "acoustic", label: "Acoustic", bands: [40, 35, 25, 10, 15, 15, 25, 30, 25, 15] },
 ];
 
+/** A preset's own preamp: enough cut that its loudest band can't clip, in tenths of a dB. */
+export function presetPreamp(bands: number[]): number {
+  return -Math.max(0, ...bands);
+}
+
 /** "+3.5 dB", "0 dB", "−2 dB". */
 export function decibels(tenths: number): string {
   if (tenths === 0) return "0 dB";

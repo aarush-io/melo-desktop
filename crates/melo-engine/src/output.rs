@@ -54,16 +54,28 @@ impl OutputHandle {
                 // Rates the device wouldn't take exclusively, until bit-perfect is turned
                 // off and on again.
                 let mut refused: Vec<u32> = Vec::new();
+                // Set when bit-perfect output broke while playing; the mixer plays on until
+                // bit-perfect is turned off and on again.
+                let mut broken = false;
                 let mut wanted_before = false;
                 loop {
                     let wanted = shared.exclusive.load(Ordering::Relaxed);
                     if wanted && !wanted_before {
                         refused.clear();
+                        broken = false;
                     }
                     wanted_before = wanted;
-                    let mode = desired_mode(&shared, wanted, &refused);
+                    let dropped = failed.swap(false, Ordering::AcqRel);
+                    if dropped && matches!(stream, Some((_, Mode::Exclusive(_)))) {
+                        broken = true;
+                        tracing::warn!("bit-perfect output broke while playing; using the mixer");
+                        events(EngineEvent::OutputError {
+                            message: "Bit-perfect output stopped working on this device, so Melo is playing the usual way. Turn bit-perfect off and on to try again.".into(),
+                        });
+                    }
+                    let mode = desired_mode(&shared, wanted && !broken, &refused);
                     let changed = stream.as_ref().is_some_and(|(_, m)| *m != mode);
-                    if stream.is_none() || changed || failed.swap(false, Ordering::AcqRel) {
+                    if stream.is_none() || changed || dropped {
                         stream = None;
                         thread_open.store(false, Ordering::Release);
                         shared.exclusive_open.store(false, Ordering::Release);
@@ -104,7 +116,7 @@ impl OutputHandle {
                     }
                     // Wakes to reopen a failed device, and quickly while bit-perfect output
                     // follows each song's rate; ends when the engine drops.
-                    let wait = if wanted {
+                    let wait = if wanted && !broken {
                         Duration::from_millis(40)
                     } else {
                         Duration::from_secs(1)

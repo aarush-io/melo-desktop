@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { decibels, eqBands, eqLimit, eqPresets } from "../lib/sound";
+  import { decibels, eqBands, eqLimit, eqPresets, presetPreamp } from "../lib/sound";
   import type { Settings } from "../lib/types";
 
   /**
@@ -25,7 +25,13 @@
 
   function pick(id: string) {
     const preset = eqPresets.find((p) => p.id === id);
-    if (preset) onchange({ ...settings, eq_preset: id, eq_bands: [...preset.bands] });
+    if (preset)
+      onchange({
+        ...settings,
+        eq_preset: id,
+        eq_bands: [...preset.bands],
+        eq_preamp: presetPreamp(preset.bands),
+      });
   }
 </script>
 
