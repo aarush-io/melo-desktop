@@ -394,3 +394,66 @@ fn thumbnails_are_only_resized_on_googles_image_server() {
         "https://i.ytimg.com/vi/x/hqdefault.jpg?w=1"
     );
 }
+
+#[test]
+fn finds_the_lyrics_page_of_a_song() {
+    let root = fixture("next");
+    assert_eq!(
+        lyrics_browse_id(&root).as_deref(),
+        Some("MPLYt_msxiKPGhrJy-1")
+    );
+    let none = serde_json::json!({"tabs": [{"tabRenderer": {"title": "Lyrics", "unselectable": true,
+        "endpoint": {"browseEndpoint": {"browseId": "MPLYt_x"}}}}]});
+    assert_eq!(lyrics_browse_id(&none), None);
+}
+
+#[test]
+fn reads_a_lyrics_page() {
+    let root = serde_json::json!({"contents": {"sectionListRenderer": {"contents": [
+        {"musicDescriptionShelfRenderer": {
+            "description": {"runs": [{"text": "Line one\r\nLine two"}]},
+            "footer": {"runs": [{"text": "Source: Musixmatch"}]}
+        }}
+    ]}}});
+    let lyrics = lyrics(&root).unwrap();
+    assert_eq!(lyrics.plain.as_deref(), Some("Line one\r\nLine two"));
+    assert_eq!(lyrics.credit.as_deref(), Some("Source: Musixmatch"));
+    assert!(!lyrics.is_synced());
+}
+
+#[test]
+fn your_own_playlists_can_be_played() {
+    // The editing header of a playlist you made has no play button.
+    let root = serde_json::json!({
+        "contents": {"twoColumnBrowseResultsRenderer": {
+            "tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+                {"musicEditablePlaylistDetailHeaderRenderer": {"header": {
+                    "musicResponsiveHeaderRenderer": {"title": {"runs": [{"text": "Mine"}]}}
+                }}}
+            ]}}}}],
+            "secondaryContents": {"sectionListRenderer": {"contents": []}}
+        }}
+    });
+    let page = page(&root, "VLPLmine123");
+    let header = page.header.unwrap();
+    assert_eq!(header.title, "Mine");
+    assert_eq!(header.play_playlist_id.as_deref(), Some("PLmine123"));
+}
+
+#[test]
+fn finds_the_song_version_of_a_music_video() {
+    let root = serde_json::json!({"contents": {"playlistPanelRenderer": {"contents": [
+        {"playlistPanelVideoRenderer": {"videoId": "otherSong01"}},
+        {"playlistPanelVideoWrapperRenderer": {
+            "primaryRenderer": {"playlistPanelVideoRenderer": {"videoId": "musicVideo1"}},
+            "counterpart": [{"counterpartRenderer": {"playlistPanelVideoRenderer": {"videoId": "songVersion"}}}]
+        }}
+    ]}}});
+    assert_eq!(
+        counterpart(&root, "musicVideo1").as_deref(),
+        Some("songVersion")
+    );
+    assert_eq!(counterpart(&root, "otherSong01"), None);
+    let resolved = serde_json::json!({"endpoint": {"watchEndpoint": {"videoId": "songVersion"}}});
+    assert_eq!(resolved_video(&resolved).as_deref(), Some("songVersion"));
+}

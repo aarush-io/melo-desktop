@@ -27,7 +27,7 @@
 <div class="list">
   {#each tracks as track, i (track.id)}
     <div class="row" class:now={track.id === nowId}>
-      <button class="main" ondblclick={() => onplay(i)} title="Double-click to play">
+      <button class="main" onclick={() => onplay(i)} title="Play">
         {#if numbered}
           <span class="no">{track.track_no ?? i + 1}</span>
         {/if}

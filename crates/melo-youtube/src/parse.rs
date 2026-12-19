@@ -9,9 +9,9 @@
 use std::collections::HashSet;
 
 use melo_models::{
-    YouTubeAccount, YouTubeBrowse, YouTubeCard, YouTubeCardKind, YouTubeHeader, YouTubeItem,
-    YouTubeLink, YouTubeMore, YouTubePage, YouTubePageKind, YouTubeShelf, YouTubeShelfStyle,
-    YouTubeSong,
+    Lyrics, LyricsSource, YouTubeAccount, YouTubeBrowse, YouTubeCard, YouTubeCardKind,
+    YouTubeHeader, YouTubeItem, YouTubeLink, YouTubeMore, YouTubePage, YouTubePageKind,
+    YouTubeShelf, YouTubeShelfStyle, YouTubeSong,
 };
 use serde_json::Value;
 
@@ -410,6 +410,32 @@ fn items(list: &Value) -> Vec<YouTubeItem> {
         .unwrap_or_default()
 }
 
+/// The other side of a song's Song/Video switch in a `next` reply: for a music video, the
+/// plain song (and the other way round), which YouTube may play when it refuses the video.
+pub(crate) fn counterpart(root: &Value, video_id: &str) -> Option<String> {
+    let mut wrappers = Vec::new();
+    collect(root, "playlistPanelVideoWrapperRenderer", &mut wrappers);
+    wrappers.into_iter().find_map(|w| {
+        let primary = w["primaryRenderer"]["playlistPanelVideoRenderer"]["videoId"].as_str()?;
+        if primary != video_id {
+            return None;
+        }
+        w["counterpart"].as_array()?.iter().find_map(|c| {
+            c["counterpartRenderer"]["playlistPanelVideoRenderer"]["videoId"]
+                .as_str()
+                .filter(|id| *id != video_id)
+                .map(str::to_string)
+        })
+    })
+}
+
+/// The video a `navigation/resolve_url` reply sends a watch address to.
+pub(crate) fn resolved_video(root: &Value) -> Option<String> {
+    root["endpoint"]["watchEndpoint"]["videoId"]
+        .as_str()
+        .map(str::to_string)
+}
+
 /// A song in a play queue, as the "up next" and radio lists give it.
 pub(crate) fn queue_song(v: &Value) -> Option<YouTubeSong> {
     let video_id = v["videoId"].as_str()?;
@@ -749,6 +775,16 @@ pub(crate) fn page(root: &Value, browse_id: &str) -> YouTubePage {
         }
     }
 
+    // Your own playlists have an editing header with no play button, but the page's own id
+    // names the playlist: without this they'd only offer Radio.
+    if kind == YouTubePageKind::Playlist
+        && let Some(h) = header.as_mut()
+        && h.play_playlist_id.is_none()
+        && let Some(id) = browse_id.strip_prefix("VL").filter(|id| !id.is_empty())
+    {
+        h.play_playlist_id = Some(id.to_string());
+    }
+
     if kind == YouTubePageKind::Album
         && let Some(h) = &header
     {
@@ -977,6 +1013,41 @@ pub(crate) fn watch_queue(root: &Value) -> (Vec<YouTubeSong>, Option<String>) {
         .and_then(|c| c.values().find_map(|d| d["continuation"].as_str()))
         .map(str::to_string);
     (songs, next)
+}
+
+/// The page with a song's lyrics, from the "Lyrics" tab of its "up next" reply. `None`
+/// when YouTube Music has no lyrics for it.
+pub(crate) fn lyrics_browse_id(root: &Value) -> Option<String> {
+    let mut tabs = Vec::new();
+    collect(root, "tabRenderer", &mut tabs);
+    tabs.iter()
+        .filter(|t| !t["unselectable"].as_bool().unwrap_or(false))
+        .filter_map(|t| t["endpoint"]["browseEndpoint"].as_object())
+        .find(|b| {
+            b.get("browseId")
+                .and_then(Value::as_str)
+                .is_some_and(|id| id.starts_with("MPLY"))
+        })
+        .and_then(|b| b["browseId"].as_str())
+        .map(str::to_string)
+}
+
+/// The lyrics page: plain words and the line that credits their source.
+pub(crate) fn lyrics(root: &Value) -> Option<Lyrics> {
+    let mut shelves = Vec::new();
+    collect(root, "musicDescriptionShelfRenderer", &mut shelves);
+    let shelf = shelves.first()?;
+    let plain = shelf["description"]["runs"]
+        .as_array()
+        .map(|runs| join(runs))
+        .filter(|t| !t.trim().is_empty())?;
+    Some(Lyrics {
+        source: LyricsSource::YouTubeMusic,
+        synced: Vec::new(),
+        plain: Some(plain.trim().to_string()),
+        instrumental: false,
+        credit: text(&shelf["footer"]),
+    })
 }
 
 /// The suggestions shown while typing a search.

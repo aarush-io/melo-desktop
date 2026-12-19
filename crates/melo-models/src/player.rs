@@ -24,6 +24,16 @@ pub enum Repeat {
     One,
 }
 
+/// A running sleep timer, as the UI shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SleepTimer {
+    /// Music fades out and pauses at this time, in milliseconds since the Unix epoch.
+    At { ends_at_ms: u64 },
+    /// Music stops when the current track ends.
+    EndOfTrack,
+}
+
 /// A snapshot of the player, sent to the UI whenever it changes.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlayerState {
@@ -39,9 +49,14 @@ pub struct PlayerState {
     pub queue_len: usize,
     /// Set when the last thing that went wrong is worth showing.
     pub error: Option<String>,
+    /// Goes up each time something goes wrong, so the same message twice still shows twice.
+    #[serde(default)]
+    pub error_id: u64,
     /// The current track is being fetched before it can play, as a YouTube song is.
     #[serde(default)]
     pub loading: bool,
+    #[serde(default)]
+    pub sleep_timer: Option<SleepTimer>,
 }
 
 /// The queue in play order, as the UI shows it.

@@ -358,3 +358,48 @@ fn pausing_while_a_track_is_fetched_keeps_it_paused() {
     });
     assert_eq!(rig.frames_played(), FRAMES);
 }
+
+#[test]
+fn a_sleep_timer_pauses_the_music() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.set_repeat(Repeat::All);
+    rig.player.play_tracks(album(dir.path(), 1..=2), 0);
+    rig.player
+        .set_sleep_timer(Some(SleepRequest::After(Duration::from_millis(600))));
+    assert!(matches!(
+        rig.player.state().sleep_timer,
+        Some(SleepTimer::At { .. })
+    ));
+    rig.wait_until("the timer has paused the music", |s| {
+        s.status == PlaybackStatus::Paused
+    });
+    assert_eq!(rig.player.state().sleep_timer, None);
+}
+
+#[test]
+fn stop_after_this_track_stops_on_the_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.set_sleep_timer(Some(SleepRequest::EndOfTrack));
+    rig.player.play_tracks(album(dir.path(), 1..=3), 0);
+    rig.wait_until("the first track has played", |s| {
+        s.status == PlaybackStatus::Stopped && s.queue_index == Some(1)
+    });
+    assert_eq!(rig.started(), [1]);
+    assert_eq!(rig.frames_played(), FRAMES);
+    assert_eq!(rig.player.state().sleep_timer, None);
+}
+
+#[test]
+fn cancelling_stop_after_this_track_plays_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.set_sleep_timer(Some(SleepRequest::EndOfTrack));
+    rig.player.play_tracks(album(dir.path(), 1..=2), 0);
+    rig.player.set_sleep_timer(None);
+    rig.wait_until("the album has played", |s| {
+        s.status == PlaybackStatus::Stopped
+    });
+    assert_eq!(rig.started(), [1, 2]);
+}

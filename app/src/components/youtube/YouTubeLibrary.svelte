@@ -1,11 +1,9 @@
-<script lang="ts">
-  import Icon from "../Icon.svelte";
-  import LoadPage from "./LoadPage.svelte";
-  import { youtubeSignIn } from "../../lib/api";
-  import { pages, youtube } from "../../lib/youtube.svelte";
+<script lang="ts" module>
+  import { pages } from "../../lib/youtube.svelte";
   import type { YouTubeBrowse } from "../../lib/types";
 
-  const parts: { label: string; page: YouTubeBrowse }[] = [
+  /** The parts of a signed-in YouTube Music library, each a tab on the Library screen. */
+  export const libraryParts: { label: string; page: YouTubeBrowse }[] = [
     { label: "Playlists", page: pages.playlists },
     { label: "Liked songs", page: pages.likedSongs },
     { label: "Albums", page: pages.albums },
@@ -13,8 +11,16 @@
     { label: "Songs", page: pages.songs },
     { label: "History", page: pages.history },
   ];
+</script>
 
-  let part = $state(0);
+<script lang="ts">
+  import Icon from "../Icon.svelte";
+  import LoadPage from "./LoadPage.svelte";
+  import { youtubeSignIn } from "../../lib/api";
+  import { youtube } from "../../lib/youtube.svelte";
+
+  /** Which part of the library to show; the Library screen's tabs pick it. */
+  let { part = 0 }: { part?: number } = $props();
   let error = $state<string | null>(null);
 
   async function signIn() {
@@ -28,15 +34,8 @@
 </script>
 
 {#if youtube.session.signed_in}
-  <div class="part-strip" role="tablist">
-    {#each parts as p, i (p.label)}
-      <button role="tab" aria-selected={part === i} class:selected={part === i} onclick={() => (part = i)}
-        >{p.label}</button
-      >
-    {/each}
-  </div>
   {#key part}
-    <LoadPage browse={(parts[part] ?? parts[0]!).page} />
+    <LoadPage browse={(libraryParts[part] ?? libraryParts[0]!).page} />
   {/key}
 {:else}
   <div class="signed-out">
@@ -52,26 +51,6 @@
 {/if}
 
 <style>
-  .part-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  .part-strip button {
-    padding: var(--space-1) var(--space-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--surface-2);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-
-  .part-strip button.selected {
-    background: var(--text-primary);
-    color: var(--bg);
-  }
-
   .signed-out {
     display: flex;
     flex-direction: column;

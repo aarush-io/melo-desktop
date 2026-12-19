@@ -48,6 +48,10 @@ pub struct Settings {
     pub volume: u8,
     pub shuffle: bool,
     pub repeat: crate::player::Repeat,
+    /// Count this app in Melo's live listener count. Sends only a random install id.
+    pub live_count: bool,
+    /// Look for a new version of Melo at start.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -63,6 +67,8 @@ impl Default for Settings {
             volume: 100,
             shuffle: false,
             repeat: crate::player::Repeat::Off,
+            live_count: true,
+            check_updates: true,
         }
     }
 }

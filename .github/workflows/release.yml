@@ -1,0 +1,96 @@
+# Builds every package for a version tag (v1.2.3) and puts them in a draft GitHub Release,
+# with the signed update packages and latest.json that Melo's updater reads.
+#
+# Signing for updates needs, in the repository settings:
+#   - secret TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one),
+#     made with `npx tauri signer generate`;
+#   - variable MELO_UPDATER_PUBKEY, the matching public key;
+#   - optional variable MELO_UPDATER_ENDPOINT, where installed copies look for latest.json.
+#     It defaults to this repository's latest release, which only works once the repository
+#     or a releases repository is public.
+# Without them the packages still build, unsigned for updates, and can't update themselves.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Release (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-22.04
+            args: --bundles deb,rpm,appimage
+          - name: windows
+            os: windows-latest
+            args: --bundles nsis
+          - name: macos
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev patchelf
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install UI dependencies
+        working-directory: app
+        run: npm ci
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.name }}
+
+      - name: Write the updater settings
+        shell: bash
+        env:
+          PUBKEY: ${{ vars.MELO_UPDATER_PUBKEY }}
+          ENDPOINT: ${{ vars.MELO_UPDATER_ENDPOINT }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          endpoint="${ENDPOINT:-https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json}"
+          if [ -n "$PUBKEY" ] && [ "$HAS_KEY" = "true" ]; then
+            node -e 'const [k,e]=process.argv.slice(1);console.log(JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:k,endpoints:[e]}}}))' "$PUBKEY" "$endpoint" > app/src-tauri/release.conf.json
+            echo "Signed updates are on."
+          else
+            echo '{}' > app/src-tauri/release.conf.json
+            echo "::warning::No updater key is set up, so this release can't update itself."
+          fi
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          args: ${{ matrix.args }} --config src-tauri/release.conf.json
+          tagName: ${{ github.ref_name }}
+          releaseName: Melo ${{ github.ref_name }}
+          releaseBody: See the changelog for what's new.
+          releaseDraft: true
+          includeUpdaterJson: true

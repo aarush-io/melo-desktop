@@ -2,7 +2,7 @@
 
 use melo_models::{PlaybackStatus, Settings};
 use melo_player::{Player, PlayerEvent};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::media_controls;
 
@@ -29,6 +29,9 @@ fn on_event(app: &AppHandle, event: PlayerEvent) {
         PlayerEvent::State(state) => {
             media_controls::update(app, &state);
             crate::tray::update(app, state.status == PlaybackStatus::Playing);
+            if let Some(discord) = app.try_state::<crate::discord::Discord>() {
+                discord.update(&state);
+            }
             let _ = app.emit("player://state", &*state);
         }
         PlayerEvent::Queue(queue) => {

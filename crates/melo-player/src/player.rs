@@ -1,16 +1,33 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crossbeam_channel::{Receiver, Sender, select, unbounded};
 use melo_engine::{Engine, EngineEvent, Renderer, TrackSource};
-use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, Track};
+use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, SleepTimer, Track};
 use tracing::{debug, info, warn};
 
 use crate::queue::{Entry, Queue};
 
 /// Pressing previous later than this into a track starts it again instead.
 const RESTART_AFTER_MS: u64 = 3_000;
+/// A sleep timer fades the music out over this long before it pauses.
+const SLEEP_FADE: Duration = Duration::from_secs(10);
+
+/// What a sleep timer waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SleepRequest {
+    /// Pause after this long.
+    After(Duration),
+    /// Stop when the current track ends.
+    EndOfTrack,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Sleep {
+    At { deadline: Instant, wall_ms: u64 },
+    EndOfTrack,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerEvent {
@@ -71,6 +88,7 @@ struct Inner {
     /// Entries that failed to play, skipped until the queue is replaced.
     failed: HashSet<i64>,
     error: Option<String>,
+    error_id: u64,
     sink: Sink,
     preparer: Option<Arc<dyn Preparer>>,
     /// Entries being fetched now.
@@ -78,6 +96,7 @@ struct Inner {
     /// The current entry, when it waits to be fetched.
     pending: Option<Pending>,
     prepared_tx: Sender<(i64, Prepared)>,
+    sleep: Option<Sleep>,
 }
 
 impl Player {
@@ -120,11 +139,13 @@ impl Player {
             next: None,
             failed: HashSet::new(),
             error: None,
+            error_id: 0,
             sink,
             preparer: None,
             preparing: HashSet::new(),
             pending: None,
             prepared_tx,
+            sleep: None,
         }));
         let weak = Arc::downgrade(&inner);
         std::thread::Builder::new()
@@ -234,6 +255,7 @@ impl Player {
 
     pub fn play(&self) {
         let mut p = self.act();
+        p.clear_expired_sleep();
         match p.status {
             PlaybackStatus::Playing => {}
             PlaybackStatus::Paused if p.loaded.is_some() => {
@@ -352,6 +374,32 @@ impl Player {
         p.emit_state();
     }
 
+    /// Starts, replaces or (with `None`) cancels the sleep timer.
+    pub fn set_sleep_timer(&self, request: Option<SleepRequest>) {
+        let mut p = self.lock();
+        let was_end_of_track = matches!(p.sleep, Some(Sleep::EndOfTrack));
+        p.sleep = request.map(|r| match r {
+            SleepRequest::After(d) => Sleep::At {
+                deadline: Instant::now() + d,
+                wall_ms: unix_ms() + d.as_millis() as u64,
+            },
+            SleepRequest::EndOfTrack => Sleep::EndOfTrack,
+        });
+        // A cancelled fade gives the volume back at once.
+        let volume = p.volume;
+        p.engine.set_volume(volume);
+        // Stopping after this track means no next track for the engine, and back again.
+        if was_end_of_track || matches!(p.sleep, Some(Sleep::EndOfTrack)) {
+            p.next = None;
+            let decoding = p.decoding;
+            if let Some(d) = decoding {
+                p.engine.set_next(d, None);
+            }
+            p.sync_next();
+        }
+        p.emit_state();
+    }
+
     /// Turns loudness correction on or off. It applies from the next track that loads.
     pub fn set_normalize(&self, on: bool) {
         let mut p = self.lock();
@@ -389,7 +437,14 @@ impl Inner {
             queue_index: self.queue.index(),
             queue_len: self.queue.len(),
             error: self.error.clone(),
+            error_id: self.error_id,
             loading: self.pending.is_some(),
+            sleep_timer: self.sleep.map(|s| match s {
+                Sleep::At { wall_ms, .. } => SleepTimer::At {
+                    ends_at_ms: wall_ms,
+                },
+                Sleep::EndOfTrack => SleepTimer::EndOfTrack,
+            }),
         }
     }
 
@@ -494,6 +549,9 @@ impl Inner {
 
     /// The entry that should follow the one at `index`, skipping any that failed.
     fn upcoming_after(&self, index: usize) -> Option<usize> {
+        if matches!(self.sleep, Some(Sleep::EndOfTrack)) {
+            return None;
+        }
         let mut i = self.queue.auto_next_from(index)?;
         let mut tries = 0;
         while self
@@ -597,7 +655,7 @@ impl Inner {
                 warn!(%title, %message, "a track could not be fetched");
                 self.failed.insert(key);
                 if waiting.is_some() {
-                    self.error = Some(format!("Couldn't play {title}: {message}"));
+                    self.set_error(format!("Couldn't play {title}: {message}"));
                     match self.upcoming() {
                         Some(i) => {
                             self.queue.jump(i);
@@ -612,6 +670,41 @@ impl Inner {
                     self.sync_next();
                 }
             }
+        }
+    }
+
+    fn set_error(&mut self, message: String) {
+        self.error = Some(message);
+        self.error_id += 1;
+    }
+
+    /// Fades the volume in the sleep timer's last seconds and pauses when it runs out.
+    fn check_sleep(&mut self) {
+        let Some(Sleep::At { deadline, .. }) = self.sleep else {
+            return;
+        };
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            info!("sleep timer: pausing");
+            self.sleep = None;
+            self.engine.pause();
+            self.position_ms = self.engine.position_ms();
+            self.engine.set_volume(self.volume);
+            self.set_status(PlaybackStatus::Paused);
+            self.emit_state();
+        } else if left < SLEEP_FADE {
+            let share = left.as_secs_f32() / SLEEP_FADE.as_secs_f32();
+            self.engine.set_volume(self.volume * share);
+        }
+    }
+
+    /// A timer that ran out while paused has nothing left to do.
+    fn clear_expired_sleep(&mut self) {
+        if let Some(Sleep::At { deadline, .. }) = self.sleep
+            && Instant::now() >= deadline
+        {
+            self.sleep = None;
+            self.engine.set_volume(self.volume);
         }
     }
 
@@ -630,6 +723,18 @@ impl Inner {
                 let Some(pos) = self.queue.position_of(id) else {
                     return;
                 };
+                // The engine had already run on into this track when "stop after this track"
+                // was set; stop at its very start instead.
+                if matches!(self.sleep, Some(Sleep::EndOfTrack))
+                    && self.loaded.is_some_and(|l| l != id)
+                {
+                    info!("sleep timer: stopping after the track");
+                    self.sleep = None;
+                    self.queue.jump(pos);
+                    self.stop_engine();
+                    self.emit_state();
+                    return;
+                }
                 self.queue.jump(pos);
                 self.loaded = Some(id);
                 self.started = true;
@@ -649,6 +754,7 @@ impl Inner {
                 if self.loaded == Some(id) && self.status == PlaybackStatus::Playing {
                     self.position_ms = position_ms;
                     self.emit_position();
+                    self.check_sleep();
                 }
             }
             EngineEvent::Ended { id } => {
@@ -660,6 +766,17 @@ impl Inner {
                     Some(i) => {
                         self.queue.jump(i);
                         self.load_current(0, true);
+                    }
+                    None if matches!(self.sleep, Some(Sleep::EndOfTrack)) => {
+                        info!("sleep timer: stopping after the track");
+                        self.sleep = None;
+                        // Stay on the next track, so play carries on from there tomorrow.
+                        if let Some(i) = self.queue.auto_next_from(self.queue.index().unwrap_or(0))
+                        {
+                            self.queue.jump(i);
+                        }
+                        self.stop_engine();
+                        self.emit_state();
                     }
                     None => {
                         info!("reached the end of the queue");
@@ -676,7 +793,7 @@ impl Inner {
                     .unwrap_or_default();
                 warn!(%title, %message, "a track could not be played");
                 self.failed.insert(id);
-                self.error = Some(format!("Couldn't play {title}: {message}"));
+                self.set_error(format!("Couldn't play {title}: {message}"));
                 if self.loaded == Some(id) && !self.started {
                     // It never started, so the engine has nothing to run on into.
                     match self.upcoming() {
@@ -700,11 +817,17 @@ impl Inner {
             }
             EngineEvent::OutputError { message } => {
                 warn!(%message, "audio output problem");
-                self.error = Some(format!("Audio output problem: {message}"));
+                self.set_error(format!("Audio output problem: {message}"));
                 self.emit_state();
             }
         }
     }
+}
+
+fn unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 fn run_events(

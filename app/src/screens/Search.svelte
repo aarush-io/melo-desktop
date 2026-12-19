@@ -72,7 +72,8 @@
   );
 </script>
 
-<section class="search">
+<section class="search screen-stack">
+  <header class="screen-head"><h1>Search</h1></header>
   <form class="box" onsubmit={submit} role="search">
     <Icon name="search" size={20} />
     <input
@@ -151,7 +152,7 @@
   {:else if s.searched && !s.searching}
     <p class="quiet">Nothing found for “{s.searched}”.</p>
   {:else if !s.searching}
-    <div class="empty">
+    <div class="empty-state">
       <Icon name="search" size={40} />
       <h2>Search YouTube Music</h2>
       <p>Songs play in Melo's own player, with no ads.</p>
@@ -160,12 +161,6 @@
 </section>
 
 <style>
-  .search {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
   .box {
     position: relative;
     display: flex;
@@ -244,24 +239,5 @@
 
   .more {
     align-self: flex-start;
-  }
-
-  .empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-7) 0;
-    color: var(--text-muted);
-    text-align: center;
-  }
-
-  .empty h2 {
-    color: var(--text-primary);
-    font-size: var(--text-lg);
-  }
-
-  .empty p {
-    margin: 0;
   }
 </style>

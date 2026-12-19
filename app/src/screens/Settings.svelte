@@ -1,17 +1,34 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
+    checkUpdate,
     getAppInfo,
+    installUpdate,
     youtubeAccounts,
     youtubeSignIn,
     youtubeSignOut,
     youtubeUseAccount,
   } from "../lib/api";
   import { youtube } from "../lib/youtube.svelte";
-  import type { AppInfo, Settings, StreamQuality, Theme, YouTubeAccount } from "../lib/types";
+  import type {
+    AppInfo,
+    Settings,
+    StreamQuality,
+    Theme,
+    UpdateState,
+    YouTubeAccount,
+  } from "../lib/types";
 
-  let { settings, onchange }: { settings: Settings; onchange: (next: Settings) => void } =
-    $props();
+  let {
+    settings,
+    onchange,
+    onexportlogs,
+  }: {
+    settings: Settings;
+    onchange: (next: Settings) => void;
+    /** Saves the logs for a bug report. */
+    onexportlogs: () => void;
+  } = $props();
 
   let info = $state<AppInfo | null>(null);
 
@@ -26,19 +43,63 @@
     { value: "black", label: "Black" },
   ];
 
-  const qualities: { value: StreamQuality; label: string }[] = [
-    { value: "low", label: "Low" },
-    { value: "normal", label: "Normal" },
-    { value: "high", label: "High" },
+  const qualities: { value: StreamQuality; label: string; hint: string }[] = [
+    { value: "low", label: "Data saver", hint: "Opus at about 50 kbps, for metered networks" },
+    { value: "normal", label: "Normal", hint: "AAC at about 128 kbps" },
+    {
+      value: "high",
+      label: "High",
+      hint: "The best YouTube offers: Opus at about 160 kbps, or 256 kbps with Premium",
+    },
   ];
+  const qualityHint = $derived(qualities.find((q) => q.value === settings.stream_quality)?.hint ?? "");
 
-  type Toggle = "colour_from_cover" | "normalize_volume" | "close_to_tray" | "discord_presence";
-  const toggles: { key: Toggle; label: string; hint: string }[] = [
-    { key: "colour_from_cover", label: "Colour from the cover", hint: "Tint the player with the album art" },
+  type Toggle =
+    | "colour_from_cover"
+    | "normalize_volume"
+    | "close_to_tray"
+    | "discord_presence"
+    | "live_count"
+    | "check_updates";
+  type ToggleRow = { key: Toggle; label: string; hint: string };
+  const appearanceToggles: ToggleRow[] = [
+    { key: "colour_from_cover", label: "Colour from the cover", hint: "Tint Melo with the colour of the album art playing" },
+  ];
+  const playbackToggles: ToggleRow[] = [
     { key: "normalize_volume", label: "Normalize volume", hint: "Keep loudness even between tracks" },
     { key: "close_to_tray", label: "Close to tray", hint: "Keep playing when the window is closed" },
-    { key: "discord_presence", label: "Discord presence", hint: "Show what you're playing in Discord" },
   ];
+  const privacyToggles: ToggleRow[] = [
+    { key: "discord_presence", label: "Discord presence", hint: "Show what you're playing in Discord while it's open" },
+    { key: "live_count", label: "Live listener count", hint: "Count this app in Melo's live total. Sends only a random id" },
+    { key: "check_updates", label: "Look for updates", hint: "Check for a new version of Melo when it starts" },
+  ];
+
+  let updateState = $state<UpdateState | null>(null);
+  let updateBusy = $state(false);
+  let updateError = $state<string | null>(null);
+
+  async function lookForUpdate() {
+    updateBusy = true;
+    updateError = null;
+    try {
+      updateState = await checkUpdate();
+    } catch (e) {
+      updateError = String(e);
+    } finally {
+      updateBusy = false;
+    }
+  }
+
+  async function runUpdate() {
+    updateBusy = true;
+    try {
+      await installUpdate();
+    } catch (e) {
+      updateError = String(e);
+      updateBusy = false;
+    }
+  }
 
   let accounts = $state<YouTubeAccount[] | null>(null);
   let accountBusy = $state(false);
@@ -82,199 +143,182 @@
   }
 </script>
 
-<section class="settings">
-  <h1>Settings</h1>
+{#snippet toggleRows(rows: ToggleRow[])}
+  {#each rows as t (t.key)}
+    <label class="card-row">
+      <span>
+        {t.label}
+        <small>{t.hint}</small>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={settings[t.key]}
+        onchange={(e) => set(t.key, e.currentTarget.checked)}
+      />
+    </label>
+  {/each}
+{/snippet}
 
-  <h2>Appearance</h2>
-  <div class="group">
-    <div class="row">
-      <span id="theme-label">Theme</span>
-      <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
-        {#each themes as theme (theme.value)}
-          <button
-            role="radio"
-            aria-checked={settings.theme === theme.value}
-            class:selected={settings.theme === theme.value}
-            onclick={() => set("theme", theme.value)}>{theme.label}</button
-          >
-        {/each}
+<section class="settings screen-stack">
+  <header class="screen-head"><h1>Settings</h1></header>
+
+  <div>
+    <h2 class="section-title">Appearance</h2>
+    <div class="card-group">
+      <div class="card-row">
+        <span id="theme-label">Theme</span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="theme-label">
+          {#each themes as theme (theme.value)}
+            <button
+              role="radio"
+              aria-checked={settings.theme === theme.value}
+              class:selected={settings.theme === theme.value}
+              onclick={() => set("theme", theme.value)}>{theme.label}</button
+            >
+          {/each}
+        </div>
       </div>
+      {@render toggleRows(appearanceToggles)}
     </div>
   </div>
 
-  <h2>YouTube Music</h2>
-  <div class="group">
-    {#if youtube.session.signed_in}
-      {@const account = youtube.session.account}
-      <div class="row">
-        <span class="account">
-          {#if account?.photo}
-            <img src={account.photo} alt="" referrerpolicy="no-referrer" />
-          {/if}
-          <span>
-            {account?.name ?? "Signed in"}
-            {#if account?.handle}<small>{account.handle}</small>{/if}
-          </span>
-        </span>
-        <span class="buttons">
-          <button class="secondary" disabled={accountBusy} onclick={showAccounts}>Switch account</button>
-          <button class="secondary" disabled={accountBusy} onclick={signOut}>Sign out</button>
-        </span>
-      </div>
-      {#if accounts}
-        {#each accounts as a (`${a.auth_user}:${a.page_id ?? ""}`)}
-          <div class="row">
-            <span class="account">
-              {#if a.photo}<img src={a.photo} alt="" referrerpolicy="no-referrer" />{/if}
-              <span>
-                {a.name}
-                {#if a.handle}<small>{a.handle}</small>{/if}
-              </span>
-            </span>
-            {#if a.selected}
-              <span class="quiet">In use</span>
-            {:else}
-              <button class="secondary" disabled={accountBusy} onclick={() => useAccount(a)}>Use</button>
+  <div>
+    <h2 class="section-title">YouTube Music</h2>
+    <div class="card-group">
+      {#if youtube.session.signed_in}
+        {@const account = youtube.session.account}
+        <div class="card-row">
+          <span class="account">
+            {#if account?.photo}
+              <img src={account.photo} alt="" referrerpolicy="no-referrer" />
             {/if}
-          </div>
-        {:else}
-          <div class="row"><span class="quiet">No other accounts on this sign-in.</span></div>
-        {/each}
+            <span>
+              {account?.name ?? "Signed in"}
+              {#if account?.handle}<small>{account.handle}</small>{/if}
+            </span>
+          </span>
+          <span class="buttons">
+            <button class="secondary" disabled={accountBusy} onclick={showAccounts}>Switch account</button>
+            <button class="secondary" disabled={accountBusy} onclick={signOut}>Sign out</button>
+          </span>
+        </div>
+        {#if accounts}
+          {#each accounts as a (`${a.auth_user}:${a.page_id ?? ""}`)}
+            <div class="card-row">
+              <span class="account">
+                {#if a.photo}<img src={a.photo} alt="" referrerpolicy="no-referrer" />{/if}
+                <span>
+                  {a.name}
+                  {#if a.handle}<small>{a.handle}</small>{/if}
+                </span>
+              </span>
+              {#if a.selected}
+                <span class="quiet">In use</span>
+              {:else}
+                <button class="secondary" disabled={accountBusy} onclick={() => useAccount(a)}>Use</button>
+              {/if}
+            </div>
+          {:else}
+            <div class="card-row"><span class="quiet">No other accounts on this sign-in.</span></div>
+          {/each}
+        {/if}
+      {:else}
+        <div class="card-row">
+          <span>
+            Not signed in
+            <small>Sign in to see your library and your own picks on Home</small>
+          </span>
+          <button class="primary" disabled={accountBusy} onclick={signIn}>Sign in</button>
+        </div>
       {/if}
-    {:else}
-      <div class="row">
-        <span>
-          Not signed in
-          <small>Sign in to see your library and your own picks on Home</small>
-        </span>
-        <button class="primary" disabled={accountBusy} onclick={signIn}>Sign in</button>
-      </div>
-    {/if}
+    </div>
+    {#if accountError}<p class="error-box below" role="alert">{accountError}</p>{/if}
   </div>
-  {#if accountError}<p class="error-box" role="alert">{accountError}</p>{/if}
 
-  <h2>Playback</h2>
-  <div class="group">
-    <label class="row">
-      <span>Streaming quality</span>
-      <select
-        value={settings.stream_quality}
-        onchange={(e) => set("stream_quality", e.currentTarget.value as StreamQuality)}
-      >
-        {#each qualities as q (q.value)}
-          <option value={q.value}>{q.label}</option>
-        {/each}
-      </select>
-    </label>
-    {#each toggles as t (t.key)}
-      <label class="row">
+  <div>
+    <h2 class="section-title">Playback</h2>
+    <div class="card-group">
+      <label class="card-row">
         <span>
-          {t.label}
-          <small>{t.hint}</small>
+          Streaming quality
+          <small>{qualityHint}</small>
         </span>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={settings[t.key]}
-          onchange={(e) => set(t.key, e.currentTarget.checked)}
-        />
+        <select
+          value={settings.stream_quality}
+          onchange={(e) => set("stream_quality", e.currentTarget.value as StreamQuality)}
+        >
+          {#each qualities as q (q.value)}
+            <option value={q.value}>{q.label}</option>
+          {/each}
+        </select>
       </label>
-    {/each}
+      {@render toggleRows(playbackToggles)}
+    </div>
   </div>
 
-  {#if info}
-    <h2>About</h2>
-    <dl class="group about">
-      <dt>Version</dt>
-      <dd>{info.version}</dd>
-      <dt>Database schema</dt>
-      <dd>{info.schema_version}</dd>
-      <dt>Data folder</dt>
-      <dd><code>{info.data_dir}</code></dd>
-      <dt>Logs</dt>
-      <dd><code>{info.log_dir}</code></dd>
-    </dl>
-  {/if}
+  <div>
+    <h2 class="section-title">Sharing and updates</h2>
+    <div class="card-group">
+      {@render toggleRows(privacyToggles)}
+    </div>
+  </div>
+
+  <div>
+    <h2 class="section-title">About</h2>
+    <div class="card-group">
+      {#if info}
+        <div class="card-row">
+          <span>Version</span>
+          <span class="value">{info.version}</span>
+        </div>
+      {/if}
+      <div class="card-row">
+        <span>
+          Updates
+          <small>
+            {#if updateState && !updateState.configured}
+              This build can't update itself. Get new versions from the releases page.
+            {:else if updateState?.available}
+              Melo {updateState.available.version} is ready to install.
+            {:else if updateState}
+              Melo is up to date.
+            {:else}
+              See whether a newer Melo is out.
+            {/if}
+          </small>
+        </span>
+        {#if updateState?.available}
+          <button class="primary" disabled={updateBusy} onclick={runUpdate}>Install and restart</button>
+        {:else}
+          <button class="secondary" disabled={updateBusy} onclick={lookForUpdate}>Check for updates</button>
+        {/if}
+      </div>
+      <div class="card-row">
+        <span>
+          Logs
+          <small>Save Melo's logs and any crash reports to send with a bug report</small>
+        </span>
+        <button class="secondary" onclick={onexportlogs}>Export logs</button>
+      </div>
+      {#if info}
+        <div class="card-row">
+          <span>Data folder</span>
+          <code class="value">{info.data_dir}</code>
+        </div>
+        <div class="card-row">
+          <span>Database schema</span>
+          <span class="value">{info.schema_version}</span>
+        </div>
+      {/if}
+    </div>
+    {#if updateError}<p class="error-box below" role="alert">{updateError}</p>{/if}
+  </div>
 </section>
 
 <style>
   .settings {
     max-width: 720px;
-  }
-
-  h1 {
-    font-size: var(--text-2xl);
-    margin-bottom: var(--space-5);
-  }
-
-  h2 {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    margin: var(--space-5) 0 var(--space-2);
-  }
-
-  .group {
-    background: var(--surface-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
-    margin: 0;
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .row:last-child {
-    border-bottom: none;
-  }
-
-  small {
-    display: block;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-
-  select {
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: var(--space-1) var(--space-2);
-  }
-
-  input[type="checkbox"] {
-    accent-color: var(--accent);
-    width: 18px;
-    height: 18px;
-  }
-
-  .segmented {
-    display: inline-flex;
-    background: var(--surface-2);
-    border-radius: var(--radius-pill);
-    padding: 2px;
-  }
-
-  .segmented button {
-    border: none;
-    background: transparent;
-    padding: var(--space-1) var(--space-3);
-    border-radius: var(--radius-pill);
-    cursor: pointer;
-    color: var(--text-secondary);
-  }
-
-  .segmented button.selected {
-    background: var(--accent);
-    color: var(--on-accent);
   }
 
   .account {
@@ -296,23 +340,13 @@
     gap: var(--space-2);
   }
 
-  .error-box {
+  .below {
     margin-top: var(--space-2);
   }
 
-  .about {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: var(--space-2) var(--space-4);
-    padding: var(--space-4);
-  }
-
-  dt {
+  .value {
     color: var(--text-secondary);
-  }
-
-  dd {
-    margin: 0;
+    text-align: right;
     overflow-wrap: anywhere;
   }
 

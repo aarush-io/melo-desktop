@@ -141,10 +141,25 @@ pub struct AudioFormat {
 }
 
 impl AudioFormat {
-    /// AAC in MP4, which Melo's engine decodes. YouTube's Opus streams need an Opus decoder
-    /// the engine doesn't have yet.
+    /// Opus in WebM (YouTube's best streams, from about 50 to 256 kbps) or plain (LC) AAC in
+    /// MP4, both of which Melo's engine decodes. HE-AAC (`mp4a.40.5`, as in the 48 kbps AAC
+    /// stream) needs a decoder the engine doesn't have.
     pub fn is_playable(&self) -> bool {
-        self.mime_type.starts_with("audio/mp4") && self.mime_type.contains("mp4a")
+        self.is_opus()
+            || (self.mime_type.starts_with("audio/mp4") && self.mime_type.contains("mp4a.40.2"))
+    }
+
+    pub fn is_opus(&self) -> bool {
+        self.mime_type.starts_with("audio/webm") && self.mime_type.contains("opus")
+    }
+
+    /// The file extension the stream is saved with.
+    pub fn extension(&self) -> &'static str {
+        if self.mime_type.starts_with("audio/webm") {
+            "webm"
+        } else {
+            "m4a"
+        }
     }
 }
 
@@ -155,16 +170,40 @@ pub struct PlayerInfo {
     /// How much louder than YouTube's reference level the song is, in dB.
     pub loudness_db: Option<f32>,
     pub duration_ms: Option<u64>,
+    /// Every audio stream the reply listed, usable or not, such as "251 audio/webm (no
+    /// address)", for the log when none can be played.
+    pub offered: Vec<String>,
+    /// The reply only offers YouTube's own streaming protocol (SABR) for some streams.
+    pub sabr: bool,
+}
+
+impl PlayerInfo {
+    /// The error for a reply with no stream Melo can play, saying why in the log's terms.
+    pub fn no_stream(&self, client: &str) -> Error {
+        if self.offered.is_empty() {
+            if self.sabr {
+                return Error::NoStream(format!(
+                    "{client} only offered YouTube's own streaming protocol, which Melo can't read yet"
+                ));
+            }
+            return Error::NoStream(format!("{client} offered no audio at all"));
+        }
+        Error::NoStream(format!(
+            "{client} offered no audio Melo can play (it offered {})",
+            self.offered.join(", ")
+        ))
+    }
 }
 
 /// How good a stream to pick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quality {
-    /// About 48 kbps.
+    /// Data saver: the smallest stream, usually Opus at about 50 kbps (itag 249).
     Low,
-    /// About 128 kbps.
+    /// About 128 kbps: AAC (itag 140), or the closest stream to it.
     Normal,
-    /// The best YouTube offers this account; 128 kbps without Premium.
+    /// The best YouTube offers this account: Opus at about 160 kbps (itag 251), or 256 kbps
+    /// Opus or AAC with Premium (itags 774 and 141).
     High,
 }
 
@@ -277,11 +316,38 @@ pub fn parse_player(root: &Value) -> Result<PlayerInfo> {
         .as_str()
         .and_then(|s| s.parse::<u64>().ok())
         .map(|s| s * 1000);
+    let offered = streaming["adaptiveFormats"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(streaming["formats"].as_array().into_iter().flatten())
+        .filter_map(describe_format)
+        .collect();
     Ok(PlayerInfo {
         formats,
         loudness_db,
         duration_ms,
+        offered,
+        sabr: streaming["serverAbrStreamingUrl"].is_string(),
     })
+}
+
+/// One audio stream of a reply in a few words, for the log.
+fn describe_format(f: &Value) -> Option<String> {
+    let mime_type = f["mimeType"].as_str()?;
+    if !mime_type.starts_with("audio/") && !mime_type.contains("mp4a") {
+        return None;
+    }
+    let mime = mime_type.split(';').next().unwrap_or(mime_type);
+    let address = if f["url"].is_string() {
+        ""
+    } else if f["signatureCipher"].is_string() || f["cipher"].is_string() {
+        " (scrambled)"
+    } else {
+        " (no address)"
+    };
+    let itag = f["itag"].as_u64().unwrap_or(0);
+    Some(format!("{itag} {mime}{address}"))
 }
 
 fn parse_format(f: &Value) -> Option<AudioFormat> {
@@ -289,12 +355,18 @@ fn parse_format(f: &Value) -> Option<AudioFormat> {
     if !mime_type.starts_with("audio/") {
         return None;
     }
+    read_format(f, mime_type)
+}
+
+fn read_format(f: &Value, mime_type: &str) -> Option<AudioFormat> {
     // A `signatureCipher` instead of a `url` means a scrambled address, which only works
     // once the signature in it is undone with the player script.
     let (url, scrambled) = match f["url"].as_str() {
         Some(url) => (url.to_string(), None),
         None => {
-            let cipher = f["signatureCipher"].as_str()?;
+            let cipher = f["signatureCipher"]
+                .as_str()
+                .or_else(|| f["cipher"].as_str())?;
             let field = |name: &str| {
                 cipher
                     .split('&')
@@ -497,18 +569,35 @@ mod tests {
     }
 
     #[test]
-    fn quality_picks_from_the_aac_streams_only() {
+    fn quality_skips_he_aac_and_takes_the_best_stream() {
         let info = parse_player(&response(vec![
             format(139, "audio/mp4; codecs=\"mp4a.40.5\"", 49_000),
             format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000),
             format(141, "audio/mp4; codecs=\"mp4a.40.2\"", 260_000),
-            format(251, "audio/webm; codecs=\"opus\"", 300_000),
+            format(251, "audio/webm; codecs=\"opus\"", 150_000),
         ]))
         .unwrap();
         let pick = |q| choose(&info.formats, q).map(|f| f.itag);
         assert_eq!(pick(Quality::High), Some(141));
         assert_eq!(pick(Quality::Normal), Some(140));
-        assert_eq!(pick(Quality::Low), Some(139));
+        // 139 is HE-AAC, which the engine can't decode, so Low takes the smallest plain AAC.
+        assert_eq!(pick(Quality::Low), Some(140));
+    }
+
+    #[test]
+    fn opus_streams_are_used_for_the_best_and_the_smallest() {
+        let info = parse_player(&response(vec![
+            format(139, "audio/mp4; codecs=\"mp4a.40.5\"", 49_000),
+            format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000),
+            format(249, "audio/webm; codecs=\"opus\"", 55_000),
+            format(250, "audio/webm; codecs=\"opus\"", 72_000),
+            format(251, "audio/webm; codecs=\"opus\"", 141_000),
+        ]))
+        .unwrap();
+        let pick = |q| choose(&info.formats, q).map(|f| (f.itag, f.extension()));
+        assert_eq!(pick(Quality::High), Some((251, "webm")));
+        assert_eq!(pick(Quality::Normal), Some((140, "m4a")));
+        assert_eq!(pick(Quality::Low), Some((249, "webm")));
     }
 
     #[test]
@@ -554,12 +643,39 @@ mod tests {
 
     #[test]
     fn nothing_playable_means_no_choice() {
-        let info = parse_player(&response(vec![format(
-            251,
-            "audio/webm; codecs=\"opus\"",
-            140_000,
-        )]))
+        let info = parse_player(&response(vec![
+            format(139, "audio/mp4; codecs=\"mp4a.40.5\"", 49_000),
+            format(171, "audio/webm; codecs=\"vorbis\"", 128_000),
+        ]))
         .unwrap();
         assert_eq!(choose(&info.formats, Quality::High), None);
+    }
+
+    #[test]
+    fn a_reply_without_aac_says_what_it_offered() {
+        let mut bare = format(251, "audio/webm; codecs=\"opus\"", 140_000);
+        bare.as_object_mut().unwrap().remove("url");
+        let mut root = response(vec![bare]);
+        root["streamingData"]["serverAbrStreamingUrl"] = json!("https://example.invalid/sabr");
+        let info = parse_player(&root).unwrap();
+        assert!(info.sabr);
+        assert!(choose(&info.formats, Quality::High).is_none());
+        assert_eq!(
+            info.no_stream("TVHTML5").to_string(),
+            "YouTube didn't offer a stream Melo can play (TVHTML5 offered no audio Melo can \
+             play (it offered 251 audio/webm (no address)))"
+        );
+
+        let empty = parse_player(&json!({
+            "playabilityStatus": { "status": "OK" },
+            "streamingData": { "serverAbrStreamingUrl": "https://example.invalid/sabr" },
+        }))
+        .unwrap();
+        assert!(
+            empty
+                .no_stream("TVHTML5")
+                .to_string()
+                .contains("own streaming protocol")
+        );
     }
 }

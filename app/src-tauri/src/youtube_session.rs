@@ -206,9 +206,16 @@ pub fn open_sign_in(app: &AppHandle) -> tauri::Result<()> {
     let url: Url = SIGN_IN_URL
         .parse()
         .map_err(|_| tauri::Error::InvalidWebviewUrl("sign-in"))?;
-    WebviewWindowBuilder::new(app, SIGN_IN_WINDOW, WebviewUrl::External(url))
+    let mut builder = WebviewWindowBuilder::new(app, SIGN_IN_WINDOW, WebviewUrl::External(url))
         .title("Sign in to YouTube Music")
         .inner_size(480.0, 720.0)
+        .center();
+    // Owned by the main window, so it stays in front of it when the main window is clicked,
+    // and minimizes with it.
+    if let Some(main) = app.get_webview_window("main") {
+        builder = builder.parent(&main)?;
+    }
+    builder
         .user_agent(BROWSER_USER_AGENT)
         .on_navigation(|url| url.scheme() == "https")
         .on_page_load(|window, payload| {

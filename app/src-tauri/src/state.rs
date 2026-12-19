@@ -55,3 +55,14 @@ impl AppState {
         })
     }
 }
+
+impl AppState {
+    /// The saved settings, or the defaults if the database can't be read.
+    pub fn settings(&self) -> melo_models::Settings {
+        self.db
+            .lock()
+            .ok()
+            .and_then(|db| db.settings().ok())
+            .unwrap_or_default()
+    }
+}

@@ -2,11 +2,25 @@
   import { player } from "../lib/api";
   import { duration } from "../lib/format";
   import { playerStore } from "../lib/player.svelte";
-  import type { Repeat } from "../lib/types";
+  import type { Panel, Repeat } from "../lib/types";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
+  import SleepTimerMenu from "./SleepTimerMenu.svelte";
 
-  let { queueOpen, ontogglequeue }: { queueOpen: boolean; ontogglequeue: () => void } = $props();
+  let {
+    panel,
+    onpanel,
+    onexpand,
+    stage = false,
+  }: {
+    panel: Panel | null;
+    /** The full-screen view is open: the cover button closes it. */
+    stage?: boolean;
+    /** Opens a side panel, or closes it if it is the one open. */
+    onpanel: (panel: Panel) => void;
+    /** Opens the full-screen view of the song playing, or closes it. */
+    onexpand: () => void;
+  } = $props();
 
   const s = $derived(playerStore.state);
   const track = $derived(s.track);
@@ -54,7 +68,16 @@
 <footer class="player" aria-label="Player">
   <div class="now">
     {#if track}
-      <Cover art={track.art} url={track.art_url} size={52} label={track.album ?? ""} />
+      <button
+        class="art"
+        class:open={stage}
+        title={stage ? "Close full screen (Esc)" : "Show the song full screen"}
+        aria-pressed={stage}
+        onclick={onexpand}
+      >
+        <Cover art={track.art} url={track.art_url} size={52} label={track.album ?? ""} />
+        <span class="art-expand"><Icon name={stage ? "collapse" : "expand"} size={18} /></span>
+      </button>
       <div class="meta">
         <span class="title" title={track.title}>{track.title}</span>
         <span class="artist" title={track.artist}>{track.artist}</span>
@@ -133,12 +156,20 @@
       oninput={() => player.setVolume(volume, false)}
       onchange={() => player.setVolume(volume, true)}
     />
+    <SleepTimerMenu />
     <button
       class="icon small"
-      class:on={queueOpen}
-      aria-pressed={queueOpen}
+      class:on={panel === "lyrics"}
+      aria-pressed={panel === "lyrics"}
+      title="Lyrics"
+      onclick={() => onpanel("lyrics")}><Icon name="lyrics" size={18} /></button
+    >
+    <button
+      class="icon small"
+      class:on={panel === "queue"}
+      aria-pressed={panel === "queue"}
       title="Queue"
-      onclick={ontogglequeue}><Icon name="queue" size={18} /></button
+      onclick={() => onpanel("queue")}><Icon name="queue" size={18} /></button
     >
   </div>
 </footer>
@@ -160,6 +191,31 @@
     align-items: center;
     gap: var(--space-3);
     min-width: 0;
+  }
+
+  .art {
+    position: relative;
+    flex: none;
+    padding: 0;
+    border-radius: var(--radius-sm);
+  }
+
+  .art-expand {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-sm);
+    background: rgb(0 0 0 / 45%);
+    color: #fff;
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  .art:hover .art-expand,
+  .art:focus-visible .art-expand,
+  .art.open .art-expand {
+    opacity: 1;
   }
 
   .meta {

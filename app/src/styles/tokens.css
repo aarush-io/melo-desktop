@@ -41,6 +41,8 @@
   /* Layout */
   --sidebar-width: 232px;
   --player-height: 84px;
+  --panel-width: 340px;
+  --detail-art: 200px;
 
   /* Motion */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -49,10 +51,14 @@
   --duration-normal: 220ms;
   --duration-slow: 400ms;
 
-  /* Accent; later replaced at runtime by the colour from the cover. */
+  /* Accent; replaced at runtime by the colour from the cover when that setting is on. */
   --accent: #7c5cff;
   --accent-strong: #6544f2;
   --on-accent: #ffffff;
+
+  /* Status colours, for errors and warnings. */
+  --danger: #e5484d;
+  --warning: #f5a524;
 }
 
 :root,

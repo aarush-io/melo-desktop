@@ -1,11 +1,35 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Icon, { type IconName } from "./components/Icon.svelte";
+  import LyricsPanel from "./components/LyricsPanel.svelte";
+  import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
   import QueuePanel from "./components/QueuePanel.svelte";
-  import { getSettings, player, saveSettings } from "./lib/api";
+  import { setAccent } from "./lib/accent";
+  import {
+    coverColour,
+    crashReport,
+    dismissCrash,
+    exportLogs,
+    getSettings,
+    installUpdate,
+    onLink,
+    onUpdate,
+    player,
+    saveSettings,
+    youtubePlayId,
+  } from "./lib/api";
   import { playerStore } from "./lib/player.svelte";
+  import { searchStore } from "./lib/search.svelte";
   import { applyTheme } from "./lib/theme";
-  import { defaultSettings, type Settings } from "./lib/types";
+  import {
+    defaultSettings,
+    type CrashInfo,
+    type MeloLink,
+    type Panel,
+    type Settings,
+    type UpdateInfo,
+  } from "./lib/types";
   import Library from "./screens/Library.svelte";
   import Home from "./screens/Home.svelte";
   import Search from "./screens/Search.svelte";
@@ -15,11 +39,11 @@
 
   type Screen = "home" | "search" | "library" | "settings";
 
-  const nav: { id: Screen; label: string }[] = [
-    { id: "home", label: "Home" },
-    { id: "search", label: "Search" },
-    { id: "library", label: "Library" },
-    { id: "settings", label: "Settings" },
+  const nav: { id: Screen; label: string; icon: IconName }[] = [
+    { id: "home", label: "Home", icon: "home" },
+    { id: "search", label: "Search", icon: "search" },
+    { id: "library", label: "Library", icon: "library" },
+    { id: "settings", label: "Settings", icon: "settings" },
   ];
 
   let screen = $state<Screen>("home");
@@ -48,25 +72,136 @@
     void youtube.pages.length;
     content?.scrollTo({ top: 0 });
   });
-  let queueOpen = $state(false);
-  let dismissedError = $state<string | null>(null);
+
+  let panel = $state<Panel | null>(null);
+  let stage = $state(false);
+  function togglePanel(which: Panel) {
+    panel = panel === which ? null : which;
+  }
+
+  /** The player error last dismissed, by number: a repeat of the same message still shows. */
+  let dismissedError = $state(0);
   const playerError = $derived(
-    playerStore.state.error && playerStore.state.error !== dismissedError
+    playerStore.state.error && playerStore.state.error_id > dismissedError
       ? playerStore.state.error
       : null,
   );
   let settings = $state<Settings>({ ...defaultSettings });
   let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
+  let crash = $state<CrashInfo | null>(null);
+
+  /** Clears the passing messages: they belong to the screen they came up on. */
+  function clearMessages() {
+    notice = null;
+    error = null;
+    youtube.error = null;
+    dismissedError = playerStore.state.error_id;
+  }
+
+  // Passing messages go away on their own after a while, and when you move to another screen,
+  // so they never pile up.
+  $effect(() => {
+    void screen;
+    void openPage;
+    return () => clearMessages();
+  });
+  function expire(clear: () => void, ms: number) {
+    const timer = setTimeout(clear, ms);
+    return () => clearTimeout(timer);
+  }
+  $effect(() => (notice ? expire(() => (notice = null), 8000) : undefined));
+  $effect(() => (error ? expire(() => (error = null), 12000) : undefined));
+  $effect(() => (youtube.error ? expire(() => (youtube.error = null), 12000) : undefined));
+  $effect(() => {
+    const shown = playerError ? playerStore.state.error_id : 0;
+    return shown ? expire(() => (dismissedError = shown), 12000) : undefined;
+  });
+  let update = $state<UpdateInfo | null>(null);
+  let updating = $state(false);
 
   $effect(() => applyTheme(settings.theme));
+
+  // The accent follows the cover playing, when that setting is on.
+  const art = $derived(playerStore.state.track?.art ?? null);
+  $effect(() => {
+    if (!settings.colour_from_cover) {
+      setAccent(null);
+      return;
+    }
+    if (!art) return;
+    let stale = false;
+    coverColour(art)
+      .then((hex) => {
+        if (!stale && hex) setAccent(hex);
+      })
+      .catch(() => {});
+    return () => (stale = true);
+  });
+  // Nothing playing means no cover to follow.
+  $effect(() => {
+    if (!playerStore.state.track) setAccent(null);
+  });
 
   onMount(() => {
     getSettings()
       .then((s) => (settings = s))
       .catch((e) => (error = `Could not load settings: ${String(e)}`));
-    const disconnect = Promise.all([playerStore.connect(), youtube.connect()]);
+    crashReport()
+      .then((c) => (crash = c))
+      .catch(() => {});
+    const disconnect = Promise.all([
+      playerStore.connect(),
+      youtube.connect(),
+      onLink(openLink).then((u) => () => u()),
+      onUpdate((u) => (update = u)).then((u) => () => u()),
+    ]);
     return () => void disconnect.then((ds) => ds.forEach((d) => d()));
   });
+
+  function openLink(link: MeloLink) {
+    stage = false;
+    switch (link.kind) {
+      case "search":
+        openSearch();
+        void searchStore.search(link.query);
+        break;
+      case "browse":
+        youtube.open({ browse_id: link.browse_id, params: null });
+        break;
+      case "play":
+        youtubePlayId(link.video_id).catch((e) => (error = `Could not play the link: ${String(e)}`));
+        break;
+      case "together":
+        notice = `This is an invite to Melo Together room ${link.code}. Rooms open from the Together screen.`;
+        break;
+    }
+  }
+
+  async function sendLogs() {
+    try {
+      const saved = await exportLogs();
+      if (saved) notice = `Logs saved to ${saved}. Send that file with your report.`;
+      if (saved && crash) await closeCrash();
+    } catch (e) {
+      error = `Could not export the logs: ${String(e)}`;
+    }
+  }
+
+  async function closeCrash() {
+    if (crash) await dismissCrash(crash.at).catch(() => {});
+    crash = null;
+  }
+
+  async function runUpdate() {
+    updating = true;
+    try {
+      await installUpdate();
+    } catch (e) {
+      error = String(e);
+      updating = false;
+    }
+  }
 
   // Whether the last thing the user did was point and click, as opposed to using the keyboard.
   let pointing = false;
@@ -77,6 +212,7 @@
     // Ctrl+F (Cmd+F on macOS) searches from anywhere.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
       e.preventDefault();
+      stage = false;
       openSearch();
       return;
     }
@@ -86,7 +222,18 @@
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "/") {
       e.preventDefault();
+      stage = false;
       openSearch();
+      return;
+    }
+    if (e.key === "l" || e.key === "L") {
+      e.preventDefault();
+      togglePanel("lyrics");
+      return;
+    }
+    if (e.key === "q" || e.key === "Q") {
+      e.preventDefault();
+      togglePanel("queue");
       return;
     }
     // A button reached with the keyboard keeps Space for itself; one that was just clicked
@@ -99,7 +246,7 @@
     }
   }
 
-  async function update(next: Settings) {
+  async function updateSettings(next: Settings) {
     const previous = settings;
     settings = next;
     try {
@@ -114,7 +261,7 @@
 
 <svelte:window {onkeydown} onpointerdown={() => (pointing = true)} />
 
-<div class="shell" class:with-queue={queueOpen}>
+<div class="shell" class:with-panel={panel !== null}>
   <nav class="sidebar" aria-label="Main">
     <div class="brand">Melo</div>
     {#each nav as item (item.id)}
@@ -122,51 +269,96 @@
         class="nav-item"
         class:active={screen === item.id}
         aria-current={screen === item.id && !openPage ? "page" : undefined}
-        onclick={() => (item.id === "search" ? openSearch() : go(item.id))}
+        onclick={() => {
+          stage = false;
+          if (item.id === "search") openSearch();
+          else go(item.id);
+        }}
       >
+        <Icon name={item.icon} size={20} />
         {item.label}
       </button>
     {/each}
   </nav>
 
   <main class="content" bind:this={content}>
-    {#if error}
-      <p class="error" role="alert">{error}</p>
-    {/if}
-    {#if playerError}
-      <p class="error" role="alert">
-        {playerError}
-        <button class="dismiss" onclick={() => (dismissedError = playerError)}>Dismiss</button>
-      </p>
-    {/if}
-    {#if youtube.error}
-      <p class="error" role="alert">
-        {youtube.error}
-        <button class="dismiss" onclick={() => (youtube.error = null)}>Dismiss</button>
-      </p>
-    {/if}
     <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
     {#if openPage}
       <YouTubePage browse={openPage} {backLabel} />
     {/if}
     <div class="screen" hidden={openPage !== null}>
-    {#if screen === "settings"}
-      <SettingsScreen {settings} onchange={update} />
-    {:else if screen === "library"}
-      <Library />
-    {:else if screen === "search"}
-      <Search focus={searchFocus} />
-    {:else}
-      <Home />
-    {/if}
+      {#if screen === "settings"}
+        <SettingsScreen {settings} onchange={updateSettings} onexportlogs={sendLogs} />
+      {:else if screen === "library"}
+        <Library />
+      {:else if screen === "search"}
+        <Search focus={searchFocus} />
+      {:else}
+        <Home />
+      {/if}
     </div>
   </main>
 
-  {#if queueOpen}
-    <QueuePanel onclose={() => (queueOpen = false)} />
+  {#if panel === "queue"}
+    <QueuePanel onclose={() => (panel = null)} />
+  {:else if panel === "lyrics"}
+    <LyricsPanel
+      onclose={() => (panel = null)}
+      onexpand={() => {
+        panel = null;
+        stage = true;
+      }}
+    />
   {/if}
 
-  <PlayerBar {queueOpen} ontogglequeue={() => (queueOpen = !queueOpen)} />
+  {#if stage}
+    <NowPlaying onclose={() => (stage = false)} />
+  {/if}
+
+    <div class="notices" aria-live="polite">
+    {#if crash}
+      <div class="error-box" role="alert">
+        <span class="grow">Melo closed unexpectedly last time. Exporting the logs helps find out why.</span>
+        <button class="secondary" onclick={sendLogs}>Export logs</button>
+        <button class="text-button" onclick={closeCrash}>Dismiss</button>
+      </div>
+    {/if}
+    {#if update}
+      <div class="notice-box" role="status">
+        <span class="grow">Melo {update.version} is ready to install.</span>
+        <button class="primary" disabled={updating} onclick={runUpdate}
+          >{updating ? "Installing" : "Install and restart"}</button
+        >
+        <button class="text-button" onclick={() => (update = null)}>Later</button>
+      </div>
+    {/if}
+    {#if notice}
+      <div class="notice-box" role="status">
+        <span class="grow">{notice}</span>
+        <button class="text-button" onclick={() => (notice = null)}>Dismiss</button>
+      </div>
+    {/if}
+    {#if error}
+      <div class="error-box" role="alert">
+        <span class="grow">{error}</span>
+        <button class="text-button" onclick={() => (error = null)}>Dismiss</button>
+      </div>
+    {/if}
+    {#if playerError}
+      <div class="error-box" role="alert">
+        <span class="grow">{playerError}</span>
+        <button class="text-button" onclick={() => (dismissedError = playerStore.state.error_id)}>Dismiss</button>
+      </div>
+    {/if}
+    {#if youtube.error}
+      <div class="error-box" role="alert">
+        <span class="grow">{youtube.error}</span>
+        <button class="text-button" onclick={() => (youtube.error = null)}>Dismiss</button>
+      </div>
+    {/if}
+  </div>
+
+  <PlayerBar {panel} {stage} onpanel={togglePanel} onexpand={() => (stage = !stage)} />
 </div>
 
 <style>
@@ -180,10 +372,10 @@
     height: 100%;
   }
 
-  .shell.with-queue {
-    grid-template-columns: var(--sidebar-width) 1fr 340px;
+  .shell.with-panel {
+    grid-template-columns: var(--sidebar-width) 1fr var(--panel-width);
     grid-template-areas:
-      "sidebar content queue"
+      "sidebar content panel"
       "player player player";
   }
 
@@ -204,6 +396,9 @@
   }
 
   .nav-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
     text-align: left;
     padding: var(--space-2) var(--space-3);
     border: none;
@@ -225,26 +420,49 @@
     color: var(--text-primary);
   }
 
+  .nav-item.active :global(svg) {
+    color: var(--accent);
+  }
+
   .content {
     grid-area: content;
     overflow-y: auto;
     padding: var(--space-6);
   }
 
-  .error {
+  /* Messages float above the page, bottom right, so they never push it down under the
+     pointer. */
+  .notices {
+    position: fixed;
+    right: var(--space-5);
+    bottom: calc(var(--player-height) + var(--space-4));
+    z-index: 40;
     display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, #e5484d 15%, transparent);
-    margin: 0 0 var(--space-4);
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(440px, calc(100vw - var(--sidebar-width) - var(--space-7)));
+    pointer-events: none;
   }
-  .dismiss {
-    margin-left: auto;
-    border: none;
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
+
+  .notices > :global(*) {
+    pointer-events: auto;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
+    animation: toast-in var(--duration-normal) var(--ease-emphasized);
+  }
+
+  /* Solid, so the page under them doesn't show through. */
+  .notices > :global(.error-box) {
+    background: color-mix(in srgb, var(--danger) 18%, var(--surface-1));
+  }
+
+  .notices > :global(.notice-box) {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
+  }
+
+  @keyframes toast-in {
+    from {
+      transform: translateY(8px);
+      opacity: 0;
+    }
   }
 </style>

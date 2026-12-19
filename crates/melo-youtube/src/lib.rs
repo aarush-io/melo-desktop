@@ -18,8 +18,8 @@ pub mod stream;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
 use melo_models::{
@@ -85,7 +85,15 @@ pub struct YouTube {
     audio_dir: PathBuf,
     /// The cache is trimmed back to this after each download.
     cache_limit: u64,
+    /// Says whether a downloaded file actually plays: see [`YouTube::set_playable_check`].
+    playable: OnceLock<PlayableCheck>,
 }
+
+/// What a saved song can be called: AAC in MP4, or Opus in WebM.
+const AUDIO_EXTENSIONS: [&str; 2] = ["m4a", "webm"];
+
+/// Opens a downloaded file the way the player will, and says why it can't play it.
+pub type PlayableCheck = Box<dyn Fn(&Path) -> std::result::Result<(), String> + Send + Sync>;
 
 impl YouTube {
     /// `audio_dir` is where downloaded songs are kept, up to `cache_limit` bytes.
@@ -97,7 +105,29 @@ impl YouTube {
             auth: Mutex::new(None),
             audio_dir,
             cache_limit,
+            playable: OnceLock::new(),
         }
+    }
+
+    /// Sets the check run on every song before it's handed over. A stream YouTube labels as
+    /// plain AAC can still turn out to be one the engine can't decode; with this, such a file
+    /// is deleted and the next client, or another version of the song, is tried instead of
+    /// the song failing (and failing again from the cache every time after).
+    pub fn set_playable_check(&self, check: PlayableCheck) {
+        let _ = self.playable.set(check);
+    }
+
+    /// Runs the playable check on a file just saved or found in the cache. A file that fails
+    /// it is deleted.
+    fn verify(&self, path: &Path) -> Result<()> {
+        let Some(check) = self.playable.get() else {
+            return Ok(());
+        };
+        check(path).map_err(|reason| {
+            let _ = fs::remove_file(path);
+            let _ = fs::remove_file(path.with_extension("json"));
+            Error::NoStream(format!("the stream it gave won't decode: {reason}"))
+        })
     }
 
     /// Signs in, or out with `None`. Every request after this uses the session.
@@ -192,6 +222,19 @@ impl YouTube {
         self.with_client(|c| Ok(parse::suggestions(&c.suggestions(input)?)))
     }
 
+    /// YouTube Music's lyrics for a song, as plain text. `None` when it has none.
+    pub fn lyrics(&self, video_id: &str) -> Result<Option<melo_models::Lyrics>> {
+        if !is_video_id(video_id) {
+            return Ok(None);
+        }
+        self.with_client(|c| {
+            let Some(id) = parse::lyrics_browse_id(&c.next(Some(video_id), None)?) else {
+                return Ok(None);
+            };
+            Ok(parse::lyrics(&c.browse(&id, None)?))
+        })
+    }
+
     /// A page: home, a mood, an album, artist or playlist, or part of the library.
     pub fn browse(&self, page: &YouTubeBrowse) -> Result<YouTubePage> {
         if !is_browse_id(&page.browse_id) {
@@ -275,26 +318,102 @@ impl YouTube {
             )));
         }
         fs::create_dir_all(&self.audio_dir)?;
-        let path = self.audio_dir.join(format!("{video_id}.m4a"));
-        let meta_path = path.with_extension("json");
-        if path.is_file() {
-            touch(&path);
-            return Ok(Audio {
-                loudness_db: read_loudness(&meta_path),
-                path,
-            });
+        // Saved as `<id>.m4a` (AAC) or `<id>.webm` (Opus), whichever stream was picked.
+        let base = self.audio_dir.join(video_id);
+        let meta_path = base.with_extension("json");
+        for ext in AUDIO_EXTENSIONS {
+            let path = base.with_extension(ext);
+            if !path.is_file() {
+                continue;
+            }
+            match self.verify(&path) {
+                Ok(()) => {
+                    touch(&path);
+                    return Ok(Audio {
+                        loudness_db: read_loudness(&meta_path),
+                        path,
+                    });
+                }
+                // A file an earlier version saved that won't play: fetch it again.
+                Err(e) => warn!(video_id, error = %e, "dropped a cached song that won't play"),
+            }
         }
 
+        let (loudness_db, path) = match self
+            .download_any(video_id, quality, &base, progress, cancel)
+        {
+            Ok(found) => found,
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(e) => self.download_alternative(video_id, quality, &base, progress, cancel, e)?,
+        };
+        if let Some(db) = loudness_db {
+            let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
+        }
+        self.trim_cache(&path);
+        Ok(Audio { path, loudness_db })
+    }
+
+    /// When YouTube refuses a song, such as an age-restricted music video, tries the same
+    /// song under another video: YouTube Music's song version of a music video (the "Song"
+    /// side of its Song/Video switch), or the video YouTube Music itself would play for that
+    /// address. Saved under the asked-for video id, so the cache finds it next time.
+    fn download_alternative(
+        &self,
+        video_id: &str,
+        quality: Quality,
+        base: &Path,
+        progress: &dyn Fn(u64, Option<u64>),
+        cancel: &AtomicBool,
+        refused: Error,
+    ) -> Result<(Option<f32>, PathBuf)> {
+        let mut tried = vec![video_id.to_string()];
+        // Asked one at a time, so the second is only asked when the first doesn't help.
+        let song_version = || {
+            self.with_client(|c| Ok(parse::counterpart(&c.next(Some(video_id), None)?, video_id)))
+        };
+        let resolved =
+            || self.with_client(|c| Ok(parse::resolved_video(&c.resolve_url(video_id)?)));
+        let lookups: [&dyn Fn() -> Result<Option<String>>; 2] = [&song_version, &resolved];
+        for lookup in lookups {
+            let alternative = match lookup() {
+                Ok(Some(id)) if is_video_id(&id) && !tried.contains(&id) => id,
+                Ok(_) => continue,
+                Err(e) => {
+                    warn!(video_id, error = %e, "could not look for another version of the song");
+                    continue;
+                }
+            };
+            info!(video_id, %alternative, "trying another version of the song");
+            match self.download_any(&alternative, quality, base, progress, cancel) {
+                Ok(found) => return Ok(found),
+                Err(Error::Cancelled) => return Err(Error::Cancelled),
+                Err(e) => warn!(video_id, %alternative, error = %e, "the other version failed too"),
+            }
+            tried.push(alternative);
+        }
+        Err(refused)
+    }
+
+    /// Downloads the song next to `base` (with the extension its stream needs) through the
+    /// first client that gives a stream Melo can play. Returns its loudness and where it is.
+    fn download_any(
+        &self,
+        video_id: &str,
+        quality: Quality,
+        base: &Path,
+        progress: &dyn Fn(u64, Option<u64>),
+        cancel: &AtomicBool,
+    ) -> Result<(Option<f32>, PathBuf)> {
         let visitor = self.web_config().visitor_data;
         let mut failures = Vec::new();
         for client in stream::CLIENTS {
             let attempt = stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
                 .and_then(|mut info| {
                     info.formats.retain(|f| f.scrambled.is_none());
-                    let format = stream::choose(&info.formats, quality).ok_or_else(|| {
-                        Error::NoStream(format!("{} offered no AAC audio", client.name))
-                    })?;
+                    let format = stream::choose(&info.formats, quality)
+                        .ok_or_else(|| info.no_stream(client.name))?;
                     let headers = [("User-Agent", client.user_agent)];
+                    let path = base.with_extension(format.extension());
                     let bytes = download::download(
                         &self.http,
                         &format.url,
@@ -311,16 +430,11 @@ impl YouTube {
                         bytes,
                         "YouTube audio downloaded"
                     );
-                    Ok(info.loudness_db)
+                    self.verify(&path)?;
+                    Ok((info.loudness_db, path))
                 });
             match attempt {
-                Ok(loudness_db) => {
-                    if let Some(db) = loudness_db {
-                        let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
-                    }
-                    self.trim_cache(&path);
-                    return Ok(Audio { path, loudness_db });
-                }
+                Ok(found) => return Ok(found),
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(e) => {
                     warn!(video_id, client = client.name, error = %e, "no stream from this client");
@@ -330,14 +444,11 @@ impl YouTube {
         }
         // The TV app answers for songs the others refuse, such as age-restricted ones for a
         // signed-in account, but its addresses have to be unscrambled first.
-        match self.tv_audio(video_id, quality, &path, progress, cancel) {
-            Ok(loudness_db) => {
-                if let Some(db) = loudness_db {
-                    let _ = fs::write(&meta_path, format!("{{\"loudness_db\":{db}}}"));
-                }
-                self.trim_cache(&path);
-                return Ok(Audio { path, loudness_db });
-            }
+        match self
+            .tv_audio(video_id, quality, base, progress, cancel)
+            .and_then(|(loudness_db, path)| self.verify(&path).map(|()| (loudness_db, path)))
+        {
+            Ok(found) => return Ok(found),
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => {
                 warn!(video_id, client = stream::TV.name, error = %e, "no stream from the TV app");
@@ -356,6 +467,18 @@ impl YouTube {
                 "YouTube only plays this song to signed-in adults. Sign in to YouTube Music in Settings to play it".into(),
             ));
         }
+        let summary = failures
+            .iter()
+            .map(|(client, e)| format!("{client}: {e}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        // The full story goes to the log; the person gets one sentence.
+        warn!(video_id, %summary, "no client gave a playable stream");
+        if age_check {
+            return Err(Error::Unplayable(
+                "YouTube won't let Melo play this age-restricted song yet".into(),
+            ));
+        }
         // When every client gives the same refusal from YouTube, that refusal is the answer.
         let same_refusal = failures.first().is_some_and(|(_, first)| {
             matches!(first, Error::Unplayable(_) | Error::BotCheck)
@@ -366,12 +489,7 @@ impl YouTube {
         if same_refusal {
             return Err(failures.swap_remove(0).1);
         }
-        let summary = failures
-            .iter()
-            .map(|(client, e)| format!("{client}: {e}"))
-            .collect::<Vec<_>>()
-            .join("; ");
-        Err(Error::NoStream(summary))
+        Err(Error::NoStream("the details are in the log".into()))
     }
 
     /// The song's audio through YouTube's TV app, signed in when there is a session.
@@ -379,10 +497,10 @@ impl YouTube {
         &self,
         video_id: &str,
         quality: Quality,
-        path: &Path,
+        base: &Path,
         progress: &dyn Fn(u64, Option<u64>),
         cancel: &AtomicBool,
-    ) -> Result<Option<f32>> {
+    ) -> Result<(Option<f32>, PathBuf)> {
         let config = self.web_config();
         let player_id = match config.player_id {
             Some(id) => id,
@@ -406,7 +524,7 @@ impl YouTube {
             session.as_ref(),
         )?;
         let format = stream::choose(&info.formats, quality)
-            .ok_or_else(|| Error::NoStream("the TV app offered no AAC audio".into()))?;
+            .ok_or_else(|| info.no_stream(stream::TV.name))?;
         let (n, sig) = stream::challenges(format);
         let n_list: Vec<&str> = n.as_deref().into_iter().collect();
         let sig_list: Vec<&str> = sig.as_deref().into_iter().collect();
@@ -424,12 +542,13 @@ impl YouTube {
             ("Origin", "https://www.youtube.com"),
             ("Referer", "https://www.youtube.com/"),
         ];
+        let path = base.with_extension(format.extension());
         let bytes = download::download(
             &self.http,
             &url,
             &headers,
             format.content_length,
-            path,
+            &path,
             progress,
             cancel,
         )?;
@@ -442,7 +561,7 @@ impl YouTube {
             signed_in = session.is_some(),
             "YouTube audio downloaded"
         );
-        Ok(info.loudness_db)
+        Ok((info.loudness_db, path))
     }
 
     /// Gets YouTube's current player script ready for unscrambling, so the first song that
@@ -563,7 +682,11 @@ impl YouTube {
         };
         let mut files: Vec<(SystemTime, u64, PathBuf)> = dir
             .filter_map(|e| e.ok())
-            .filter(|e| e.path().extension().is_some_and(|x| x == "m4a"))
+            .filter(|e| {
+                e.path()
+                    .extension()
+                    .is_some_and(|x| AUDIO_EXTENSIONS.iter().any(|a| x == *a))
+            })
             .filter_map(|e| {
                 let meta = e.metadata().ok()?;
                 Some((meta.modified().ok()?, meta.len(), e.path()))

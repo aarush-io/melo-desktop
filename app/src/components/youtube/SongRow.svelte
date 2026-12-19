@@ -30,6 +30,13 @@
   const fetching = $derived(song.video_id in youtube.progress);
   const progress = $derived(youtube.progress[song.video_id]);
 
+  // One click plays, as everywhere in Melo; clicks on the artist and album links inside the
+  // row open their pages instead.
+  function onclick(e: MouseEvent) {
+    if ((e.target as HTMLElement).closest("button, a")) return;
+    onplay();
+  }
+
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -43,9 +50,9 @@
     class="main"
     role="button"
     tabindex="0"
-    ondblclick={onplay}
+    {onclick}
     {onkeydown}
-    title="Double-click to play"
+    title="Play"
   >
     {#if number != null}
       <span class="number">{number}</span>
@@ -126,6 +133,7 @@
 
 <style>
   .row {
+    user-select: none;
     display: flex;
     align-items: center;
     border-radius: var(--radius-md);

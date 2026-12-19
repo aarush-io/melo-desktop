@@ -27,7 +27,11 @@ macro_rules! migration {
 }
 
 /// Every migration, oldest first. Never edit one that has shipped; add a new one.
-pub(crate) const MIGRATIONS: &[Migration] = &[migration!(1, "settings"), migration!(2, "library")];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    migration!(1, "settings"),
+    migration!(2, "library"),
+    migration!(3, "cache"),
+];
 
 /// The version a fully migrated database has.
 pub(crate) fn latest() -> i64 {

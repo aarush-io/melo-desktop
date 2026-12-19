@@ -5,6 +5,11 @@ import {
   emptyPlayerState,
   type Album,
   type AppInfo,
+  type CrashInfo,
+  type Lyrics,
+  type MeloLink,
+  type UpdateInfo,
+  type UpdateState,
   type Folder,
   type PlayerState,
   type QueueView,
@@ -120,7 +125,52 @@ export const player = {
   setVolume: (volume: number, save: boolean) => call("set_volume", { volume, save }),
   setShuffle: (on: boolean) => call("set_shuffle", { on }),
   setRepeat: (repeat: Repeat) => call("set_repeat", { repeat }),
+  /** Pause after `minutes`, or stop at the end of the song; neither cancels the timer. */
+  sleep: (minutes: number | null, endOfTrack = false) =>
+    call("set_sleep_timer", { minutes, endOfTrack }),
 };
+
+// Lyrics and covers
+
+export async function lyrics(track: Track): Promise<Lyrics | null> {
+  return isTauri() ? invoke<Lyrics | null>("lyrics", { track }) : null;
+}
+
+/** The colour that stands for a cover in the art cache, as `#rrggbb`. */
+export async function coverColour(art: string): Promise<string | null> {
+  return isTauri() ? invoke<string | null>("cover_colour", { art }) : null;
+}
+
+// Crash reports, logs, updates and links
+
+export async function crashReport(): Promise<CrashInfo | null> {
+  return isTauri() ? invoke<CrashInfo | null>("crash_report") : null;
+}
+
+export async function dismissCrash(at: number): Promise<void> {
+  if (isTauri()) await invoke("dismiss_crash", { at });
+}
+
+/** Asks where to save and zips the logs there. The path, or `null` if cancelled. */
+export async function exportLogs(): Promise<string | null> {
+  return isTauri() ? invoke<string | null>("export_logs") : null;
+}
+
+export async function checkUpdate(): Promise<UpdateState> {
+  return isTauri() ? invoke<UpdateState>("check_update") : { configured: false, available: null };
+}
+
+export async function installUpdate(): Promise<void> {
+  if (isTauri()) await invoke("install_update");
+}
+
+export function onUpdate(handler: (u: UpdateInfo) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<UpdateInfo>("app://update", (e) => handler(e.payload)) : noop();
+}
+
+export function onLink(handler: (l: MeloLink) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<MeloLink>("app://link", (e) => handler(e.payload)) : noop();
+}
 
 export function onPlayerState(handler: (s: PlayerState) => void): Promise<UnlistenFn> {
   return isTauri() ? listen<PlayerState>("player://state", (e) => handler(e.payload)) : noop();
@@ -180,6 +230,11 @@ export async function youtubePlayPlaylist(
 /** Plays the song, then songs like it. */
 export async function youtubeRadio(song: YouTubeSong): Promise<void> {
   if (isTauri()) await invoke("youtube_radio", { song });
+}
+
+/** Plays a song known only by its id, then songs like it. */
+export async function youtubePlayId(videoId: string): Promise<void> {
+  if (isTauri()) await invoke("youtube_play_id", { videoId });
 }
 
 export async function youtubeSession(): Promise<YouTubeSession> {

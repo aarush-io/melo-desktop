@@ -37,8 +37,14 @@ struct Progress<'a> {
 
 impl YouTubeService {
     pub fn new(cache_dir: PathBuf, art_dir: PathBuf, data_dir: &std::path::Path) -> Self {
+        let yt = YouTube::new(cache_dir, CACHE_LIMIT);
+        // Every song is opened the way the player will open it before it's handed over, so a
+        // stream the engine can't decode is swapped for another instead of failing to play.
+        yt.set_playable_check(Box::new(|path| {
+            melo_engine::check_playable(path).map_err(|e| e.to_string())
+        }));
         Self {
-            yt: Arc::new(YouTube::new(cache_dir, CACHE_LIMIT)),
+            yt: Arc::new(yt),
             store: SessionStore::new(data_dir),
             art_dir,
         }
@@ -151,9 +157,18 @@ fn fetch(yt: &YouTube, art_dir: &std::path::Path, app: &AppHandle, track: Track)
         .art
         .clone()
         .or_else(|| cover(yt, art_dir, track.art_url.as_deref()?));
+    // The file's own length wins: songs from some lists (such as the tiles of a Home mix)
+    // come without one, and a refused video may have been swapped for its song version,
+    // which is often shorter than the video.
+    let duration_ms = melo_engine::Decoder::open(&audio.path)
+        .ok()
+        .and_then(|d| d.duration_ms())
+        .filter(|ms| *ms > 0)
+        .unwrap_or(track.duration_ms);
     Ok(Track {
         path: audio.path.to_string_lossy().into_owned(),
         art,
+        duration_ms,
         // Like YouTube itself, only turn loud songs down.
         gain_db: audio.loudness_db.map(|db| (-db).min(0.0)),
         ..track

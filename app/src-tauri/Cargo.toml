@@ -14,21 +14,30 @@ tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 chacha20poly1305 = { version = "0.10", features = ["getrandom"] }
+crossbeam-channel = "0.5"
+discord-rich-presence = "1.1"
 keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "crypto-rust", "async-io"] }
 melo-engine.workspace = true
 melo-library.workspace = true
+melo-lyrics.workspace = true
 melo-models.workspace = true
+melo-net.workspace = true
 melo-player.workspace = true
 melo-youtube.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
 tauri = { version = "2.13", features = ["tray-icon"] }
+tauri-plugin-deep-link = "2.6"
 tauri-plugin-dialog = "2.9"
+tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
+tauri-plugin-updater = "2.14"
 thiserror.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [lints]
 workspace = true

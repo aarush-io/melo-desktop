@@ -56,12 +56,17 @@ impl Decoder {
         let sample_rate = params
             .sample_rate
             .ok_or_else(|| Error::Decode("the audio track has no sample rate".into()))?;
-        let decoder = symphonia::default::get_codecs()
+        let decoder = crate::opus::CODECS
             .make_audio_decoder(params, &AudioDecoderOptions::default().gapless(true))
             .map_err(decode_error)?;
         let track_id = track.id;
         let time_base = track.time_base;
-        let duration_frames = track.num_frames;
+        // MP4 and FLAC give the track's frame count; WebM only gives the whole file's duration.
+        let duration_frames = track.num_frames.or_else(|| {
+            let info = format.media_info();
+            let nanos = info.time_base?.calc_duration(info.duration?)?.as_nanos();
+            u64::try_from(nanos * i128::from(sample_rate) / 1_000_000_000).ok()
+        });
         Ok(Self {
             format,
             decoder,
@@ -185,6 +190,19 @@ fn decode_error(e: SymphoniaError) -> Error {
         SymphoniaError::Unsupported(what) => Error::Unsupported(what.to_string()),
         other => Error::Decode(other.to_string()),
     }
+}
+
+/// Opens the file and decodes its first moments, as playing it would. A file whose codec the
+/// engine can't decode (such as HE-AAC labelled as plain AAC) fails here rather than when its
+/// turn comes.
+pub fn check_playable(path: &Path) -> Result<(), Error> {
+    let mut decoder = Decoder::open(path)?;
+    for _ in 0..4 {
+        if decoder.next_block()?.is_none() {
+            break;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

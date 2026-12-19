@@ -268,6 +268,15 @@ impl Client<'_> {
         self.call("next", &query, body)
     }
 
+    /// What YouTube Music would open for a watch address: for some videos, another video.
+    pub fn resolve_url(&self, video_id: &str) -> Result<Value> {
+        self.call(
+            "navigation/resolve_url",
+            "",
+            json!({ "url": format!("{ORIGIN}/watch?v={video_id}") }),
+        )
+    }
+
     pub fn suggestions(&self, input: &str) -> Result<Value> {
         self.call(
             "music/get_search_suggestions",
