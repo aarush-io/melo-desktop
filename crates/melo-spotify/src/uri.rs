@@ -85,9 +85,49 @@ pub fn image(value: &str) -> Option<String> {
     ok.then(|| value.to_string())
 }
 
+/// The cover Spotify shows for a playlist without its own picture: the first four different
+/// album covers in a grid, or the first cover when there are fewer.
+pub fn mosaic<'a>(covers: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let mut distinct: Vec<&str> = Vec::new();
+    for cover in covers {
+        if !distinct.contains(&cover) {
+            distinct.push(cover);
+        }
+    }
+    let ids: Vec<&str> = distinct
+        .iter()
+        .filter_map(|c| c.strip_prefix("https://i.scdn.co/image/"))
+        .filter(|id| id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .take(4)
+        .collect();
+    if ids.len() == 4 {
+        return Some(format!("https://mosaic.scdn.co/640/{}", ids.concat()));
+    }
+    distinct.first().map(|c| c.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mosaic_takes_four_different_covers() {
+        let cover = |n: u8| format!("https://i.scdn.co/image/{}", format!("{n:x}").repeat(40));
+        let covers = [cover(1), cover(1), cover(2), cover(3), cover(4), cover(5)];
+        assert_eq!(
+            mosaic(covers.iter().map(String::as_str)),
+            Some(format!(
+                "https://mosaic.scdn.co/640/{}{}{}{}",
+                "1".repeat(40),
+                "2".repeat(40),
+                "3".repeat(40),
+                "4".repeat(40)
+            ))
+        );
+        let two = [cover(1), cover(2)];
+        assert_eq!(mosaic(two.iter().map(String::as_str)), Some(cover(1)));
+        assert_eq!(mosaic([]), None);
+    }
 
     #[test]
     fn reads_uris_and_links() {

@@ -11,6 +11,7 @@ mod client_token;
 mod hashcash;
 mod login5;
 pub mod matching;
+mod profile;
 pub mod proto;
 mod session;
 mod transport;

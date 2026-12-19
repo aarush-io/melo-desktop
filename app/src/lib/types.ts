@@ -334,7 +334,10 @@ export interface SpotifyPlaylist {
 
 export interface SpotifySession {
   signed_in: boolean;
+  /** The account's id. */
   username: string | null;
+  /** The name Spotify shows for the account. */
+  display_name: string | null;
 }
 
 /** Where signing in to Spotify stands. */

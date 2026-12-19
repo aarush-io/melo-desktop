@@ -1,6 +1,7 @@
 //! A Spotify account session: the client token, the access token and the stored credential,
 //! renewed when a request needs them.
 
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use melo_net::Http;
@@ -37,6 +38,8 @@ pub struct Session {
     device_id: String,
     state: Mutex<State>,
     listener: OnceLock<CredentialListener>,
+    /// Display names by username, looked up once each; `None` when Spotify gave none.
+    pub(crate) names: Mutex<HashMap<String, Option<String>>>,
 }
 
 #[derive(Default)]
@@ -54,6 +57,7 @@ impl Session {
             device_id,
             state: Mutex::new(State::default()),
             listener: OnceLock::new(),
+            names: Mutex::new(HashMap::new()),
         }
     }
 

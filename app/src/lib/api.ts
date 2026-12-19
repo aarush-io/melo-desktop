@@ -336,7 +336,7 @@ function noop(): Promise<UnlistenFn> {
 
 // Spotify. Its songs play through their match on YouTube Music.
 
-const signedOutOfSpotify: SpotifySession = { signed_in: false, username: null };
+const signedOutOfSpotify: SpotifySession = { signed_in: false, username: null, display_name: null };
 
 export async function spotifySession(): Promise<SpotifySession> {
   return isTauri()

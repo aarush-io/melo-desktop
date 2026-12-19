@@ -45,7 +45,11 @@ pub struct SpotifyPlaylist {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpotifySession {
     pub signed_in: bool,
+    /// The account's id, such as "ymmhpenra3yhxgsa2p11icaqy".
     pub username: Option<String>,
+    /// The name Spotify shows for the account, when known.
+    #[serde(default)]
+    pub display_name: Option<String>,
 }
 
 /// Where signing in to Spotify stands.

@@ -18,6 +18,10 @@ const PLAYLIST_DECORATE: &str = "revision,attributes,length,owner,capabilities,s
 const TRACK_KIND: u64 = 10;
 /// Songs asked about in one metadata request.
 const METADATA_BATCH: usize = 100;
+/// Lookups made at once when dressing a list of playlists.
+const SIDE_BY_SIDE: usize = 6;
+/// Songs read for a playlist's mosaic; enough to find four different albums.
+const MOSAIC_SONGS: usize = 30;
 
 impl Session {
     /// The details of these songs, in the same order. Songs Spotify has no details for are
@@ -110,7 +114,79 @@ impl Session {
                 break;
             }
         }
+        self.dress(&mut playlists);
         Ok(playlists)
+    }
+
+    /// Puts owners' display names in place of their usernames, and gives each playlist
+    /// without its own picture the mosaic of its first covers, as Spotify does. Looked up side
+    /// by side, a few at a time.
+    fn dress(&self, playlists: &mut [SpotifyPlaylist]) {
+        let mut owners: Vec<String> = playlists.iter().filter_map(|p| p.owner.clone()).collect();
+        owners.sort();
+        owners.dedup();
+        let names: HashMap<String, String> = std::thread::scope(|scope| {
+            owners
+                .chunks(SIDE_BY_SIDE)
+                .flat_map(|chunk| {
+                    let jobs: Vec<_> = chunk
+                        .iter()
+                        .map(|o| scope.spawn(move || (o.clone(), self.display_name(o))))
+                        .collect();
+                    jobs.into_iter()
+                        .filter_map(|j| j.join().ok())
+                        .collect::<Vec<_>>()
+                })
+                .filter_map(|(owner, name)| Some((owner, name?)))
+                .collect()
+        });
+        for p in playlists.iter_mut() {
+            if let Some(name) = p.owner.as_ref().and_then(|o| names.get(o)) {
+                p.owner = Some(name.clone());
+            }
+        }
+
+        let bare: Vec<usize> = (0..playlists.len())
+            .filter(|i| playlists[*i].cover.is_none() && playlists[*i].length > 0)
+            .collect();
+        let covers: Vec<(usize, String)> = std::thread::scope(|scope| {
+            let all: &[SpotifyPlaylist] = playlists;
+            bare.chunks(SIDE_BY_SIDE)
+                .flat_map(|chunk| {
+                    let jobs: Vec<_> = chunk
+                        .iter()
+                        .map(|i| scope.spawn(move || (*i, self.mosaic(&all[*i].uri))))
+                        .collect();
+                    jobs.into_iter()
+                        .filter_map(|j| j.join().ok())
+                        .collect::<Vec<_>>()
+                })
+                .filter_map(|(i, cover)| Some((i, cover?)))
+                .collect()
+        });
+        for (i, cover) in covers {
+            playlists[i].cover = Some(cover);
+        }
+    }
+
+    /// The mosaic of a playlist's first covers.
+    fn mosaic(&self, playlist_uri: &str) -> Option<String> {
+        let path = format!(
+            "/playlist/v2/playlist/{}?decorate=length&from=0&length={MOSAIC_SONGS}",
+            uri::id(playlist_uri)
+        );
+        let reply = self.spclient("GET", &path, PROTOBUF, None).ok()?;
+        let reply = Proto::parse(&reply).ok()?;
+        let uris: Vec<String> = reply
+            .message(5)
+            .map(|c| c.messages(3).iter().filter_map(|i| i.text(1)).collect())
+            .unwrap_or_default();
+        let uris: Vec<String> = uris
+            .into_iter()
+            .filter(|u| u.starts_with("spotify:track:"))
+            .collect();
+        let songs = self.songs(&uris).ok()?;
+        uri::mosaic(songs.iter().filter_map(|s| s.cover.as_deref()))
     }
 
     /// A playlist's details and its songs, in order, duplicates kept, up to `limit` songs.
@@ -155,7 +231,10 @@ impl Session {
             ..SpotifyPlaylist::default()
         });
         if details.cover.is_none() {
-            details.cover = songs.iter().find_map(|s| s.cover.clone());
+            details.cover = uri::mosaic(songs.iter().filter_map(|s| s.cover.as_deref()));
+        }
+        if let Some(name) = details.owner.as_deref().and_then(|o| self.display_name(o)) {
+            details.owner = Some(name);
         }
         Ok((details, songs))
     }
@@ -370,7 +449,7 @@ fn read_search(reply: &Proto) -> SpotifySearch {
 }
 
 /// Percent-encodes a value for an address.
-fn encode(value: &str) -> String {
+pub(crate) fn encode(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for b in value.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {

@@ -818,8 +818,8 @@ fn spotify_message(e: &melo_spotify::Error) -> String {
 }
 
 #[tauri::command]
-pub fn spotify_session(app: AppHandle) -> SpotifySession {
-    app.state::<SpotifyService>().state()
+pub async fn spotify_session(app: AppHandle) -> CommandResult<SpotifySession> {
+    spotify(app, "account", |s| Ok(s.state())).await
 }
 
 /// Starts signing in to Spotify with an email address. Spotify emails a code.

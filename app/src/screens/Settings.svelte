@@ -261,7 +261,7 @@
       {#if spotify.session.signed_in}
         <div class="card-row">
           <span>
-            {spotify.session.username ?? "Signed in"}
+            {spotify.session.display_name ?? spotify.session.username ?? "Signed in"}
             <small>Your liked songs and playlists are in the Library. Songs play from YouTube Music.</small>
           </span>
           <button class="secondary" disabled={spotifyBusy} onclick={signOutOfSpotify}>Sign out</button>

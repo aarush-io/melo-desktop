@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use melo_models::{SpotifySession, SpotifySignIn, SpotifySong, Track};
+use melo_models::{SpotifySession, SpotifySignIn, SpotifySong, Track, YouTubeSong};
 use melo_spotify::{Session, SignIn, StoredCredential};
 use melo_youtube::YouTube;
 use serde_json::json;
@@ -41,10 +41,17 @@ impl SpotifyService {
         Self { session }
     }
 
+    /// The account, with its display name, which takes a request the first time.
     pub fn state(&self) -> SpotifySession {
+        let username = self.session.username();
+        let signed_in = self.session.signed_in();
         SpotifySession {
-            signed_in: self.session.signed_in(),
-            username: self.session.username(),
+            display_name: username
+                .as_deref()
+                .filter(|_| signed_in)
+                .and_then(|u| self.session.display_name(u)),
+            signed_in,
+            username,
         }
     }
 }
@@ -74,9 +81,10 @@ pub fn queued_track(song: &SpotifySong) -> Track {
     }
 }
 
-/// The YouTube Music video that plays `track`, a Spotify song: from the match cache, or found
-/// by searching YouTube Music and kept in the cache.
-pub fn find_match(yt: &YouTube, app: &AppHandle, track: &Track) -> Result<String, String> {
+/// The YouTube Music videos that could play `track`, a Spotify song, best first: the one in
+/// the match cache, or else the matches a search finds. The caller keeps the one that plays
+/// with [`remember_match`], so a video YouTube won't serve is passed over next time.
+pub fn find_matches(yt: &YouTube, app: &AppHandle, track: &Track) -> Result<Vec<String>, String> {
     let uri = track.spotify_uri.as_deref().ok_or("not a Spotify song")?;
     let cached = app.try_state::<AppState>().and_then(|state| {
         let db = state.db.lock().ok()?;
@@ -85,7 +93,7 @@ pub fn find_match(yt: &YouTube, app: &AppHandle, track: &Track) -> Result<String
             .flatten()
     });
     if let Some(video_id) = cached.filter(|v| melo_youtube::is_video_id(v)) {
-        return Ok(video_id);
+        return Ok(vec![video_id]);
     }
     let song = SpotifySong {
         uri: uri.to_string(),
@@ -95,34 +103,81 @@ pub fn find_match(yt: &YouTube, app: &AppHandle, track: &Track) -> Result<String
         duration_ms: track.duration_ms,
         ..SpotifySong::default()
     };
-    let query = melo_spotify::matching::query(&song);
-    let found = yt.search(&query).map_err(|e| {
-        warn!(%uri, error = %e, "could not search YouTube Music for a Spotify song");
-        format!("Couldn't search YouTube Music for this song: {e}")
-    })?;
-    let found: Vec<_> = found.into_iter().take(CANDIDATES).collect();
-    let candidates: Vec<_> = found
-        .iter()
-        .map(|s| melo_spotify::matching::Candidate {
-            title: &s.title,
-            artist: &s.artist,
-            album: s.album.as_deref(),
-            duration_ms: s.duration_ms,
-        })
-        .collect();
-    let Some(best) = melo_spotify::matching::best(&song, &candidates) else {
-        warn!(%uri, %query, offered = found.len(), "no YouTube Music match for a Spotify song");
+    // Each query adds its songs to the pool, until one of them is a sure match.
+    let mut pool: Vec<YouTubeSong> = Vec::new();
+    let mut ranked = Vec::new();
+    let mut failed = None;
+    for query in melo_spotify::matching::queries(&song) {
+        match yt.search(&query) {
+            Ok(found) => {
+                for s in found.into_iter().take(CANDIDATES) {
+                    if !pool.iter().any(|p| p.video_id == s.video_id) {
+                        pool.push(s);
+                    }
+                }
+            }
+            Err(e) => {
+                warn!(%uri, %query, error = %e, "could not search YouTube Music for a Spotify song");
+                failed = Some(e);
+                continue;
+            }
+        }
+        ranked = melo_spotify::matching::ranked(&song, &candidates(&pool));
+        if ranked
+            .first()
+            .is_some_and(|(_, score)| *score >= melo_spotify::matching::SURE)
+        {
+            break;
+        }
+    }
+    if ranked.is_empty() {
+        if let (Some(e), true) = (failed, pool.is_empty()) {
+            return Err(format!("Couldn't search YouTube Music for this song: {e}"));
+        }
+        // What was offered, so a missed match can be looked into from the logs.
+        let offered: Vec<String> = pool
+            .iter()
+            .take(8)
+            .map(|s| format!("{} | {} | {}s", s.title, s.artist, s.duration_ms / 1000))
+            .collect();
+        warn!(
+            %uri,
+            title = %song.title,
+            artists = %track.artist,
+            seconds = song.duration_ms / 1000,
+            ?offered,
+            "no YouTube Music match for a Spotify song"
+        );
         return Err("Couldn't find this song on YouTube Music".into());
-    };
-    let video_id = found[best].video_id.clone();
-    info!(%uri, %video_id, "matched a Spotify song on YouTube Music");
+    }
+    let ids: Vec<String> = ranked
+        .iter()
+        .take(3)
+        .map(|(i, _)| pool[*i].video_id.clone())
+        .collect();
+    info!(%uri, video_id = %ids[0], others = ids.len() - 1, "matched a Spotify song on YouTube Music");
+    Ok(ids)
+}
+
+/// Keeps the video that played a Spotify song, so it's found at once next time.
+pub fn remember_match(app: &AppHandle, uri: &str, video_id: &str) {
     if let Some(state) = app.try_state::<AppState>()
         && let Ok(db) = state.db.lock()
         && let Err(e) = db.put_cached(MATCH_CACHE, uri, &video_id)
     {
         warn!(error = %e, "could not keep a Spotify match");
     }
-    Ok(video_id)
+}
+
+fn candidates(pool: &[YouTubeSong]) -> Vec<melo_spotify::matching::Candidate<'_>> {
+    pool.iter()
+        .map(|s| melo_spotify::matching::Candidate {
+            title: &s.title,
+            artist: &s.artist,
+            album: s.album.as_deref(),
+            duration_ms: s.duration_ms,
+        })
+        .collect()
 }
 
 /// The installation's Spotify device id, made on the first start. Not a secret.

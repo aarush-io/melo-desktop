@@ -21,7 +21,7 @@ import type {
 type Screen = "library" | "search";
 
 class SpotifyStore {
-  session = $state<SpotifySession>({ signed_in: false, username: null });
+  session = $state<SpotifySession>({ signed_in: false, username: null, display_name: null });
   /** Liked Songs, newest first, or null until loaded. */
   liked = $state<SpotifySong[] | null>(null);
   /** The playlists in the library, or null until loaded. */
