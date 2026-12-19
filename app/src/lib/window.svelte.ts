@@ -10,6 +10,8 @@ export const isMac = /Mac/.test(navigator.userAgent);
 /** Whether Melo draws minimize, maximize and close: in the app, everywhere but macOS. */
 export const ownControls = isTauri() && !isMac;
 
+export type Edge = "North" | "South" | "East" | "West" | "NorthEast" | "NorthWest" | "SouthEast" | "SouthWest";
+
 class WindowStore {
   maximized = $state(false);
 
@@ -30,6 +32,11 @@ class WindowStore {
 
   toggleMaximize() {
     if (isTauri()) void getCurrentWindow().toggleMaximize();
+  }
+
+  /** Starts sizing the window from one of its edges or corners, as the system frame would. */
+  resize(edge: Edge) {
+    if (isTauri()) void getCurrentWindow().startResizeDragging(edge);
   }
 
   close() {

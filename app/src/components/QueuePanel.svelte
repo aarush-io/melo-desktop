@@ -66,7 +66,7 @@
               <span class="title">{track.title}</span>
               <span class="artist">{track.artist}</span>
             </span>
-            <span class="time">{duration(track.duration_ms)}</span>
+            <span class="time">{track.duration_ms ? duration(track.duration_ms) : ""}</span>
           </button>
           <button class="icon-button remove" title={t("Remove from queue")} onclick={() => player.remove(i)}
             ><Icon name="close" size={16} /></button

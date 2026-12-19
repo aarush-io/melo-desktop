@@ -42,7 +42,7 @@
         {#if showAlbum}
           <span class="album">{track.album ?? ""}</span>
         {/if}
-        <span class="time">{duration(track.duration_ms)}</span>
+        <span class="time">{track.duration_ms ? duration(track.duration_ms) : ""}</span>
       </button>
       <span class="actions">
         <button title={t("Play")} onclick={() => onplay(i)}><Icon name="play" size={16} /></button>

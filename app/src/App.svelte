@@ -6,6 +6,7 @@
   import Splitter from "./components/Splitter.svelte";
   import ContextMenu from "./components/ContextMenu.svelte";
   import TitleBar from "./components/TitleBar.svelte";
+  import WindowEdges from "./components/WindowEdges.svelte";
   import LyricsPanel from "./components/LyricsPanel.svelte";
   import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
@@ -52,7 +53,7 @@
   import { layout, PANEL_MAX, PANEL_MIN } from "./lib/layout.svelte";
   import { nav, type Screen } from "./lib/nav.svelte";
   import { pinStore } from "./lib/pins.svelte";
-  import { appWindow } from "./lib/window.svelte";
+  import { appWindow, ownControls } from "./lib/window.svelte";
 
   const screenLabels: Record<Screen, string> = {
     home: "Home",
@@ -513,6 +514,10 @@
 </div>
 
 <ContextMenu />
+
+{#if ownControls}
+  <WindowEdges />
+{/if}
 
 {#if palette}
   <CommandPalette {commands} onsearch={paletteSearch} onclose={() => (palette = false)} />
