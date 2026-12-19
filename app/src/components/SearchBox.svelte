@@ -162,7 +162,7 @@
     list-style: none;
     border-radius: var(--radius-md);
     border: 1px solid var(--border);
-    background: var(--surface-1);
+    background: var(--surface-solid);
     box-shadow: var(--shadow-1);
   }
 

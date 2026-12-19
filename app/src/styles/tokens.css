@@ -73,6 +73,7 @@
      as on the phone, until "Colour from the cover" replaces it. */
   --bg: #f7f6f2;
   --surface-1: #ffffff;
+  --surface-solid: #ffffff;
   --surface-2: #ecebe7;
   --surface-3: #e2e1dc;
   --border: #dad9d4;
@@ -90,6 +91,7 @@
 [data-theme="dark"] {
   --bg: #0d0d0f;
   --surface-1: #141416;
+  --surface-solid: #141416;
   --surface-2: #1e1e20;
   --surface-3: #29292c;
   --border: #2c2c2e;
@@ -108,6 +110,7 @@
 [data-theme="black"] {
   --bg: #000000;
   --surface-1: #0d0d0f;
+  --surface-solid: #0d0d0f;
   --surface-2: #191919;
   --surface-3: #242426;
   --border: #2c2c2e;
@@ -156,6 +159,9 @@
   --surface-2: rgb(255 255 255 / calc(var(--glass-alpha) - 18%));
   --surface-3: rgb(226 225 220 / var(--glass-alpha));
   --border: rgb(255 255 255 / 55%);
+  /* Grey text sits on a moving picture here, so it is darker than on solid surfaces. */
+  --text-secondary: #3f3f3c;
+  --text-muted: #4f4f4b;
 }
 
 [data-theme="dark"]:is([data-surface="glass"], [data-surface="frost"]) {
@@ -166,6 +172,9 @@
   --surface-2: rgb(255 255 255 / 8%);
   --surface-3: rgb(255 255 255 / 13%);
   --border: rgb(255 255 255 / 10%);
+  /* Grey text sits on a moving picture here, so it is lighter than on solid surfaces. */
+  --text-secondary: #d2d2d7;
+  --text-muted: #b8b8be;
 }
 
 [data-theme="black"]:is([data-surface="glass"], [data-surface="frost"]) {
@@ -176,4 +185,7 @@
   --surface-2: rgb(255 255 255 / 7%);
   --surface-3: rgb(255 255 255 / 11%);
   --border: rgb(255 255 255 / 8%);
+  /* Grey text sits on a moving picture here, so it is lighter than on solid surfaces. */
+  --text-secondary: #d2d2d7;
+  --text-muted: #b8b8be;
 }

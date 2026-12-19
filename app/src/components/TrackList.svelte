@@ -68,8 +68,15 @@
     background: var(--surface-2);
   }
 
+  /* The song playing stands out by its row and weight, not by the accent colour, which
+     can fade into a bright cover behind Glass. */
+  .row.now {
+    background: var(--surface-3);
+  }
+
   .row.now .title {
-    color: var(--accent);
+    color: var(--text-primary);
+    font-weight: var(--weight-bold);
   }
 
   button {

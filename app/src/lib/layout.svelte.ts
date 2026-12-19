@@ -52,9 +52,13 @@ class Layout {
     return this.sidebarFolded || this.windowWidth < 1000;
   }
 
-  /** Under 1100 px the side panel floats over the page instead of pushing it aside. */
+  /**
+   * The side panel floats over the page instead of pushing it aside when the window is
+   * under 1100 px, or when pushing would leave the page under 680 px.
+   */
   get panelFloats(): boolean {
-    return this.windowWidth < 1100;
+    const sidebar = this.rail ? 72 : this.sidebarWidth;
+    return this.windowWidth < 1100 || this.windowWidth - sidebar - this.panelWidth < 680;
   }
 
   setSidebarWidth(px: number) {

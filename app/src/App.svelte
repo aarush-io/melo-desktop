@@ -580,6 +580,11 @@
     box-shadow: -12px 0 32px rgb(0 0 0 / 30%);
   }
 
+  /* Solid even with Glass, so the page under it doesn't show through the words. */
+  .panel-slot.floating > :global(.side-panel) {
+    background: var(--surface-solid);
+  }
+
   .content {
     grid-area: content;
     overflow-y: auto;

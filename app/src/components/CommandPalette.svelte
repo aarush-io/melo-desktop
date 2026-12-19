@@ -155,7 +155,7 @@
     flex-direction: column;
     border-radius: var(--radius-card);
     border: 1px solid var(--border);
-    background: var(--surface-1);
+    background: var(--surface-solid);
     box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
     overflow: hidden;
     animation: rise var(--duration-normal) var(--ease-emphasized);

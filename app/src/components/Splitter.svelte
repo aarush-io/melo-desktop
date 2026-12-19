@@ -27,6 +27,8 @@
     const handle = e.currentTarget as HTMLElement;
     handle.setPointerCapture(e.pointerId);
     dragging = true;
+    // A drag that slips off the edge mustn't select the page's text.
+    document.body.style.userSelect = "none";
     const startX = e.clientX;
     const startWidth = width;
     const move = (m: PointerEvent) => {
@@ -35,6 +37,7 @@
     };
     const up = () => {
       dragging = false;
+      document.body.style.userSelect = "";
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
@@ -62,7 +65,7 @@
 <div
   class="splitter"
   class:dragging
-  style={grows === "right" ? "right: -4px" : "left: -4px"}
+  style={grows === "right" ? "right: -7px" : "left: -7px"}
   role="separator"
   aria-orientation="vertical"
   aria-label={t("Resize {part}", { part: label })}
@@ -79,7 +82,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 8px;
+    width: 14px;
     z-index: 6;
     cursor: col-resize;
     touch-action: none;
@@ -90,7 +93,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 3px;
+    left: 6px;
     width: 2px;
     background: transparent;
     transition: background-color var(--duration-fast) var(--ease-standard);
