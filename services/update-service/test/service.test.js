@@ -247,6 +247,12 @@ test("the visitor's system is read from the browser", () => {
   assert.equal(ask({}), null);
 });
 
+test("the page lets its download forms follow the redirect to GitHub", async () => {
+  const csp = (await call("GET", "/")).headers.get("Content-Security-Policy");
+  assert.match(csp, /form-action 'self' https:\/\/\*\.githubusercontent\.com/);
+  assert.match(csp, /default-src 'none'/);
+});
+
 test("the download page hands out installers only", async () => {
   const [code] = await makeCodes(1);
   const good = await call("POST", "/get", { form: { code, name: "Melo_1.0.0-beta.2_x64-setup.exe" } });
