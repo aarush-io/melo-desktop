@@ -1,9 +1,20 @@
-// YouTube Music search, kept outside the screen so results survive switching screens.
+// YouTube Music search, and Spotify's when signed in, kept outside the screen so results
+// survive switching screens.
 
-import { youtubeMore, youtubeSearch, youtubeSuggestions } from "./api";
-import type { YouTubeItem, YouTubeSearchFilter, YouTubeShelf } from "./types";
+import {
+  spotifySearch,
+  youtubeMore,
+  youtubeSearch,
+  youtubeSuggestions,
+} from "./api";
+import type {
+  SpotifySearch,
+  YouTubeItem,
+  YouTubeSearchFilter,
+  YouTubeShelf,
+} from "./types";
 
-export type SearchTab = "all" | YouTubeSearchFilter;
+export type SearchTab = "all" | YouTubeSearchFilter | "spotify";
 
 class SearchStore {
   query = $state("");
@@ -15,6 +26,8 @@ class SearchStore {
   /** What one kind's tab shows. */
   items = $state<YouTubeItem[]>([]);
   continuation = $state<string | null>(null);
+  /** What the Spotify tab shows. */
+  spotify = $state<SpotifySearch>({ songs: [], playlists: [] });
   suggestions = $state<string[]>([]);
   searching = $state(false);
   loadingMore = $state(false);
@@ -32,6 +45,13 @@ class SearchStore {
     this.error = null;
     this.suggestions = [];
     try {
+      if (tab === "spotify") {
+        const found = await spotifySearch(q);
+        if (ticket !== this.latest) return;
+        this.spotify = found;
+        this.searched = q;
+        return;
+      }
       const found = await youtubeSearch(q, tab === "all" ? null : tab);
       if (ticket !== this.latest) return;
       this.shelves = found.shelves;
@@ -39,7 +59,10 @@ class SearchStore {
       this.continuation = found.continuation;
       this.searched = q;
     } catch (e) {
-      if (ticket === this.latest) this.error = `Could not search YouTube Music: ${String(e)}`;
+      if (ticket === this.latest) {
+        const where = tab === "spotify" ? "Spotify" : "YouTube Music";
+        this.error = `Could not search ${where}: ${String(e)}`;
+      }
     } finally {
       if (ticket === this.latest) this.searching = false;
     }
@@ -53,10 +76,15 @@ class SearchStore {
     try {
       const next = await youtubeMore("search", token);
       if (ticket !== this.latest) return;
-      this.items = [...this.items, ...next.items, ...next.shelves.flatMap((s) => s.items)];
+      this.items = [
+        ...this.items,
+        ...next.items,
+        ...next.shelves.flatMap((s) => s.items),
+      ];
       this.continuation = next.continuation;
     } catch (e) {
-      if (ticket === this.latest) this.error = `Could not load more results: ${String(e)}`;
+      if (ticket === this.latest)
+        this.error = `Could not load more results: ${String(e)}`;
     } finally {
       this.loadingMore = false;
     }

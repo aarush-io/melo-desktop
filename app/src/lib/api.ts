@@ -18,6 +18,12 @@ import {
   type Settings,
   type Track,
   type DownloadProgress,
+  type SpotifyPlaylist,
+  type SpotifyPlaylistPage,
+  type SpotifySearch,
+  type SpotifySession,
+  type SpotifySignIn,
+  type SpotifySong,
   type YouTubeAccount,
   type YouTubeAction,
   type YouTubeBrowse,
@@ -87,8 +93,12 @@ export function artUrl(art: string | null | undefined): string | null {
   return convertFileSrc(art, "melo-art");
 }
 
-export function onScanProgress(handler: (p: ScanProgress) => void): Promise<UnlistenFn> {
-  return isTauri() ? listen<ScanProgress>("library://scan", (e) => handler(e.payload)) : noop();
+export function onScanProgress(
+  handler: (p: ScanProgress) => void,
+): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<ScanProgress>("library://scan", (e) => handler(e.payload))
+    : noop();
 }
 
 export function onLibraryChanged(handler: () => void): Promise<UnlistenFn> {
@@ -98,11 +108,15 @@ export function onLibraryChanged(handler: () => void): Promise<UnlistenFn> {
 // Player
 
 export async function playerState(): Promise<PlayerState> {
-  return isTauri() ? invoke<PlayerState>("player_state") : { ...emptyPlayerState };
+  return isTauri()
+    ? invoke<PlayerState>("player_state")
+    : { ...emptyPlayerState };
 }
 
 export async function playerQueue(): Promise<QueueView> {
-  return isTauri() ? invoke<QueueView>("player_queue") : { tracks: [], index: null };
+  return isTauri()
+    ? invoke<QueueView>("player_queue")
+    : { tracks: [], index: null };
 }
 
 function call(cmd: string, args?: Record<string, unknown>): Promise<void> {
@@ -110,8 +124,10 @@ function call(cmd: string, args?: Record<string, unknown>): Promise<void> {
 }
 
 export const player = {
-  playTracks: (ids: number[], start: number) => call("play_tracks", { ids, start }),
-  playAlbum: (albumId: number, start: number) => call("play_album", { albumId, start }),
+  playTracks: (ids: number[], start: number) =>
+    call("play_tracks", { ids, start }),
+  playAlbum: (albumId: number, start: number) =>
+    call("play_album", { albumId, start }),
   enqueue: (ids: number[]) => call("enqueue", { ids }),
   playNext: (ids: number[]) => call("play_next", { ids }),
   remove: (index: number) => call("remove_from_queue", { index }),
@@ -121,8 +137,10 @@ export const player = {
   toggle: () => call("toggle_play"),
   next: () => call("next_track"),
   previous: () => call("previous_track"),
-  seek: (positionMs: number) => call("seek", { positionMs: Math.round(positionMs) }),
-  setVolume: (volume: number, save: boolean) => call("set_volume", { volume, save }),
+  seek: (positionMs: number) =>
+    call("seek", { positionMs: Math.round(positionMs) }),
+  setVolume: (volume: number, save: boolean) =>
+    call("set_volume", { volume, save }),
   setShuffle: (on: boolean) => call("set_shuffle", { on }),
   setRepeat: (repeat: Repeat) => call("set_repeat", { repeat }),
   /** Pause after `minutes`, or stop at the end of the song; neither cancels the timer. */
@@ -157,31 +175,51 @@ export async function exportLogs(): Promise<string | null> {
 }
 
 export async function checkUpdate(): Promise<UpdateState> {
-  return isTauri() ? invoke<UpdateState>("check_update") : { configured: false, available: null };
+  return isTauri()
+    ? invoke<UpdateState>("check_update")
+    : { configured: false, available: null };
 }
 
 export async function installUpdate(): Promise<void> {
   if (isTauri()) await invoke("install_update");
 }
 
-export function onUpdate(handler: (u: UpdateInfo) => void): Promise<UnlistenFn> {
-  return isTauri() ? listen<UpdateInfo>("app://update", (e) => handler(e.payload)) : noop();
+export function onUpdate(
+  handler: (u: UpdateInfo) => void,
+): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<UpdateInfo>("app://update", (e) => handler(e.payload))
+    : noop();
 }
 
 export function onLink(handler: (l: MeloLink) => void): Promise<UnlistenFn> {
-  return isTauri() ? listen<MeloLink>("app://link", (e) => handler(e.payload)) : noop();
+  return isTauri()
+    ? listen<MeloLink>("app://link", (e) => handler(e.payload))
+    : noop();
 }
 
-export function onPlayerState(handler: (s: PlayerState) => void): Promise<UnlistenFn> {
-  return isTauri() ? listen<PlayerState>("player://state", (e) => handler(e.payload)) : noop();
+export function onPlayerState(
+  handler: (s: PlayerState) => void,
+): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<PlayerState>("player://state", (e) => handler(e.payload))
+    : noop();
 }
 
-export function onPlayerQueue(handler: (q: QueueView) => void): Promise<UnlistenFn> {
-  return isTauri() ? listen<QueueView>("player://queue", (e) => handler(e.payload)) : noop();
+export function onPlayerQueue(
+  handler: (q: QueueView) => void,
+): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<QueueView>("player://queue", (e) => handler(e.payload))
+    : noop();
 }
 
-export function onPlayerPosition(handler: (ms: number) => void): Promise<UnlistenFn> {
-  return isTauri() ? listen<number>("player://position", (e) => handler(e.payload)) : noop();
+export function onPlayerPosition(
+  handler: (ms: number) => void,
+): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<number>("player://position", (e) => handler(e.payload))
+    : noop();
 }
 
 // YouTube Music. Outside Tauri there are no results.
@@ -192,7 +230,9 @@ export async function youtubeSearch(
   query: string,
   filter: YouTubeSearchFilter | null,
 ): Promise<YouTubeMore> {
-  return isTauri() ? invoke<YouTubeMore>("youtube_search", { query, filter }) : emptyMore;
+  return isTauri()
+    ? invoke<YouTubeMore>("youtube_search", { query, filter })
+    : emptyMore;
 }
 
 export async function youtubeSuggestions(input: string): Promise<string[]> {
@@ -200,13 +240,25 @@ export async function youtubeSuggestions(input: string): Promise<string[]> {
 }
 
 export async function youtubeBrowse(page: YouTubeBrowse): Promise<YouTubePage> {
-  if (!isTauri()) return { kind: "other", header: null, chips: [], shelves: [], continuation: null };
+  if (!isTauri())
+    return {
+      kind: "other",
+      header: null,
+      chips: [],
+      shelves: [],
+      continuation: null,
+    };
   return invoke<YouTubePage>("youtube_browse", { page });
 }
 
 /** The rest of a long list, from a token a search or a page gave. */
-export async function youtubeMore(from: "search" | "browse", token: string): Promise<YouTubeMore> {
-  return isTauri() ? invoke<YouTubeMore>("youtube_more", { from, token }) : emptyMore;
+export async function youtubeMore(
+  from: "search" | "browse",
+  token: string,
+): Promise<YouTubeMore> {
+  return isTauri()
+    ? invoke<YouTubeMore>("youtube_more", { from, token })
+    : emptyMore;
 }
 
 /** Plays or queues songs. Each is fetched just before its turn. */
@@ -224,7 +276,8 @@ export async function youtubePlayPlaylist(
   action: YouTubeAction,
   shuffle = false,
 ): Promise<void> {
-  if (isTauri()) await invoke("youtube_play_playlist", { playlistId, action, shuffle });
+  if (isTauri())
+    await invoke("youtube_play_playlist", { playlistId, action, shuffle });
 }
 
 /** Plays the song, then songs like it. */
@@ -256,7 +309,9 @@ export async function youtubeAccounts(): Promise<YouTubeAccount[]> {
   return isTauri() ? invoke<YouTubeAccount[]>("youtube_accounts") : [];
 }
 
-export async function youtubeUseAccount(account: YouTubeAccount): Promise<YouTubeSession> {
+export async function youtubeUseAccount(
+  account: YouTubeAccount,
+): Promise<YouTubeSession> {
   return isTauri()
     ? invoke<YouTubeSession>("youtube_use_account", { account })
     : { signed_in: false, account: null };
@@ -267,7 +322,9 @@ export function onYouTubeSession(handler: () => void): Promise<UnlistenFn> {
   return isTauri() ? listen("youtube://session", () => handler()) : noop();
 }
 
-export function onYouTubeDownload(handler: (p: DownloadProgress) => void): Promise<UnlistenFn> {
+export function onYouTubeDownload(
+  handler: (p: DownloadProgress) => void,
+): Promise<UnlistenFn> {
   return isTauri()
     ? listen<DownloadProgress>("youtube://download", (e) => handler(e.payload))
     : noop();
@@ -275,4 +332,59 @@ export function onYouTubeDownload(handler: (p: DownloadProgress) => void): Promi
 
 function noop(): Promise<UnlistenFn> {
   return Promise.resolve(() => {});
+}
+
+// Spotify. Its songs play through their match on YouTube Music.
+
+const signedOutOfSpotify: SpotifySession = { signed_in: false, username: null };
+
+export async function spotifySession(): Promise<SpotifySession> {
+  return isTauri()
+    ? invoke<SpotifySession>("spotify_session")
+    : { ...signedOutOfSpotify };
+}
+
+/** Asks Spotify to email a sign-in code to this address. */
+export async function spotifySignIn(email: string): Promise<SpotifySignIn> {
+  if (!isTauri()) throw new Error("Signing in needs the Melo app");
+  return invoke<SpotifySignIn>("spotify_sign_in", { email });
+}
+
+export async function spotifyEnterCode(code: string): Promise<SpotifySignIn> {
+  if (!isTauri()) throw new Error("Signing in needs the Melo app");
+  return invoke<SpotifySignIn>("spotify_enter_code", { code });
+}
+
+export async function spotifySignOut(): Promise<void> {
+  if (isTauri()) await invoke("spotify_sign_out");
+}
+
+export async function spotifyLiked(): Promise<SpotifySong[]> {
+  return isTauri() ? invoke<SpotifySong[]>("spotify_liked") : [];
+}
+
+export async function spotifyPlaylists(): Promise<SpotifyPlaylist[]> {
+  return isTauri() ? invoke<SpotifyPlaylist[]>("spotify_playlists") : [];
+}
+
+export async function spotifyPlaylist(
+  uri: string,
+): Promise<SpotifyPlaylistPage> {
+  if (!isTauri()) throw new Error("Spotify needs the Melo app");
+  return invoke<SpotifyPlaylistPage>("spotify_playlist", { uri });
+}
+
+export async function spotifySearch(query: string): Promise<SpotifySearch> {
+  return isTauri()
+    ? invoke<SpotifySearch>("spotify_search", { query })
+    : { songs: [], playlists: [] };
+}
+
+/** Plays or queues Spotify songs, each matched on YouTube Music just before its turn. */
+export async function spotifyPlay(
+  songs: SpotifySong[],
+  action: YouTubeAction,
+  start = 0,
+): Promise<void> {
+  if (isTauri()) await invoke("spotify_play", { songs, start, action });
 }

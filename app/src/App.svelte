@@ -36,6 +36,7 @@
   import SettingsScreen from "./screens/Settings.svelte";
   import YouTubePage from "./screens/YouTubePage.svelte";
   import { youtube } from "./lib/youtube.svelte";
+  import { spotify } from "./lib/spotify.svelte";
 
   type Screen = "home" | "search" | "library" | "settings";
 
@@ -52,12 +53,14 @@
 
   function openSearch() {
     youtube.closePages();
+    spotify.close();
     screen = "search";
     searchFocus++;
   }
 
   function go(to: Screen) {
     youtube.closePages();
+    spotify.close();
     screen = to;
   }
 
@@ -70,6 +73,7 @@
   let content: HTMLElement | undefined = $state();
   $effect(() => {
     void youtube.pages.length;
+    void spotify.open?.playlist.uri;
     content?.scrollTo({ top: 0 });
   });
 
@@ -96,6 +100,7 @@
     notice = null;
     error = null;
     youtube.error = null;
+    spotify.error = null;
     dismissedError = playerStore.state.error_id;
   }
 
@@ -113,6 +118,7 @@
   $effect(() => (notice ? expire(() => (notice = null), 8000) : undefined));
   $effect(() => (error ? expire(() => (error = null), 12000) : undefined));
   $effect(() => (youtube.error ? expire(() => (youtube.error = null), 12000) : undefined));
+  $effect(() => (spotify.error ? expire(() => (spotify.error = null), 12000) : undefined));
   $effect(() => {
     const shown = playerError ? playerStore.state.error_id : 0;
     return shown ? expire(() => (dismissedError = shown), 12000) : undefined;
@@ -153,6 +159,7 @@
     const disconnect = Promise.all([
       playerStore.connect(),
       youtube.connect(),
+      spotify.refreshSession().then(() => () => {}),
       onLink(openLink).then((u) => () => u()),
       onUpdate((u) => (update = u)).then((u) => () => u()),
     ]);
@@ -354,6 +361,12 @@
       <div class="error-box" role="alert">
         <span class="grow">{youtube.error}</span>
         <button class="text-button" onclick={() => (youtube.error = null)}>Dismiss</button>
+      </div>
+    {/if}
+    {#if spotify.error}
+      <div class="error-box" role="alert">
+        <span class="grow">{spotify.error}</span>
+        <button class="text-button" onclick={() => (spotify.error = null)}>Dismiss</button>
       </div>
     {/if}
   </div>

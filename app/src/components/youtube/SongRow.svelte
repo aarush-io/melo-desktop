@@ -11,6 +11,10 @@
     showArt = true,
     showAlbum = true,
     onplay,
+    playing = undefined,
+    onplaynext = undefined,
+    onenqueue = undefined,
+    onradio = undefined,
   }: {
     song: YouTubeSong;
     /** Shown in place of the cover, as on an album. */
@@ -19,6 +23,13 @@
     showAlbum?: boolean;
     /** Plays the song with the rest of its list after it. */
     onplay: () => void;
+    /** Whether this is the song playing, for rows that don't stand for a YouTube song. */
+    playing?: boolean;
+    /** Replace the YouTube Music actions, for rows that stand for another service's songs. */
+    onplaynext?: () => void;
+    onenqueue?: () => void;
+    /** null hides the radio button. */
+    onradio?: (() => void) | null;
   } = $props();
 
   let failed = $state(false);
@@ -26,7 +37,7 @@
     void song.thumbnail;
     failed = false;
   });
-  const now = $derived(playerStore.state.track?.video_id === song.video_id);
+  const now = $derived(playing ?? playerStore.state.track?.video_id === song.video_id);
   const fetching = $derived(song.video_id in youtube.progress);
   const progress = $derived(youtube.progress[song.video_id]);
 
@@ -119,15 +130,17 @@
   </div>
   <span class="actions">
     <button title="Play" onclick={onplay}><Icon name="play" size={16} /></button>
-    <button title="Play next" onclick={() => youtube.play([song], "play_next")}
+    <button title="Play next" onclick={onplaynext ?? (() => youtube.play([song], "play_next"))}
       ><Icon name="playNext" size={18} /></button
     >
-    <button title="Add to queue" onclick={() => youtube.play([song], "enqueue")}
+    <button title="Add to queue" onclick={onenqueue ?? (() => youtube.play([song], "enqueue"))}
       ><Icon name="plus" size={18} /></button
     >
-    <button title="Start a radio from this song" onclick={() => youtube.radio(song)}
-      ><Icon name="radio" size={18} /></button
-    >
+    {#if onradio !== null}
+      <button title="Start a radio from this song" onclick={onradio ?? (() => youtube.radio(song))}
+        ><Icon name="radio" size={18} /></button
+      >
+    {/if}
   </span>
 </div>
 

@@ -6,6 +6,9 @@
   import TrackList from "../components/TrackList.svelte";
   import YouTubeLibrary, { libraryParts } from "../components/youtube/YouTubeLibrary.svelte";
   import { youtube } from "../lib/youtube.svelte";
+  import SpotifyLibrary, { spotifyParts } from "../components/spotify/SpotifyLibrary.svelte";
+  import SpotifyPlaylistView from "../components/spotify/SpotifyPlaylistView.svelte";
+  import { spotify } from "../lib/spotify.svelte";
   import {
     addLibraryFolder,
     albumTracks,
@@ -21,14 +24,15 @@
   import { albumLength } from "../lib/format";
   import type { Album, Folder, ScanProgress, Track } from "../lib/types";
 
-  /** A local tab, or "youtube" with the part of the YouTube Music library it shows. */
-  type Tab = "albums" | "songs" | "folders" | "youtube";
+  /** A local tab, or a service with the part of its library it shows. */
+  type Tab = "albums" | "songs" | "folders" | "youtube" | "spotify";
   const tabs: { id: Tab; label: string }[] = [
     { id: "albums", label: "Albums" },
     { id: "songs", label: "Songs" },
     { id: "folders", label: "Folders" },
   ];
   let part = $state(0);
+  let spotifyPart = $state(0);
 
   let tab = $state<Tab>("albums");
   let albums = $state<Album[]>([]);
@@ -94,7 +98,9 @@
 </script>
 
 <section class="library screen-stack">
-  {#if open}
+  {#if spotify.open?.from === "library"}
+    <SpotifyPlaylistView page={spotify.open} back="Library" />
+  {:else if open}
     {@const album = open.album}
     <button class="back-button" onclick={() => (open = null)}><Icon name="back" size={18} /> Library</button>
     <header class="detail-head">
@@ -169,6 +175,29 @@
           >
         {/if}
       </div>
+      <div class="tab-strip" role="tablist" aria-label="Spotify">
+        <span class="group-label">Spotify</span>
+        {#if spotify.session.signed_in}
+          {#each spotifyParts as p, i (p.label)}
+            <button
+              role="tab"
+              aria-selected={tab === "spotify" && spotifyPart === i}
+              class:selected={tab === "spotify" && spotifyPart === i}
+              onclick={() => {
+                tab = "spotify";
+                spotifyPart = i;
+              }}>{p.label}</button
+            >
+          {/each}
+        {:else}
+          <button
+            role="tab"
+            aria-selected={tab === "spotify"}
+            class:selected={tab === "spotify"}
+            onclick={() => (tab = "spotify")}>Sign in</button
+          >
+        {/if}
+      </div>
     </div>
 
     {#if scan}
@@ -182,6 +211,8 @@
 
     {#if tab === "youtube"}
       <YouTubeLibrary {part} />
+    {:else if tab === "spotify"}
+      <SpotifyLibrary part={spotifyPart} />
     {:else if loaded && folders.length === 0}
       <div class="empty-state">
         <Icon name="folder" size={40} />
