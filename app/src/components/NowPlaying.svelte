@@ -74,7 +74,7 @@
     z-index: 1;
     display: flex;
     flex: none;
-    padding: var(--space-5) var(--space-6) var(--space-3);
+    padding: var(--space-6) var(--space-6) var(--space-3);
   }
 
   .close {
@@ -89,12 +89,16 @@
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(260px, 0.8fr) 1.2fr;
+    grid-template-rows: minmax(0, 1fr);
     gap: var(--space-7);
     padding: 0 var(--space-7);
   }
 
+  /* Kept inside its row, so a tall cover can never spill up over the Close button. */
   .now {
     align-self: center;
+    max-height: 100%;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
@@ -102,7 +106,7 @@
   }
 
   .art {
-    width: min(100%, 52vh);
+    width: min(100%, 42vh);
     margin-bottom: var(--space-4);
   }
 

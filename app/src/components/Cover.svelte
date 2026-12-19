@@ -74,7 +74,7 @@
 
   .natural img {
     height: auto;
-    max-height: 52vh;
+    max-height: 42vh;
     object-fit: contain;
   }
 
