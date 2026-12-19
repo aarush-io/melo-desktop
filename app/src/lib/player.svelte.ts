@@ -14,6 +14,11 @@ class PlayerStore {
       onPlayerState((s) => {
         const position = this.seeking ? this.state.position_ms : s.position_ms;
         this.state = { ...s, position_ms: position };
+        // The queue itself is only sent when it changes; moving on to the next song
+        // changes just the state, which carries the queue's place.
+        if (s.queue_len === this.queue.tracks.length && s.queue_index !== this.queue.index) {
+          this.queue = { ...this.queue, index: s.queue_index };
+        }
       }),
       onPlayerQueue((q) => (this.queue = q)),
       onPlayerPosition((ms) => {

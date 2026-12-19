@@ -29,7 +29,12 @@
   $effect(() => {
     if (!box || active < 0 || Date.now() - userScrolledAt < 4000) return;
     const line = box.querySelector<HTMLElement>(`[data-line="${active}"]`);
-    line?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!line) return;
+    // Scroll only the lyrics: scrollIntoView would also scroll every box around them,
+    // which pushed the full-screen view's Close button out from under the pointer.
+    const lineBox = line.getBoundingClientRect();
+    const top = box.scrollTop + lineBox.top - box.getBoundingClientRect().top - box.clientHeight / 2 + lineBox.height / 2;
+    box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   });
 
   function wordShown(start: number): boolean {
