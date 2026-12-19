@@ -145,6 +145,10 @@ fn android_presets_become_desktop_presets() {
     let r = restore(&backup, &Settings::default()).unwrap();
     assert_eq!(r.settings.eq_preset, "bass");
     assert_eq!(r.settings.eq_bands, preset_bands("bass"));
+    assert_eq!(r.settings.eq_preamp, -60);
+    // And it goes back to the phone by name.
+    let back = parse(&export(&r.settings, Some(&r.kept)));
+    assert_eq!(back["equalizer"]["equalizer_preset"]["value"], "bass_boost");
 }
 
 #[test]

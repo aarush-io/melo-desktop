@@ -239,7 +239,9 @@ fn android_equalizer(s: &Settings) -> Object {
     let named = PRESET_NAMES
         .iter()
         .find(|(desktop, _)| *desktop == s.eq_preset)
-        .filter(|_| s.eq_preamp == 0)
+        .filter(|(desktop, _)| {
+            s.eq_preamp == 0 || s.eq_preamp == preset_preamp(&preset_bands(desktop))
+        })
         .map_or("custom", |(_, android)| android);
     let bands: Vec<String> = s
         .eq_bands
@@ -270,10 +272,10 @@ fn apply_android_equalizer(a: &Object, s: &mut Settings) {
         return;
     };
     if let Some((desktop, _)) = PRESET_NAMES.iter().find(|(_, android)| *android == preset) {
-        if s.eq_preset != *desktop || s.eq_preamp != 0 {
+        if s.eq_preset != *desktop {
             s.eq_preset = (*desktop).into();
-            s.eq_preamp = 0;
             s.eq_bands = preset_bands(desktop);
+            s.eq_preamp = preset_preamp(&s.eq_bands);
         }
         return;
     }
@@ -295,6 +297,12 @@ fn apply_android_equalizer(a: &Object, s: &mut Settings) {
         s.eq_preamp = 0;
         s.eq_bands = tenths.map(|b| b.clamp(-120, 120));
     }
+}
+
+/// A preset's own preamp, as the Settings screen sets it: enough cut that its loudest band
+/// can't clip.
+fn preset_preamp(bands: &[i16; 10]) -> i16 {
+    -bands.iter().copied().max().unwrap_or(0).max(0)
 }
 
 /// The bands of a desktop preset, in tenths of a dB, as the Settings screen sets them.
