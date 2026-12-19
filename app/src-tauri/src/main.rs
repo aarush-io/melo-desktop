@@ -153,6 +153,12 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::pins,
+            commands::pin,
+            commands::unpin,
+            commands::move_pin,
+            commands::recent_plays,
+            commands::most_played,
             commands::preview_sound,
             commands::downloads_list,
             commands::download_youtube,

@@ -41,7 +41,7 @@
   /* Layout */
   --sidebar-width: 240px;
   --sidebar-rail: 72px;
-  --topbar-height: 56px;
+  --titlebar-height: 48px;
   --player-height: 84px;
   --panel-width: 340px;
   --detail-art: 200px;
@@ -154,14 +154,15 @@
 [data-theme="light"]:is([data-surface="glass"], [data-surface="frost"]) {
   --bg: transparent;
   --glass-base: #f7f6f2;
-  --glass-veil: rgb(247 246 242 / 45%);
+  /* A brighter veil than the dark themes': dark grey words need a pale ground under them. */
+  --glass-veil: rgb(247 246 242 / 72%);
   --surface-1: rgb(255 255 255 / var(--glass-alpha));
   --surface-2: rgb(255 255 255 / calc(var(--glass-alpha) - 18%));
   --surface-3: rgb(226 225 220 / var(--glass-alpha));
   --border: rgb(255 255 255 / 55%);
   /* Grey text sits on a moving picture here, so it is darker than on solid surfaces. */
-  --text-secondary: #3f3f3c;
-  --text-muted: #4f4f4b;
+  --text-secondary: #2f2f2d;
+  --text-muted: #3d3d3a;
 }
 
 [data-theme="dark"]:is([data-surface="glass"], [data-surface="frost"]) {

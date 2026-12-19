@@ -388,6 +388,9 @@ impl Player {
     pub fn seek(&self, ms: u64) {
         debug!(ms, "seek");
         let mut p = self.lock();
+        // Never past the end: the engine then runs on to the next song as usual.
+        let length = p.queue.current().map_or(0, |e| e.track.duration_ms);
+        let ms = if length > 0 { ms.min(length) } else { ms };
         if p.loaded.is_some() {
             p.engine.seek(ms);
             p.position_ms = ms;

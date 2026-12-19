@@ -6,6 +6,7 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
+  import { pinEntry, spotifyPin } from "../../lib/pins.svelte";
   import MediaTile from "../MediaTile.svelte";
   import SignInForm from "./SpotifySignInForm.svelte";
   import SpotifySongRow from "./SpotifySongRow.svelte";
@@ -70,6 +71,11 @@
         url={playlist.cover}
         onopen={() => spotify.openPlaylist(playlist, "library")}
         onplay={() => spotify.playPlaylist(playlist)}
+        menu={() => [
+          { label: t("Play"), icon: "play", run: () => void spotify.playPlaylist(playlist) },
+          { label: t("Open"), icon: "forward", run: () => void spotify.openPlaylist(playlist, "library") },
+          pinEntry(spotifyPin(playlist)),
+        ]}
       />
     {/each}
   </div>

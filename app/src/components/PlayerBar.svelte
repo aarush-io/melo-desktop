@@ -33,14 +33,65 @@
     if (!playerStore.seeking) seekValue = s.position_ms;
   });
 
+  let committing = false;
+
   function startSeek() {
     playerStore.seeking = true;
+    window.addEventListener("pointerup", releaseSoon, { once: true });
+    window.addEventListener("pointercancel", releaseSoon, { once: true });
+  }
+
+  /** How far one press of an arrow key moves, and Page Up or Page Down. */
+  const KEY_STEP_MS = 5_000;
+  const PAGE_STEP_MS = 30_000;
+
+  // Arrow keys move by whole seconds, from where the last press left the bar, so quick
+  // presses add up even before the player has caught up.
+  function keySeek(e: KeyboardEvent) {
+    const steps: Record<string, number> = {
+      ArrowRight: KEY_STEP_MS,
+      ArrowUp: KEY_STEP_MS,
+      ArrowLeft: -KEY_STEP_MS,
+      ArrowDown: -KEY_STEP_MS,
+      PageUp: PAGE_STEP_MS,
+      PageDown: -PAGE_STEP_MS,
+    };
+    const by = steps[e.key];
+    if (by === undefined || !length) return;
+    e.preventDefault();
+    clearTimeout(keyRelease);
+    playerStore.seeking = true;
+    seekValue = Math.min(Math.max(seekValue + by, 0), length);
+    void player.seek(seekValue);
+    playerStore.state.position_ms = seekValue;
+  }
+
+  // Hold the bar a moment after the last key, until the player reports the new place.
+  let keyRelease: ReturnType<typeof setTimeout> | undefined;
+  function releaseAfterKeys() {
+    clearTimeout(keyRelease);
+    keyRelease = setTimeout(() => {
+      if (!committing) playerStore.seeking = false;
+    }, 600);
+  }
+
+  // A click or key that leaves the bar where it was changes nothing, so no change event
+  // follows: let go of the bar anyway, or the time would stop following the song.
+  function releaseSoon() {
+    setTimeout(() => {
+      if (!committing) playerStore.seeking = false;
+    }, 0);
   }
 
   async function finishSeek() {
-    await player.seek(seekValue);
-    playerStore.state.position_ms = seekValue;
-    playerStore.seeking = false;
+    committing = true;
+    try {
+      await player.seek(seekValue);
+      playerStore.state.position_ms = seekValue;
+    } finally {
+      committing = false;
+      playerStore.seeking = false;
+    }
   }
 
   let volume = $state(1);
@@ -124,7 +175,7 @@
       >
     </div>
     <div class="seek">
-      <span class="time">{duration(seekValue)}</span>
+      <span class="time">{duration(length ? Math.min(seekValue, length) : seekValue)}</span>
       <input
         type="range"
         min="0"
@@ -135,7 +186,9 @@
         aria-label={t("Position")}
         style:--fill="{length ? (seekValue / length) * 100 : 0}%"
         onpointerdown={startSeek}
-        onkeydown={startSeek}
+        onkeydown={keySeek}
+        onkeyup={releaseAfterKeys}
+        onblur={releaseSoon}
         onchange={finishSeek}
       />
       <span class="time">{duration(length)}</span>

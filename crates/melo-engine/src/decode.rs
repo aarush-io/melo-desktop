@@ -150,6 +150,9 @@ impl Decoder {
 
     /// Decodes the next packet and returns its frames as interleaved stereo, or `None` at the end.
     pub fn next_block(&mut self) -> Result<Option<&[f32]>, Error> {
+        if self.ended {
+            return Ok(None);
+        }
         loop {
             let packet = match self.format.next_packet() {
                 Ok(Some(packet)) => packet,
@@ -202,31 +205,53 @@ impl Decoder {
         }
     }
 
-    /// Moves to `ms` from the start and returns the frame it landed on.
+    /// Moves to `ms` from the start and returns the frame it landed on. At or past the end,
+    /// the track simply has nothing more to give.
     pub fn seek(&mut self, ms: u64) -> Result<u64, Error> {
+        let rate = u64::from(self.sample_rate);
+        if let Some(length) = self.duration_frames
+            && ms * rate / 1000 >= length
+        {
+            self.ended = true;
+            self.skip_frames = 0;
+            return Ok(length);
+        }
         if self.in_order || self.ended {
             // Read in order, it can only seek forward from where it is; and Symphonia's MP4
             // and WebM readers can't always seek back from the end. Start from the top.
             *self = Self::open(&self.path)?;
         }
-        match self.seek_here(ms) {
-            Ok(frame) => Ok(frame),
-            // Symphonia can't always seek from where it is, such as from the end of a WebM
-            // file, or back in a file that finished downloading while it was read. Opened
-            // afresh, it can.
-            Err(e) => {
-                tracing::debug!(error = %e, "seeking again from a freshly opened file");
-                *self = Self::open(&self.path)?;
-                self.seek_here(ms)
+        let first = match self.seek_here(ms, ms) {
+            Ok(frame) => return Ok(frame),
+            Err(e) => e,
+        };
+        // Symphonia can't always seek from where it is, such as from the end of a WebM file,
+        // or back in a file that finished downloading while it was read; nor to a time after
+        // the last entry in a WebM index, which covers a song's last seconds. So open the
+        // file afresh and ask for earlier times, further back each time, then decode forward
+        // to the point.
+        tracing::debug!(error = %first, "seeking again from earlier in a freshly opened file");
+        let mut back = 0;
+        loop {
+            *self = Self::open(&self.path)?;
+            let ask = ms.saturating_sub(back);
+            if ask == 0 {
+                self.skip_frames = ms * rate / 1000;
+                return Ok(self.skip_frames);
             }
+            if let Ok(frame) = self.seek_here(ask, ms) {
+                return Ok(frame);
+            }
+            back = (back * 2).max(1_000);
         }
     }
 
-    fn seek_here(&mut self, ms: u64) -> Result<u64, Error> {
+    /// Seeks the reader to `ask` and sets up decoding to drop frames up to `ms`.
+    fn seek_here(&mut self, ask: u64, ms: u64) -> Result<u64, Error> {
         let rate = u64::from(self.sample_rate);
         let target_frame = ms * rate / 1000;
         let late_ms = |actual_frame: u64| actual_frame.saturating_sub(target_frame) * 1000 / rate;
-        let mut actual_frame = self.seek_format(ms)?;
+        let mut actual_frame = self.seek_format(ask)?;
         // Symphonia's seeks through some WebM indexes land at the end of the cluster holding
         // the asked-for time, and leave the reader landing there for every later seek too.
         // So when a seek lands late, open the file afresh and ask for an earlier time,
@@ -234,10 +259,10 @@ impl Decoder {
         // forward to the exact frame.
         let mut step = late_ms(actual_frame);
         while step > SEEK_SLACK_MS {
-            let ask = ms.saturating_sub(step);
+            let earlier = ask.saturating_sub(step);
             *self = Self::open(&self.path)?;
-            actual_frame = self.seek_format(ask)?;
-            if late_ms(actual_frame) <= SEEK_SLACK_MS || ask == 0 {
+            actual_frame = self.seek_format(earlier)?;
+            if late_ms(actual_frame) <= SEEK_SLACK_MS || earlier == 0 {
                 break;
             }
             step *= 2;

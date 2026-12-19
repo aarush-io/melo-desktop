@@ -1,7 +1,7 @@
 //! The player, wired to the UI and the OS media controls.
 
 use melo_engine::EqSettings;
-use melo_models::{PlaybackStatus, Settings};
+use melo_models::{PlaybackStatus, PlayerState, Settings, Track};
 use melo_player::{Player, PlayerEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -10,6 +10,60 @@ use crate::media_controls;
 /// The app's one player. Managed by Tauri.
 pub struct Playback {
     pub player: Player,
+}
+
+/// The song last written to the play log, so a song is logged once each time it starts
+/// rather than on every state change while it plays.
+static LAST_LOGGED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The name a song goes by in the play log, the same whichever list it was played from.
+pub fn play_key(track: &Track) -> String {
+    if let Some(addon) = &track.addon {
+        format!("addon:{}/{}", addon.addon_id, addon.track_id)
+    } else if let Some(uri) = &track.spotify_uri {
+        uri.clone()
+    } else if let Some(id) = &track.video_id {
+        format!("youtube:{id}")
+    } else {
+        format!("file:{}", track.path)
+    }
+}
+
+/// Logs the song playing when it is a different one from the last logged.
+fn log_play(app: &AppHandle, state: &PlayerState) {
+    let Some(track) = state.track.as_ref() else {
+        return;
+    };
+    if state.status != PlaybackStatus::Playing {
+        return;
+    }
+    let key = play_key(track);
+    {
+        let Ok(mut last) = LAST_LOGGED.lock() else {
+            return;
+        };
+        if last.as_deref() == Some(key.as_str()) {
+            return;
+        }
+        *last = Some(key.clone());
+    }
+    let Ok(item) = serde_json::to_value(track) else {
+        return;
+    };
+    let Some(app_state) = app.try_state::<crate::state::AppState>() else {
+        return;
+    };
+    let logged = app_state
+        .db
+        .lock()
+        .map_err(|_| "the database is unavailable".to_string())
+        .and_then(|db| db.record_play(&key, &item).map_err(|e| e.to_string()));
+    match logged {
+        Ok(()) => {
+            let _ = app.emit("plays://changed", ());
+        }
+        Err(e) => tracing::warn!("could not log the play of {key}: {e}"),
+    }
 }
 
 impl Playback {
@@ -41,6 +95,7 @@ fn on_event(app: &AppHandle, event: PlayerEvent) {
     match event {
         PlayerEvent::State(state) => {
             media_controls::update(app, &state);
+            log_play(app, &state);
             crate::tray::update(app, state.status == PlaybackStatus::Playing);
             if let Some(discord) = app.try_state::<crate::discord::Discord>() {
                 discord.update(&state);

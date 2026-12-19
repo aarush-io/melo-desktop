@@ -11,6 +11,7 @@ mod downloads;
 mod error;
 mod library;
 mod migrations;
+mod pins;
 mod settings;
 pub mod tags;
 
@@ -18,3 +19,4 @@ pub use colour::cover_colour;
 pub use db::Database;
 pub use error::{Error, Result};
 pub use library::save_art;
+pub use pins::{PLAYS_KEPT, Pin, Play};

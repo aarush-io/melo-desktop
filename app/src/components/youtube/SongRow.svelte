@@ -5,6 +5,7 @@
   import { playerStore } from "../../lib/player.svelte";
   import { youtube } from "../../lib/youtube.svelte";
   import { downloads, youtubeId } from "../../lib/downloads.svelte";
+  import { copy, menu, type MenuEntry } from "../../lib/menu.svelte";
   import type { YouTubeSong } from "../../lib/types";
 
   let {
@@ -59,6 +60,50 @@
     onplay();
   }
 
+  function playNext() {
+    if (onplaynext) onplaynext();
+    else void youtube.play([song], "play_next");
+  }
+
+  function enqueue() {
+    if (onenqueue) onenqueue();
+    else void youtube.play([song], "enqueue");
+  }
+
+  function entries(): MenuEntry[] {
+    const list: MenuEntry[] = [
+      { label: t("Play"), icon: "play", run: onplay },
+      { label: t("Play next"), icon: "playNext", run: playNext },
+      { label: t("Add to queue"), icon: "plus", run: enqueue },
+    ];
+    if (onradio !== null) {
+      list.push({ label: t("Start a radio from this song"), icon: "radio", run: onradio ?? (() => void youtube.radio(song)) });
+    }
+    if (ondownload !== null && saved?.state !== "done" && !saving) {
+      list.push({ label: t("Download"), icon: "download", run: ondownload ?? (() => void downloads.youtube([song])) });
+    }
+    const artist = song.artists.find((a) => a.browse_id);
+    if (artist?.browse_id) {
+      const id = artist.browse_id;
+      list.push({ label: t("Go to artist"), icon: "user", divider: true, run: () => youtube.open({ browse_id: id, params: null }) });
+    }
+    if (song.album_id) {
+      const id = song.album_id;
+      list.push({ label: t("Go to album"), icon: "library", divider: !artist, run: () => youtube.open({ browse_id: id, params: null }) });
+    }
+    // Rows standing for another service's songs bring their own actions and have no
+    // YouTube Music link.
+    if (!onplaynext) {
+      list.push({
+        label: t("Copy link"),
+        icon: "link",
+        divider: true,
+        run: () => copy(`https://music.youtube.com/watch?v=${song.video_id}`),
+      });
+    }
+    return list;
+  }
+
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -67,7 +112,7 @@
   }
 </script>
 
-<div class="row" class:now>
+<div class="row" class:now role="group" oncontextmenu={(e) => menu.show(e, entries())}>
   <div
     class="main"
     role="button"
@@ -144,10 +189,10 @@
   </div>
   <span class="actions">
     <button title={t("Play")} onclick={onplay}><Icon name="play" size={16} /></button>
-    <button title={t("Play next")} onclick={onplaynext ?? (() => youtube.play([song], "play_next"))}
+    <button title={t("Play next")} onclick={playNext}
       ><Icon name="playNext" size={18} /></button
     >
-    <button title={t("Add to queue")} onclick={onenqueue ?? (() => youtube.play([song], "enqueue"))}
+    <button title={t("Add to queue")} onclick={enqueue}
       ><Icon name="plus" size={18} /></button
     >
     {#if ondownload === null}

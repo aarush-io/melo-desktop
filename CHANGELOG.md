@@ -12,6 +12,27 @@
 - **Back and Forward** through the screens and pages you opened, with Alt+Left and
   Alt+Right or the mouse's side buttons. Alt+1, 2 and 3 open Home, Search and Library.
 - **Command palette**: Ctrl+K finds anything Melo can do, or searches for what you typed.
+- **Melo's own title bar** across the top of the window: the mark, the sidebar button,
+  Back and Forward, the search field and the mini-player on the left; commands, history,
+  your account, a menu of the rest and the window buttons on the right. Drag it to move
+  the window and double-click it to maximize. macOS keeps its own window buttons.
+- **Pins**: pin albums, artists and playlists from YouTube Music, Spotify or this computer
+  to the sidebar. Click one to open it, drag them into order, right-click to unpin.
+- **Right-click menus** on songs, albums, artists and playlists: play next, add to queue,
+  start a radio, download, go to the artist or album, copy the link, pin.
+- **A new Home**: a greeting and mood chips; the dial with Speed Dial (your pins first),
+  Artists and Mixes in two rows of tiles, Deal again and I'm feeling lucky; Jump back in
+  with Liked songs and the songs you played last; Quick picks in columns; YouTube Music's
+  shelves with arrows and Show all; then your Spotify playlists and the albums on this
+  computer.
+- **Now Playing, redone**: a solid dark view over the page area with the cover, title and
+  artist on the left and the lyrics on the right, the line being sung brightest and its
+  sung words lit in the cover's colour. Full screen takes the whole screen with only the
+  cover and the lyrics; Esc or the same button leaves it.
+- Melo keeps a log of what you play, on this computer only, for Home's Jump back in.
+- **Fixed**: seeking into the last seconds of a YouTube song started it over while the time
+  stayed past the end, and a click on the progress bar that didn't move it left the time
+  stuck for every song after. A seek at or past the end now moves on to the next song.
 
 ## 1.0.0
 

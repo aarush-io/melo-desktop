@@ -449,3 +449,10 @@ input[type="checkbox"] {
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
+
+/* Thin scrollbars that take their colour from the theme, so they don't show as bright
+   bars over Glass. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+}

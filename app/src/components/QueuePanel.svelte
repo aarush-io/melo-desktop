@@ -13,15 +13,61 @@
   const queue = $derived(playerStore.queue);
   const upNext = $derived(queue.index === null ? 0 : queue.tracks.length - queue.index - 1);
 
+  // Dragging is done with pointer events rather than the web's drag and drop, which the
+  // Windows webview doesn't always deliver inside the queue.
   let dragFrom = $state<number | null>(null);
   let dragOver = $state<number | null>(null);
+  let press: { index: number; y: number } | null = null;
+  let justDragged = false;
+  let list: HTMLOListElement | undefined = $state();
 
-  function drop(to: number) {
-    if (dragFrom !== null && dragFrom !== to) void player.move(dragFrom, to);
+  function onpointerdown(e: PointerEvent, index: number) {
+    if (e.button !== 0) return;
+    press = { index, y: e.clientY };
+  }
+
+  function onpointermove(e: PointerEvent) {
+    if (!press || !list) return;
+    if (dragFrom === null) {
+      if (Math.abs(e.clientY - press.y) < 6) return;
+      dragFrom = press.index;
+      window.getSelection()?.removeAllRanges();
+    }
+    // Scroll the list while the pointer is near its top or bottom.
+    const box = list.getBoundingClientRect();
+    if (e.clientY < box.top + 32) list.scrollBy({ top: -12 });
+    else if (e.clientY > box.bottom - 32) list.scrollBy({ top: 12 });
+    const rows = [...list.children] as HTMLElement[];
+    const before = rows.findIndex((row) => {
+      const r = row.getBoundingClientRect();
+      return e.clientY < r.top + r.height / 2;
+    });
+    dragOver = before === -1 ? rows.length : before;
+  }
+
+  function onpointerup() {
+    const from = dragFrom;
+    const before = dragOver;
+    press = null;
+    dragFrom = null;
+    dragOver = null;
+    if (from === null || before === null) return;
+    // The click that ends a drag doesn't also play the song.
+    justDragged = true;
+    setTimeout(() => (justDragged = false), 0);
+    const to = from < before ? before - 1 : before;
+    if (to !== from) void player.move(from, to);
+  }
+
+  function cancel() {
+    press = null;
     dragFrom = null;
     dragOver = null;
   }
 </script>
+
+<!-- Followed on the window, so the drag goes on if the queue redraws under the pointer. -->
+<svelte:window {onpointermove} {onpointerup} onpointercancel={cancel} onblur={cancel} />
 
 <aside class="side-panel" aria-label={t("Queue")}>
   <header>
@@ -36,37 +82,29 @@
   {#if queue.tracks.length === 0}
     <p class="panel-empty">{t("Play an album or song and it shows up here.")}</p>
   {:else}
-    <ol class="panel-body">
+    <ol class="panel-body" class:sorting={dragFrom !== null} bind:this={list}>
       {#each queue.tracks as track, i (i + ":" + track.id)}
         <li
           class:current={i === queue.index}
           class:played={queue.index !== null && i < queue.index}
-          class:over={dragOver === i && dragFrom !== i}
-          draggable="true"
-          ondragstart={(e) => {
-            dragFrom = i;
-            e.dataTransfer?.setData("text/plain", String(i));
-          }}
-          ondragover={(e) => {
-            e.preventDefault();
-            dragOver = i;
-          }}
-          ondragend={() => {
-            dragFrom = null;
-            dragOver = null;
-          }}
-          ondrop={(e) => {
-            e.preventDefault();
-            drop(i);
-          }}
+          class:dragging={dragFrom === i}
+          class:drop-before={dragOver === i}
+          class:drop-after={dragOver === queue.tracks.length && i === queue.tracks.length - 1}
         >
-          <button class="row" onclick={() => player.jump(i)} title={t("Play")}>
+          <button
+            class="row"
+            onclick={() => {
+              if (!justDragged) void player.jump(i);
+            }}
+            title={t("Play")}
+            onpointerdown={(e) => onpointerdown(e, i)}
+          >
             <Cover art={track.art} url={track.art_url} size={36} />
             <span class="meta">
               <span class="title">{track.title}</span>
               <span class="artist">{track.artist}</span>
             </span>
-            <span class="time">{duration(track.duration_ms)}</span>
+            <span class="time">{track.duration_ms ? duration(track.duration_ms) : ""}</span>
           </button>
           <button class="icon-button remove" title={t("Remove from queue")} onclick={() => player.remove(i)}
             ><Icon name="close" size={16} /></button
@@ -107,8 +145,37 @@
     opacity: 0.55;
   }
 
-  li.over {
-    box-shadow: inset 0 2px 0 var(--accent);
+  li {
+    position: relative;
+  }
+
+  li.dragging {
+    opacity: 0.4;
+  }
+
+  .sorting,
+  .sorting button {
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  li.drop-before::before,
+  li.drop-after::after {
+    content: "";
+    position: absolute;
+    left: var(--space-2);
+    right: var(--space-2);
+    height: 2px;
+    border-radius: 1px;
+    background: var(--text-primary);
+  }
+
+  li.drop-before::before {
+    top: -1px;
+  }
+
+  li.drop-after::after {
+    bottom: -1px;
   }
 
   button {

@@ -2,6 +2,7 @@
   import { t } from "../lib/i18n.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
+  import { menu as contextMenu, type MenuEntry } from "../lib/menu.svelte";
 
   /**
    * An album, playlist, artist or song as a square tile, the same for every source: local
@@ -16,6 +17,7 @@
     explicit = false,
     onopen,
     onplay,
+    menu,
   }: {
     title: string;
     subtitle?: string | null;
@@ -28,10 +30,12 @@
     onopen: () => void;
     /** Plays it without opening it; no play button without it. */
     onplay?: () => void;
+    /** Entries for its right-click menu; none without it. */
+    menu?: () => MenuEntry[];
   } = $props();
 </script>
 
-<div class="tile">
+<div class="tile" role="group" oncontextmenu={menu ? (e) => contextMenu.show(e, menu()) : undefined}>
   <button class="open" onclick={onopen} {title}>
     <Cover {art} {url} size="fill" {round} label={title} />
     <span class="title">
