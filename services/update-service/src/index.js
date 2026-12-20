@@ -472,6 +472,11 @@ const STYLE = `
   footer span { color: #8fe3bc; }
 `;
 
+// The browser tab icon: the app icon's mint M on near-black, inlined so the page loads nothing else.
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><linearGradient id="m" x1="0" y1="60.72" x2="0" y2="195.28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#cbe4d8"/><stop offset="1" stop-color="#8fe3bc"/></linearGradient></defs><rect width="256" height="256" rx="56" fill="#05060a"/><path fill="url(#m)" transform="translate(28 28) scale(0.78)" d="${MARK_PATH}"/></svg>`,
+)}`;
+
 function page(body, status = 200) {
   const html = `<!doctype html>
 <html lang="en">
@@ -481,6 +486,7 @@ function page(body, status = 200) {
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0d0d0f">
 <title>Melo private beta</title>
+<link rel="icon" href="${FAVICON}">
 <style>${STYLE}</style>
 </head>
 <body>
@@ -505,7 +511,7 @@ ${body}
       // A download is a form sent here that answers with a redirect to GitHub's own link;
       // browsers check form-action against every hop of that redirect, so GitHub's file
       // host has to be allowed too, or the button silently does nothing.
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${FILE_HOSTS}`,
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self' ${FILE_HOSTS}`,
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
       "Cache-Control": "no-store",
