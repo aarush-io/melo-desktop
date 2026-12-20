@@ -25,8 +25,9 @@ beforeEach(() => {
   };
 });
 
-function call(method, path, { form, cookie, token, body, origin } = {}) {
+function call(method, path, { form, cookie, token, body, origin, site } = {}) {
   const headers = {};
+  if (site) headers["Sec-Fetch-Site"] = site;
   if (cookie) headers.Cookie = cookie;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (origin) headers.Origin = origin;
@@ -69,6 +70,14 @@ test("the dashboard needs the admin token", async () => {
 test("signing in from another site is refused", async () => {
   const res = await call("POST", "/admin/page/login", { form: { token: ADMIN }, origin: "https://evil.example" });
   assert.equal(res.status, 403);
+  const site = await call("POST", "/admin/page/login", { form: { token: ADMIN }, site: "cross-site" });
+  assert.equal(site.status, 403);
+});
+
+test("a browser's own form post signs in, even when it sends Origin: null", async () => {
+  const res = await call("POST", "/admin/page/login", { form: { token: ADMIN }, origin: "null", site: "same-origin" });
+  assert.equal(res.status, 303);
+  assert.match(res.headers.get("Set-Cookie"), /^melo_admin=/);
 });
 
 test("the dashboard counts claims, downloads, joins and the waitlist", async () => {
