@@ -13,6 +13,7 @@
 //   GET  /  and  POST /                 a page where a tester enters their code to download
 //   POST /get                           a download from that page
 //   GET|POST /admin/codes, POST /admin/note, POST /admin/revoke   for ADMIN_TOKEN only
+//   GET  /admin  and  POST /admin/page/...   Aarush's beta dashboard, signed in with ADMIN_TOKEN
 //   POST /bot/claim, POST /bot/sweep, GET /bot/status   for the Discord bot (BETA_BOT_TOKEN)
 //
 // Bindings (see wrangler.toml): DB (D1, schema.sql), BUILDS_REPO, BETA_LIMIT,
@@ -20,6 +21,7 @@
 
 import { MARK_PATH, WORDMARK_PATH } from "./brand.js";
 import { bot } from "./bot.js";
+import { adminPage } from "./admin-page.js";
 
 /** Letters and digits that can't be mistaken for one another: no I, L, O, U, 0 or 1. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
@@ -64,6 +66,7 @@ async function route(request, env) {
   if (path === "/" && method === "GET") return page(codeForm());
   if (path === "/" && method === "POST") return downloadPage(request, env);
   if (path === "/get" && method === "POST") return pageDownload(request, env);
+  if (path === "/admin" || path.startsWith("/admin/page")) return adminPage(request, env, path, method);
   if (path.startsWith("/admin/")) return admin(request, env, path, method);
   if (path.startsWith("/bot/")) return bot(request, env, path, method);
   return json({ error: "not found" }, 404);
@@ -384,6 +387,12 @@ async function pageDownload(request, env) {
       ${intro("Private beta", "That file isn't here.")}
       <p>That file isn't in the newest beta. Go back and pick one from the list.</p>`, 404);
   }
+  // Counted for the admin page, so it can show who downloaded but never joined.
+  const kind = INSTALLERS.find((k) => k.test.test(file.name));
+  await env.DB.prepare("INSERT INTO downloads (at, code, os, file) VALUES (?1, ?2, ?3, ?4)")
+    .bind(now(), code, kind.os, file.name)
+    .run()
+    .catch((e) => console.error("could not count a download", e));
   return Response.redirect(await assetLink(env, file), 302);
 }
 
@@ -418,7 +427,7 @@ function codeForm(problem = "") {
     ${betaWarning()}`;
 }
 
-const STYLE = `
+export const STYLE = `
   * { box-sizing: border-box; }
   html { background: #0d0d0f; color-scheme: dark; }
   body { margin: 0; min-height: 100vh; color: #fafafa;
@@ -473,7 +482,7 @@ const STYLE = `
 `;
 
 // The browser tab icon: the app icon's mint M on near-black, inlined so the page loads nothing else.
-const FAVICON = `data:image/svg+xml,${encodeURIComponent(
+export const FAVICON = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><linearGradient id="m" x1="0" y1="60.72" x2="0" y2="195.28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#cbe4d8"/><stop offset="1" stop-color="#8fe3bc"/></linearGradient></defs><rect width="256" height="256" rx="56" fill="#05060a"/><path fill="url(#m)" transform="translate(28 28) scale(0.78)" d="${MARK_PATH}"/></svg>`,
 )}`;
 
@@ -521,7 +530,7 @@ ${body}
   });
 }
 
-function escape(text) {
+export function escape(text) {
   return String(text).replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],

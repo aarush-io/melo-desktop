@@ -156,6 +156,18 @@ npx wrangler d1 execute melo-updates --remote --file migrations/0001_discord_bot
 Then set `BETA_BOT_TOKEN` to a long random string, put the same string in the bot's `.env` as
 `MELO_BETA_BOT_TOKEN`, deploy, and run `/beta-setup` in Discord. See the bot's README.
 
+### 7. The dashboard
+
+Open `/admin` on the Worker's address and sign in with `ADMIN_TOKEN`. It shows places
+taken, codes claimed, downloads, joins, testers active today and this week, joins per day,
+the split by system, every tester with their state, and the waitlist, and can turn a code
+off. The browser keeps a signed cookie for 7 days, never the token. Downloads are counted
+from `migrations/0002_downloads.sql` on, so run that once on the existing database:
+
+```
+npx wrangler d1 execute melo-updates --remote --file migrations/0002_downloads.sql
+```
+
 ## Each beta
 
 1. Merge a pull request that sets the version (`Cargo.toml`, `Cargo.lock`,
