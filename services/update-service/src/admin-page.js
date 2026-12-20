@@ -42,7 +42,7 @@ export async function adminPage(request, env, path, method) {
 // Signing in
 
 async function login(request, env) {
-  if (!sameOrigin(request)) return shell(loginForm(), 403);
+  if (!sameOrigin(request)) return shell(loginForm("Sign in from this page."), 403);
   const data = await request.formData().catch(() => null);
   const given = data?.get("token")?.toString() ?? "";
   if (!env.ADMIN_TOKEN || !(await same(given, env.ADMIN_TOKEN))) {
@@ -90,8 +90,14 @@ async function same(a, b) {
   return diff === 0;
 }
 
-/** A form post must come from this page, not from another site. */
+/**
+ * A form post must come from this page, not from another site. Browsers say so in
+ * Sec-Fetch-Site; older ones send Origin, which is "null" under a no-referrer policy, so
+ * these pages use same-origin instead.
+ */
 function sameOrigin(request) {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site) return site === "same-origin" || site === "none";
   const origin = request.headers.get("Origin");
   return !origin || origin === new URL(request.url).origin;
 }
@@ -398,7 +404,7 @@ ${body}
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'",
       "X-Frame-Options": "DENY",
-      "Referrer-Policy": "no-referrer",
+      "Referrer-Policy": "same-origin",
       "Cache-Control": "no-store",
     },
   });
