@@ -136,7 +136,7 @@ async function sweep(env) {
   };
 }
 
-async function status(env) {
+export async function status(env) {
   const at = now();
   const [taken, waiting] = await Promise.all([
     env.DB.prepare(`${TAKEN.replace("COUNT(*)", "COUNT(*) AS n")}`).bind(at).first(),
