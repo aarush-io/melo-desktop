@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.0.0-beta.2
+
+- **Melo's own icon**: the app, its installers and the taskbar now show the mint M on
+  black, as in Melo for Android, instead of the purple placeholder note.
+
 ## 1.0.0-beta.1
 
 The first beta of Melo for Windows, macOS and Linux, for testers on the private beta.
