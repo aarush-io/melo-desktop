@@ -168,7 +168,7 @@
     height: 36px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--stage-chip);
     color: var(--stage-fg);
     cursor: pointer;

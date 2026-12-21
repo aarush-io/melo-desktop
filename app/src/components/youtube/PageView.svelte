@@ -213,7 +213,7 @@
   }
 
   .art.round {
-    border-radius: 50%;
+    border-radius: var(--radius-round);
   }
 
   .description {

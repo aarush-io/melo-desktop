@@ -31,6 +31,7 @@
 <div
   class="cover"
   class:fill={size === "fill"}
+  class:big={size === "fill" || size >= 96}
   class:natural={size === "fill" && fit === "natural" && src && !failed}
   class:round style:width={px} style:height={px}>
   {#if src && !failed}
@@ -58,11 +59,15 @@
     overflow: hidden;
     box-sizing: border-box;
     border: var(--cover-border);
+  }
+
+  /* The shadow is for covers big enough to carry it. */
+  .big {
     box-shadow: var(--cover-shadow);
   }
 
   .round {
-    border-radius: 50%;
+    border-radius: var(--radius-round);
   }
 
   .fill {
@@ -72,7 +77,7 @@
   }
 
   .fill.round {
-    border-radius: 50%;
+    border-radius: var(--radius-round);
   }
 
   .natural {
@@ -86,7 +91,7 @@
   }
 
   .fill.round {
-    border-radius: 50%;
+    border-radius: var(--radius-round);
   }
 
   img {

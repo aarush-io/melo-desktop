@@ -13,7 +13,7 @@ button.secondary {
   font-weight: var(--weight-medium);
   letter-spacing: var(--button-tracking);
   text-transform: var(--button-case);
-  box-shadow: var(--rim);
+  box-shadow: var(--button-shadow);
   cursor: pointer;
   transition:
     background var(--duration-fast) var(--ease-standard),
@@ -23,6 +23,7 @@ button.secondary {
 button.primary:active:not(:disabled),
 button.secondary:active:not(:disabled) {
   transform: var(--button-press);
+  box-shadow: var(--button-shadow-press);
 }
 
 button.primary {
@@ -148,7 +149,7 @@ button.secondary:disabled {
   flex: none;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   border: 2px solid var(--surface-3); /* token-ok: the ring of a small spinner */
   border-top-color: var(--accent);
   animation: spin 0.8s linear infinite;

@@ -193,7 +193,7 @@
   }
 
   .round .open {
-    border-radius: 50%;
+    border-radius: var(--radius-round);
   }
 
   .open :global(.cover) {
@@ -202,7 +202,7 @@
   }
 
   .round .open :global(.cover) {
-    border-radius: 50%;
+    border-radius: var(--radius-round);
   }
 
   .tile:hover .open :global(.cover) {
@@ -263,7 +263,7 @@
     place-items: center;
     width: 22px;
     height: 22px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--brand-light);
     color: var(--on-brand);
     pointer-events: none;
@@ -284,7 +284,7 @@
     height: 36px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--art-button-bg);
     color: var(--art-button-fg);
     box-shadow: var(--shadow-1);

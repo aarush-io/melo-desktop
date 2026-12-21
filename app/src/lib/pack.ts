@@ -49,7 +49,7 @@ export interface PackResult {
 const ALLOWED: RegExp[] = [
   /^--(bg|surface-1|surface-2|surface-3|surface-solid|border|text-primary|text-secondary|text-muted)$/,
   /^--(accent|accent-strong|on-accent|danger|warning|focus-ring|brand-light|brand-deep|on-brand)$/,
-  /^--radius-(sm|md|lg|pill|art|card|bar|line)$/,
+  /^--radius-(sm|md|lg|pill|round|art|card|bar|line)$/,
   /^--font-(sans|mono|display|label)$/,
   /^--text-(xs|sm|md|lg|xl|2xl)$/,
   /^--(weight-(regular|medium|bold)|leading-(tight|normal)|label-case|label-tracking|icon-stroke|border-width)$/,

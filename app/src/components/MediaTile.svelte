@@ -117,7 +117,7 @@
     width: 40px;
     height: 40px;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent);
     color: var(--on-accent);
     box-shadow: var(--shadow-1);

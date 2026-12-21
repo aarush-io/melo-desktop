@@ -37,6 +37,8 @@
   --radius-md: 10px;
   --radius-lg: 16px;
   --radius-pill: 999px;
+  /* Circles: play buttons, avatars, dots. A style that has no round shapes sets a corner. */
+  --radius-round: 50%;
 
   /* Layout */
   --sidebar-width: 240px;
@@ -128,6 +130,9 @@
   --input-focus: var(--accent);
   --input-glow: 0 0 0 3px color-mix(in srgb, var(--input-focus) 28%, transparent);
   --button-press: scale(0.97);
+  /* The shadow under a button, and under it while pressed. */
+  --button-shadow: var(--rim);
+  --button-shadow-press: var(--rim);
 
   /* Shadows of things that float above the page, and the dimmer behind a dialog. */
   --shadow-menu: 0 12px 32px rgb(0 0 0 / 35%);

@@ -183,7 +183,7 @@
     height: 34px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;

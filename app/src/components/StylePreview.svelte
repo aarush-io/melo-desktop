@@ -79,7 +79,7 @@
   .dot {
     width: 10px;
     height: 10px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent);
   }
 

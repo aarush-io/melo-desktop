@@ -230,7 +230,7 @@
     height: 48px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent);
     color: var(--on-accent);
     cursor: pointer;
@@ -299,7 +299,7 @@
     flex: none;
     width: 30px;
     height: 30px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent);
     color: var(--on-accent);
     opacity: 0;
