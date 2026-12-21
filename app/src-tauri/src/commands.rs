@@ -43,7 +43,7 @@ impl Serialize for CommandError {
     }
 }
 
-type CommandResult<T> = Result<T, CommandError>;
+pub(crate) type CommandResult<T> = Result<T, CommandError>;
 
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {

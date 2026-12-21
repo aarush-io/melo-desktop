@@ -4,6 +4,7 @@
   import StylePreview from "../components/StylePreview.svelte";
   import { t, languages } from "../lib/i18n.svelte";
   import { styles } from "../lib/style";
+  import { packStore } from "../lib/packs.svelte";
   import { onMount } from "svelte";
   import {
     backupExport,
@@ -109,14 +110,29 @@
     | "global_hotkeys";
   type ToggleRow = { key: Toggle; label: string; hint: string; off?: boolean };
   // Dot keeps its own single red, so the cover cannot tint it.
+  const pack = $derived(packStore.find(settings.pack));
+  const lookStyle = $derived(pack ? pack.manifest.base : settings.style);
+  let packNote = $state<{ ok: boolean; lines: string[] } | null>(null);
+  async function installPack() {
+    const result = await packStore.install();
+    if (!result) return;
+    packNote = result.ok
+      ? { ok: true, lines: [t("Installed {name}").replace("{name}", result.name ?? "")] }
+      : { ok: false, lines: result.errors.slice(0, 5) };
+  }
+  async function removePack(id: string) {
+    if (settings.pack === id) onchange({ ...settings, pack: "" });
+    await packStore.remove(id);
+    packNote = null;
+  }
   const appearanceToggles = $derived<ToggleRow[]>([
     {
       key: "colour_from_cover",
       label: "Colour from the cover",
       hint: "Tint Melo with the colour of the album art playing",
-      off: settings.style === "dot",
+      off: lookStyle === "dot",
     },
-    ...(settings.style === "dot"
+    ...(lookStyle === "dot" && !pack
       ? [
           {
             key: "dot_monochrome" as const,
@@ -399,19 +415,45 @@
           {#each styles as style (style.id)}
             <button
               role="radio"
-              aria-checked={settings.style === style.id}
+              aria-checked={!pack && settings.style === style.id}
               class="style-card"
-              class:selected={settings.style === style.id}
-              onclick={() => set("style", style.id)}
+              class:selected={!pack && settings.style === style.id}
+              onclick={() => onchange({ ...settings, style: style.id, pack: "" })}
             >
               <StylePreview style={style.id} frosted={settings.glass_frosted} />
               <span class="style-name">{style.label}</span>
               <small>{t(style.hint)}</small>
             </button>
           {/each}
+          {#each packStore.all as p (p.manifest.id)}
+            <div class="pack-slot">
+              <button
+                role="radio"
+                aria-checked={settings.pack === p.manifest.id}
+                class="style-card"
+                class:selected={settings.pack === p.manifest.id}
+                onclick={() => set("pack", p.manifest.id)}
+              >
+                <StylePreview style={p.manifest.base} pack={p.manifest.id} />
+                <span class="style-name">{p.manifest.name}</span>
+                <small>{p.manifest.author.name}</small>
+              </button>
+              {#if packStore.isInstalled(p.manifest.id)}
+                <button class="pack-remove" onclick={() => removePack(p.manifest.id)}>{t("Remove")}</button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+        <div class="pack-install">
+          <button class="secondary" onclick={installPack}>{t("Install a theme from a folder")}</button>
+          {#if packNote}
+            <ul class="pack-note" class:bad={!packNote.ok} role="status">
+              {#each packNote.lines as line}<li>{line}</li>{/each}
+            </ul>
+          {/if}
         </div>
       </div>
-      {#if settings.style === "liquid_glass"}
+      {#if !pack && settings.style === "liquid_glass"}
         <div class="card-row">
           <span id="glass-label">
             {t("Glass")}
@@ -965,5 +1007,45 @@
 
   .style-name {
     font-weight: var(--weight-medium);
+  }
+
+  .pack-slot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    width: 150px;
+  }
+
+  .pack-slot .style-card {
+    width: 100%;
+  }
+
+  .pack-remove {
+    align-self: flex-start;
+    padding: 0 var(--space-1);
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .pack-install {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .pack-note {
+    margin: 0;
+    padding-left: var(--space-4);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .pack-note.bad {
+    color: var(--danger);
   }
 </style>

@@ -153,14 +153,14 @@ function block(selector: string, tokens: Record<string, string> | undefined): st
   return lines.length ? `${selector} {\n${lines.join("\n")}\n}\n` : "";
 }
 
-/** The stylesheet that puts a pack on top of its base style. It only ever sets variables,
- * and only for the root element carrying that pack's id. */
+/** The stylesheet for a pack: variables only, under `[data-pack="<id>"]` on the root element
+ * or on a preview card. Each mode block repeats the `all` tokens, so a pack's `all` is never
+ * outranked by the base style's own per-mode rules. */
 export function packCss(pack: Pack): string {
-  const id = pack.manifest.id;
-  const root = `:root[data-pack="${id}"]`;
+  const root = `:is(:root, .pack-preview)[data-pack="${pack.manifest.id}"]`;
   return (
     block(root, pack.tokens.all) +
-    MODES.map((mode) => block(`${root}[data-theme="${mode}"]`, pack.tokens[mode])).join("")
+    MODES.map((mode) => block(`${root}[data-theme="${mode}"]`, tokensFor(pack, mode))).join("")
   );
 }
 

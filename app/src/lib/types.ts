@@ -50,6 +50,8 @@ export interface Settings {
   glass_frosted: boolean;
   /** Dot only: album art in black and white. */
   dot_monochrome: boolean;
+  /** Id of the theme pack in use, or "" for none. */
+  pack: string;
   /** Play YouTube Music and Spotify songs from an add-on that holds the same recording. */
   direct_source_stream: boolean;
   /** How far an add-on copy's length may differ from the song's, in seconds (1 to 15). */
@@ -119,6 +121,7 @@ export const defaultSettings: Settings = {
   style: "melo",
   glass_frosted: false,
   dot_monochrome: false,
+  pack: "",
   direct_source_stream: false,
   addon_tolerance_secs: 5,
   global_hotkeys: true,

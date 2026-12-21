@@ -728,3 +728,29 @@ export async function mostPlayed(limit: number): Promise<Play[]> {
 export function onPlaysChanged(handler: () => void): Promise<UnlistenFn> {
   return isTauri() ? listen("plays://changed", () => handler()) : noop();
 }
+
+// ---------------------------------------------------------------------- Theme packs --
+
+export interface RawPack {
+  manifest: unknown;
+  tokens: unknown;
+}
+
+export async function packsList(): Promise<RawPack[]> {
+  if (!isTauri()) return [];
+  return invoke<RawPack[]>("packs_list");
+}
+
+/** Asks for a pack folder. `null` if cancelled. Nothing is installed yet. */
+export async function packsPick(): Promise<RawPack | null> {
+  if (!isTauri()) return null;
+  return invoke<RawPack | null>("packs_pick");
+}
+
+export async function packsSave(id: string, manifest: unknown, tokens: unknown): Promise<void> {
+  if (isTauri()) await invoke("packs_save", { id, manifest, tokens });
+}
+
+export async function packsRemove(id: string): Promise<void> {
+  if (isTauri()) await invoke("packs_remove", { id });
+}

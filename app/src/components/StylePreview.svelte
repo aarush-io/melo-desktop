@@ -5,7 +5,7 @@
   import { onThemeChange, resolvedTheme } from "../lib/theme";
   import type { Style } from "../lib/types";
 
-  let { style, frosted = false }: { style: Style; frosted?: boolean } = $props();
+  let { style, frosted = false, pack }: { style: Style; frosted?: boolean; pack?: string } = $props();
 
   let mode = $state(resolvedTheme());
   $effect(() => onThemeChange(() => (mode = resolvedTheme())));
@@ -13,6 +13,8 @@
 
 <span
   class="preview"
+  class:pack-preview={!!pack}
+  data-pack={pack}
   aria-hidden="true"
   data-theme={mode}
   data-style={style}

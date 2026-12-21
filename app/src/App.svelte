@@ -55,8 +55,8 @@
   import { ctrl } from "./lib/keys";
   import { layout, PANEL_MAX, PANEL_MIN } from "./lib/layout.svelte";
   import { demo, demoView } from "./lib/demo";
-  import { applyPack, clearPack } from "./lib/pack-apply";
-  import { findPack } from "./lib/packs";
+  import { applyPack, clearPack, syncPacks } from "./lib/pack-apply";
+  import { packStore } from "./lib/packs.svelte";
   import { nav, type Screen } from "./lib/nav.svelte";
   import { pinStore } from "./lib/pins.svelte";
   import { appWindow, ownControls } from "./lib/window.svelte";
@@ -158,15 +158,22 @@
 
   $effect(() => applyTheme(settings.theme));
   $effect(() => setLanguage(settings.language));
-  $effect(() => applyStyle(settings.style, settings.glass_frosted, settings.dot_monochrome));
-  // Until packs can be picked in Settings, the demo address can try one: ?demo&pack=sunset.
+  // Installed packs are read once; every pack's tokens are written so any can be previewed.
+  onMount(() => void packStore.load());
+  $effect(() => syncPacks(packStore.all));
+  // The look is a pack's base style with the pack on top, or the chosen style alone. (The demo
+  // address can try a pack too: ?demo&pack=sunset.)
+  const activePack = $derived(
+    packStore.find((demo && new URLSearchParams(location.search).get("pack")) || settings.pack),
+  );
   $effect(() => {
-    void settings.style;
-    const pack = demo ? findPack(new URLSearchParams(location.search).get("pack")) : undefined;
-    if (pack) applyPack(pack);
-    else clearPack();
+    if (activePack) applyPack(activePack, settings.glass_frosted);
+    else {
+      clearPack();
+      applyStyle(settings.style, settings.glass_frosted, settings.dot_monochrome);
+    }
   });
-  const glass = $derived(settings.style === "liquid_glass");
+  const glass = $derived(!activePack && settings.style === "liquid_glass");
 
   // Liquid Glass's veil follows the cover playing, so words stay readable over any cover. It
   // is worked out again when the theme, the kind of glass or the song changes.

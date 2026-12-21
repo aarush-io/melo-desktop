@@ -104,6 +104,8 @@ pub struct Settings {
     pub glass_frosted: bool,
     /// Dot only: show album art in black and white, instead of in its own colours.
     pub dot_monochrome: bool,
+    /// The id of the theme pack in use, or empty for none.
+    pub pack: String,
     /// Tint the player with a colour taken from the cover art.
     pub colour_from_cover: bool,
     /// Keep loudness even between tracks.
@@ -163,6 +165,7 @@ impl Default for Settings {
             style: Style::Melo,
             glass_frosted: false,
             dot_monochrome: false,
+            pack: String::new(),
             colour_from_cover: true,
             normalize_volume: true,
             stream_quality: StreamQuality::High,
