@@ -74,6 +74,9 @@
   /* A filter on album covers, and on one that is pointed at. */
   --cover-filter: none;
   --cover-filter-hover: none;
+  /* An outline and a shadow round covers, for styles that draw things in ink. */
+  --cover-border: 0 solid transparent;
+  --cover-shadow: none;
   /* Buttons. A style changes how they are lettered, outlined and pressed. */
   --button-font: var(--font-sans);
   --button-case: none;

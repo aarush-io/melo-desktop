@@ -56,6 +56,9 @@
     background: var(--surface-3);
     color: var(--text-muted);
     overflow: hidden;
+    box-sizing: border-box;
+    border: var(--cover-border);
+    box-shadow: var(--cover-shadow);
   }
 
   .round {

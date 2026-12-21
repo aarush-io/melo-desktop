@@ -5,9 +5,9 @@
   "apiVersion": 1,
   "minAppVersion": "1.0.0",
   "author": { "name": "Melo", "github": "aarush-io" },
-  "description": "Thick ink outlines, hard offset shadows, square corners and loud flat colour.",
+  "description": "Warm paper, ink outlines, hard offset shadows and yellow, as in Melo for Android.",
   "license": "GPL-3.0-or-later",
   "base": "melo",
   "tags": ["bold", "flat", "colourful"],
-  "swatch": ["#fff4d6", "#ffd966", "#e8006f"]
+  "swatch": ["#fff8e7", "#ffd84d", "#2f5bff"]
 }
