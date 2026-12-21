@@ -81,7 +81,7 @@
     return off > 0 ? t("{seconds} s longer", { seconds: off }) : t("{seconds} s shorter", { seconds: -off });
   }
 
-  const source: Record<string, string> = { lrclib: "LRCLIB", you_tube_music: "YouTube Music", file: t("This song's file") };
+  const source: Record<string, string> = { lrclib: "LRCLIB", you_tube_music: "YouTube Music", netease: "NetEase Cloud Music", file: t("This song's file") };
   const shown = $derived(found.find((c) => c.id === preview) ?? null);
   const previewLines = $derived(
     shown
@@ -198,8 +198,8 @@
     overflow: hidden;
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--float-bg);
-    backdrop-filter: var(--float-blur);
+    /* Solid, not blurred: see `.stage.covered` in NowPlaying. */
+    background: var(--surface-solid);
     box-shadow: var(--shadow-dialog), var(--rim);
     color: var(--text-primary);
     animation: pop var(--duration-slow) var(--ease-emphasized);

@@ -160,6 +160,7 @@
 <section
   class="stage"
   class:full
+  class:covered={lyricsStore.picking}
   aria-label={t("Now playing")}
   onpointermove={wake}
   onpointerdown={wake}
@@ -258,6 +259,14 @@
   /* Backdrops other than the glow paint on their own layer, under everything else. */
   .stage:not([data-backdrop="glow"]) {
     background: var(--stage-bg);
+  }
+
+  /* Under the lyrics picker it is dimmed anyway, so it goes solid instead of blurred:
+     two blurred layers stacked under a full-screen one made WebView2 leave both out of
+     the picture. */
+  .stage.covered {
+    backdrop-filter: none;
+    background-color: var(--surface-solid);
   }
 
   .backdrop {
