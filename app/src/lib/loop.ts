@@ -14,5 +14,4 @@ export function startLoop(step: (dtMs: number) => boolean): () => void {
   return () => cancelAnimationFrame(id);
 }
 
-export const prefersReducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+export { stillness as prefersReducedMotion } from "./motion";

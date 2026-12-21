@@ -60,6 +60,10 @@
   import { nav, type Screen } from "./lib/nav.svelte";
   import { pinStore } from "./lib/pins.svelte";
   import { appWindow, ownControls } from "./lib/window.svelte";
+  import { uiScale } from "./lib/ui-scale.svelte";
+  import { applyMotion } from "./lib/motion";
+  import { SETTINGS_INDEX } from "./lib/settings-index";
+  import { settingsDialog } from "./lib/settings-dialog.svelte";
 
   const screenLabels: Record<Screen, string> = {
     home: "Home",
@@ -248,6 +252,7 @@
       addons.connect(),
       pinStore.connect(),
       appWindow.connect(),
+      uiScale.connect(),
       onLink(openLink).then((u) => () => u()),
       onUpdate((u) => (update = u)).then((u) => () => u()),
     ]);
@@ -301,6 +306,28 @@
     }
   }
 
+  $effect(() => applyMotion(settings.motion));
+
+  // The interface size follows the display the window is on.
+  $effect(() => uiScale.apply(uiScale.percentFor(settings)));
+
+  // Ctrl+plus, Ctrl+minus and Ctrl+0 change the size; a small note says what it is now and
+  // offers to put it back.
+  let sized = $state<{ percent: number; before: Settings } | null>(null);
+  $effect(() => (sized ? expire(() => (sized = null), 3000) : undefined));
+  function resize(percent: number) {
+    const now = uiScale.percentFor(settings);
+    if (percent === now) return;
+    const before = sized?.before ?? settings;
+    void updateSettings(uiScale.withPercent(settings, percent));
+    sized = { percent, before };
+  }
+  function undoResize() {
+    if (!sized) return;
+    void updateSettings(sized.before);
+    sized = null;
+  }
+
   // Whether the last thing the user did was point and click, as opposed to using the keyboard.
   let pointing = false;
 
@@ -324,6 +351,12 @@
     if (mod && e.key.toLowerCase() === "b") {
       e.preventDefault();
       layout.toggleSidebar();
+      return;
+    }
+    if (mod && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "_" || e.key === "0")) {
+      e.preventDefault();
+      if (e.key === "0") resize(100);
+      else resize(uiScale.step(settings, e.key === "-" || e.key === "_" ? -1 : 1));
       return;
     }
     if (mod && e.key === ",") {
@@ -423,6 +456,17 @@
     { id: "back", label: "Go back", keys: "Alt+Left", run: () => nav.back() },
     { id: "forward", label: "Go forward", keys: "Alt+Right", run: () => nav.forward() },
     { id: "logs", label: "Export logs", run: () => void sendLogs() },
+    { id: "bigger", label: "Make the interface bigger", keys: `${ctrl}+plus`, run: () => resize(uiScale.step(settings, 1)) },
+    { id: "smaller", label: "Make the interface smaller", keys: `${ctrl}+minus`, run: () => resize(uiScale.step(settings, -1)) },
+    { id: "actual", label: "Interface at normal size", keys: `${ctrl}+0`, run: () => resize(100) },
+    // Every setting, so Ctrl+K can go straight to one.
+    ...SETTINGS_INDEX.map((s) => ({
+      id: `setting:${s.label}`,
+      label: s.label,
+      group: "Settings",
+      words: s.words,
+      run: () => settingsDialog.reveal(s.group, s.label),
+    })),
   ];
 
   function paletteSearch(query: string) {
@@ -513,6 +557,12 @@
     <NowPlaying scene={settings.scene} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => (stage = false)} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
   {/if}
 
+    {#if sized}
+      <div class="size-note" role="status">
+        <span>{t("Interface size {percent}%", { percent: sized.percent })}</span>
+        <button class="text-button" onclick={undoResize}>{t("Undo")}</button>
+      </div>
+    {/if}
     <div class="notices" aria-live="polite">
     {#if crash}
       <div class="error-box" role="alert">
@@ -692,6 +742,32 @@
 
   /* Messages float above the page, bottom right, so they never push it down under the
      pointer. */
+  .size-note {
+    position: fixed;
+    top: calc(var(--titlebar-height) + var(--space-4));
+    left: 50%;
+    z-index: 260;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    border-radius: var(--radius-pill);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-toast);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    transform: translateX(-50%);
+    animation: size-in var(--duration-normal) var(--ease-emphasized);
+  }
+
+  @keyframes size-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -8px);
+    }
+  }
+
   .notices {
     position: fixed;
     right: var(--space-5);
