@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
@@ -35,6 +36,25 @@ enum Open {
     Exclusive(#[allow(dead_code)] crate::exclusive::ExclusiveStream),
 }
 
+/// A device stream on a thread of its own. Windows sets up each thread's audio (COM) state once,
+/// and opening a device again on a thread that has already used another mode fails with "Cannot
+/// change thread mode after it is set", which is what happened when the default device changed
+/// (connecting earbuds). A fresh thread for every open has no such history. Dropping this closes
+/// the stream and ends the thread.
+struct Holder {
+    stop: Option<Sender<()>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for Holder {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 impl OutputHandle {
     pub fn spawn(
         template: Renderer,
@@ -49,8 +69,13 @@ impl OutputHandle {
             .name("melo-output".into())
             .spawn(move || {
                 let failed = Arc::new(AtomicBool::new(false));
-                let mut stream: Option<(Open, Mode)> = None;
+                let mut stream: Option<(Holder, Mode)> = None;
                 let mut reported = false;
+                // Whether a device has been open since the start, and since when this one has
+                // been missing: a device that comes back within moments (earbuds connecting)
+                // is not worth an error.
+                let mut had_output = false;
+                let mut missing_since: Option<Instant> = None;
                 // Rates the device wouldn't take exclusively, until bit-perfect is turned
                 // off and on again.
                 let mut refused: Vec<u32> = Vec::new();
@@ -91,6 +116,8 @@ impl OutputHandle {
                                 stream = Some((s, mode));
                                 thread_open.store(true, Ordering::Release);
                                 reported = false;
+                                had_output = true;
+                                missing_since = None;
                             }
                             Err(e) => {
                                 if let Mode::Exclusive(rate) = mode {
@@ -104,12 +131,15 @@ impl OutputHandle {
                                     refused.push(rate);
                                     continue;
                                 }
-                                if !reported {
+                                let since = *missing_since.get_or_insert_with(Instant::now);
+                                if !reported && (!had_output || since.elapsed() >= RECONNECT_GRACE) {
                                     tracing::warn!(error = %e, "no audio output, will keep trying");
                                     events(EngineEvent::OutputError {
                                         message: e.to_string(),
                                     });
                                     reported = true;
+                                } else if !reported {
+                                    tracing::debug!(error = %e, "audio output not back yet");
                                 }
                             }
                         }
@@ -118,6 +148,8 @@ impl OutputHandle {
                     // follows each song's rate; ends when the engine drops.
                     let wait = if wanted && !broken {
                         Duration::from_millis(40)
+                    } else if stream.is_none() {
+                        Duration::from_millis(250)
                     } else {
                         Duration::from_secs(1)
                     };
@@ -158,18 +190,55 @@ fn desired_mode(shared: &Shared, wanted: bool, refused: &[u32]) -> Mode {
     }
 }
 
+/// How long a missing device may stay missing before Melo says so.
+const RECONNECT_GRACE: Duration = Duration::from_secs(4);
+
+/// Opens the device on a thread of its own and waits to hear how it went.
 fn open_mode(
     mode: Mode,
     template: &Renderer,
     failed: &Arc<AtomicBool>,
+) -> Result<(Holder, u32), crate::Error> {
+    let renderer = template.fork();
+    let failed = failed.clone();
+    let (result_tx, result_rx) = bounded::<Result<u32, crate::Error>>(1);
+    let (stop_tx, stop_rx) = bounded::<()>(0);
+    let thread = std::thread::Builder::new()
+        .name("melo-stream".into())
+        .spawn(move || match open_here(mode, renderer, failed) {
+            Ok((open, rate)) => {
+                let _ = result_tx.send(Ok(rate));
+                // Holds the stream open until the holder is dropped.
+                let _open = open;
+                let _ = stop_rx.recv();
+            }
+            Err(e) => {
+                let _ = result_tx.send(Err(e));
+            }
+        })
+        .map_err(|e| crate::Error::Output(e.to_string()))?;
+    let holder = Holder {
+        stop: Some(stop_tx),
+        thread: Some(thread),
+    };
+    match result_rx.recv() {
+        Ok(Ok(rate)) => Ok((holder, rate)),
+        Ok(Err(e)) => Err(e),
+        Err(_) => Err(crate::Error::Output("the audio thread stopped".into())),
+    }
+}
+
+fn open_here(
+    mode: Mode,
+    renderer: Renderer,
+    failed: Arc<AtomicBool>,
 ) -> Result<(Open, u32), crate::Error> {
     match mode {
-        Mode::Shared => {
-            open_stream(template.fork(), failed.clone()).map(|(s, rate)| (Open::Shared(s), rate))
-        }
+        Mode::Shared => open_stream(renderer, failed).map(|(s, rate)| (Open::Shared(s), rate)),
         #[cfg(windows)]
-        Mode::Exclusive(rate) => crate::exclusive::open(rate, template.fork(), failed.clone())
-            .map(|s| (Open::Exclusive(s), rate)),
+        Mode::Exclusive(rate) => {
+            crate::exclusive::open(rate, renderer, failed).map(|s| (Open::Exclusive(s), rate))
+        }
         #[cfg(not(windows))]
         Mode::Exclusive(_) => Err(crate::Error::Output(
             "bit-perfect output is only on Windows for now".into(),
