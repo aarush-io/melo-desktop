@@ -6,10 +6,23 @@ button.secondary {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
-  border: none;
+  border: var(--button-border) solid transparent;
   border-radius: var(--radius-pill);
+  font-family: var(--button-font);
+  font-size: var(--button-size);
   font-weight: var(--weight-medium);
+  letter-spacing: var(--button-tracking);
+  text-transform: var(--button-case);
+  box-shadow: var(--rim);
   cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+button.primary:active:not(:disabled),
+button.secondary:active:not(:disabled) {
+  transform: var(--button-press);
 }
 
 button.primary {
@@ -22,12 +35,13 @@ button.primary:hover:not(:disabled) {
 }
 
 button.secondary {
-  background: var(--surface-2);
+  background: var(--button-secondary-bg);
+  border-color: var(--button-secondary-border);
   color: var(--text-primary);
 }
 
 button.secondary:hover:not(:disabled) {
-  background: var(--surface-3);
+  background: var(--button-secondary-bg-hover);
 }
 
 button.primary:disabled,
@@ -328,6 +342,23 @@ input[type="number"] {
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
+}
+
+/* The open list of a dropdown is drawn by the system: give it solid colours of the
+   style, or it comes out white with white words on a dark theme. */
+select {
+  color: var(--text-primary);
+}
+
+select option,
+select optgroup {
+  background-color: var(--surface-solid);
+  color: var(--text-primary);
+}
+
+select option:checked {
+  background-color: var(--accent);
+  color: var(--on-accent);
 }
 
 input[type="checkbox"] {

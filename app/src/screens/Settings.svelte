@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "../components/Select.svelte";
   import StylePreview from "../components/StylePreview.svelte";
   import { t, languages } from "../lib/i18n.svelte";
   import { styles } from "../lib/style";
@@ -415,20 +416,17 @@
           </div>
         </div>
       {/if}
-      <label class="card-row">
+      <div class="card-row">
         <span>
           {t("Language")}
           <small>{t("The language of Melo's screens")}</small>
         </span>
-        <select
+        <Select
           value={settings.language ?? ""}
-          onchange={(e) => set("language", e.currentTarget.value || null)}
-        >
-          {#each languages as lang (lang.tag ?? "")}
-            <option value={lang.tag ?? ""}>{lang.tag ? lang.name : t("System")}</option>
-          {/each}
-        </select>
-      </label>
+          options={languages.map((l) => ({ value: l.tag ?? "", label: l.tag ? l.name : t("System") }))}
+          onchange={(v) => set("language", v || null)}
+        />
+      </div>
       {@render toggleRows(appearanceToggles)}
     </div>
   </div>
@@ -541,20 +539,17 @@
   <div>
     <h2 class="section-title">{t("Playback")}</h2>
     <div class="card-group">
-      <label class="card-row">
+      <div class="card-row">
         <span>
           {t("Streaming quality")}
           <small>{t(qualityHint)}</small>
         </span>
-        <select
+        <Select
           value={settings.stream_quality}
-          onchange={(e) => set("stream_quality", e.currentTarget.value as StreamQuality)}
-        >
-          {#each qualities as q (q.value)}
-            <option value={q.value}>{t(q.label)}</option>
-          {/each}
-        </select>
-      </label>
+          options={qualities.map((q) => ({ value: q.value, label: t(q.label) }))}
+          onchange={(v) => set("stream_quality", v as StreamQuality)}
+        />
+      </div>
       {@render toggleRows(playbackToggles)}
     </div>
   </div>

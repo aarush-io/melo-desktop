@@ -74,6 +74,16 @@
   /* A filter on album covers, and on one that is pointed at. */
   --cover-filter: none;
   --cover-filter-hover: none;
+  /* Buttons. A style changes how they are lettered, outlined and pressed. */
+  --button-font: var(--font-sans);
+  --button-case: none;
+  --button-size: var(--text-md);
+  --button-tracking: 0;
+  --button-secondary-bg: var(--surface-2);
+  --button-secondary-bg-hover: var(--surface-3);
+  --button-secondary-border: transparent;
+  --button-border: 0px;
+  --button-press: scale(0.97);
 
   /* Shadows of things that float above the page, and the dimmer behind a dialog. */
   --shadow-menu: 0 12px 32px rgb(0 0 0 / 35%);
@@ -346,6 +356,16 @@ html[data-style="liquid_glass"] {
   --bar-fill: var(--accent);
   --bar-mask: radial-gradient(circle at 50% 50%, #000 34%, transparent 38%) 0 50% / 10px 10px repeat-x;
 
+  --button-font: var(--font-mono);
+  --button-case: uppercase;
+  --button-size: var(--text-sm);
+  --button-tracking: 0.1em;
+  --button-secondary-bg: transparent;
+  --button-secondary-bg-hover: var(--surface-3);
+  --button-secondary-border: var(--text-primary);
+  --button-border: var(--border-width);
+  --button-press: translateY(1px);
+
   --cover-filter: grayscale(1) contrast(1.05);
   --cover-filter-hover: none;
 
@@ -391,7 +411,7 @@ html[data-style="liquid_glass"] {
   --text-secondary: #b8b8bc;
   --text-muted: #909095;
   --accent: #d71921;
-  --accent-strong: #ff3b43;
+  --accent-strong: #b5121a;
   --on-accent: #ffffff;
   --stage-bg: #000000;
 }
@@ -407,7 +427,7 @@ html[data-style="liquid_glass"] {
   --text-secondary: #b8b8bc;
   --text-muted: #909095;
   --accent: #d71921;
-  --accent-strong: #ff3b43;
+  --accent-strong: #b5121a;
   --on-accent: #ffffff;
   --stage-bg: #000000;
 }

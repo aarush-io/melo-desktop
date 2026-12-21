@@ -130,6 +130,7 @@ for (const theme of ["light", "dark", "black"]) {
   }
   const surface = over(parseColour(vars["--surface-1"], vars), bg);
   check(failures, "--on-accent on --accent", vars["--on-accent"], parseColour(vars["--accent"], vars), 4.5, vars, theme, "solid", failures);
+  check(failures, "--on-accent on --accent-strong (button hover)", vars["--on-accent"], parseColour(vars["--accent-strong"], vars), 4.5, vars, theme, "solid", failures);
   check(failures, "--accent on --bg", "--accent", bg, 3, vars, theme, "solid", failures);
   check(failures, "--danger on --surface-1", "--danger", surface, 3, vars, theme, "solid", failures);
 
@@ -156,6 +157,7 @@ for (const theme of ["light", "dark", "black"]) {
     }
     const dsurface = over(parseColour(dv["--surface-1"], dv), dbg);
     check(failures, "Dot --on-accent on --accent", dv["--on-accent"], parseColour(dv["--accent"], dv), 4.5, dv, theme, "dot", failures);
+    check(failures, "Dot --on-accent on --accent-strong (button hover)", dv["--on-accent"], parseColour(dv["--accent-strong"], dv), 4.5, dv, theme, "dot", failures);
     check(failures, "Dot --accent on --bg", "--accent", dbg, 3, dv, theme, "dot", failures);
     check(failures, "Dot --accent on --surface-1", "--accent", dsurface, 3, dv, theme, "dot", failures);
     check(failures, "Dot --danger on --surface-1", "--danger", dsurface, 3, dv, theme, "dot", failures);
