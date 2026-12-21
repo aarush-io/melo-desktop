@@ -198,7 +198,7 @@ fn encode(params: &[(&str, String)]) -> String {
         .join("&")
 }
 
-fn percent(s: &str) -> String {
+pub(crate) fn percent(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {

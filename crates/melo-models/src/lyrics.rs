@@ -10,6 +10,9 @@ pub enum LyricsSource {
     YouTubeMusic,
     /// An `.lrc` file next to a local song, or lyrics in its tags.
     File,
+    /// NetEase Cloud Music.
+    #[serde(rename = "netease")]
+    NetEase,
 }
 
 /// One word of a line, for word-by-word highlighting.

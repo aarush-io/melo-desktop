@@ -34,6 +34,37 @@ pub fn rank_candidates(list: &mut [LyricsCandidate], song_ms: u64) {
     });
 }
 
+/// Leaves out copies of lyrics already in the list: the same words with the same timings
+/// to the second. Run after ranking, so the best-placed copy stays.
+pub fn drop_copies(list: &mut Vec<LyricsCandidate>) {
+    let mut seen = std::collections::HashSet::new();
+    list.retain(|c| seen.insert(fingerprint(&c.lyrics)));
+}
+
+fn fingerprint(lyrics: &Lyrics) -> String {
+    let words = |text: &str| {
+        text.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    if lyrics.is_synced() {
+        lyrics
+            .synced
+            .iter()
+            .map(|l| format!("{}:{}", l.start_ms / 1_000, words(&l.text)))
+            .collect::<Vec<_>>()
+            .join("|")
+    } else if lyrics.instrumental {
+        "instrumental".into()
+    } else {
+        format!(
+            "plain:{}",
+            words(lyrics.plain.as_deref().unwrap_or_default())
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +117,21 @@ mod tests {
         rank_candidates(&mut list, 200_000);
         let order: Vec<_> = list.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(order, ["words", "lines", "plain", "far-words"]);
+    }
+
+    #[test]
+    fn drops_copies_but_keeps_other_timings() {
+        let mut list = vec![
+            found("a", 200_000, 1),
+            found("copy", 200_000, 1),
+            found("plain", 200_000, 2),
+        ];
+        let mut retimed = found("retimed", 200_000, 1);
+        retimed.lyrics.synced[0].start_ms = 4_000;
+        list.push(retimed);
+        drop_copies(&mut list);
+        let ids: Vec<_> = list.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["a", "plain", "retimed"]);
     }
 
     #[test]

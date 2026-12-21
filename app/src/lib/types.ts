@@ -29,6 +29,7 @@ export interface Settings {
   backdrop: Backdrop;
   lyrics_panel: LyricsLook;
   lyrics_stage: LyricsLook;
+  lyrics_netease: boolean;
   normalize_volume: boolean;
   stream_quality: StreamQuality;
   close_to_tray: boolean;
@@ -132,6 +133,7 @@ export const defaultSettings: Settings = {
   backdrop: "glow",
   lyrics_panel: { size: 100, align: "left" },
   lyrics_stage: { size: 100, align: "left" },
+  lyrics_netease: true,
   normalize_volume: true,
   stream_quality: "high",
   close_to_tray: false,
@@ -291,7 +293,7 @@ export const emptyPlayerState: PlayerState = {
   sleep_timer: null,
 };
 
-export type LyricsSource = "lrclib" | "you_tube_music" | "file";
+export type LyricsSource = "lrclib" | "you_tube_music" | "file" | "netease";
 
 export interface LyricWord {
   start_ms: number;

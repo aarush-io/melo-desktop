@@ -220,6 +220,8 @@ pub struct Settings {
     pub lyrics_panel: LyricsLook,
     /// Lyrics in the song view.
     pub lyrics_stage: LyricsLook,
+    /// Also look for lyrics on NetEase Cloud Music, which sends it the song's name.
+    pub lyrics_netease: bool,
     /// Keep loudness even between tracks.
     pub normalize_volume: bool,
     pub stream_quality: StreamQuality,
@@ -289,6 +291,7 @@ impl Default for Settings {
             backdrop: Backdrop::Glow,
             lyrics_panel: LyricsLook::default(),
             lyrics_stage: LyricsLook::default(),
+            lyrics_netease: true,
             normalize_volume: true,
             stream_quality: StreamQuality::High,
             close_to_tray: false,

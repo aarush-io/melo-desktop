@@ -1,7 +1,10 @@
 //! Finds lyrics for the song playing: an `.lrc` file or tag for a local song, then LRCLIB,
-//! which has timings, then YouTube Music's plain text. Answers are kept in the database.
+//! which has timings, then NetEase Cloud Music when the listener allows it, then YouTube
+//! Music's plain text. Answers are kept in the database.
 
-use melo_lyrics::{Lrclib, Query, clean_artist, clean_title, parse_lrc, rank_candidates};
+use melo_lyrics::{
+    Lrclib, NetEase, Query, clean_artist, clean_title, drop_copies, parse_lrc, rank_candidates,
+};
 use melo_models::{Lyrics, LyricsCandidate, LyricsSource, Track};
 use tauri::{AppHandle, Manager};
 use tracing::{debug, warn};
@@ -22,14 +25,23 @@ const MISSING_FOR_SECS: i64 = 3 * 24 * 3600;
 /// Managed by Tauri.
 pub struct LyricsService {
     lrclib: Lrclib,
+    netease: NetEase,
 }
 
 impl LyricsService {
     pub fn new() -> Self {
         Self {
             lrclib: Lrclib::new(),
+            netease: NetEase::new(),
         }
     }
+}
+
+/// Whether the listener lets Melo ask NetEase Cloud Music.
+fn netease_allowed(app: &AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .map(|s| s.settings().lyrics_netease)
+        .unwrap_or(true)
 }
 
 fn cache_key(track: &Track) -> String {
@@ -183,8 +195,16 @@ pub fn candidates(
         Err(e) if out.is_empty() => return Err(e.to_string()),
         Err(e) => warn!(error = %e, "LRCLIB search failed"),
     }
+    if netease_allowed(app) {
+        let netease = &app.state::<LyricsService>().netease;
+        match netease.search(&title, &artist, track.duration_ms) {
+            Ok(found) => out.extend(found),
+            Err(e) => warn!(error = %e, "NetEase search failed"),
+        }
+    }
     // One order across every source: timed lyrics of the right length come first.
     rank_candidates(&mut out, track.duration_ms);
+    drop_copies(&mut out);
     Ok(out)
 }
 
@@ -197,42 +217,45 @@ pub fn from_file_text(text: &str) -> Lyrics {
     )
 }
 
-/// Asks the web sources in turn. Also says whether any of them answered at all.
+/// Asks the web sources in turn, keeping the first timed answer. Also says whether any of
+/// them answered at all.
 fn look_up(app: &AppHandle, track: &Track) -> (Option<Lyrics>, bool) {
     let title = clean_title(&track.title);
     let artist = clean_artist(&track.artist);
     let mut reached = false;
-    let lrclib = &app.state::<LyricsService>().lrclib;
-    match lrclib.find(&Query {
+    let service = app.state::<LyricsService>();
+    // Plain words are kept in case nothing has timings.
+    let mut plain = None;
+    match service.lrclib.find(&Query {
         title: &title,
         artist: &artist,
         album: track.album.as_deref(),
         duration_ms: track.duration_ms,
     }) {
-        Ok(Some(lyrics)) if lyrics.is_synced() || track.video_id.is_none() => {
+        Ok(Some(lyrics)) if lyrics.is_synced() || lyrics.instrumental => {
             return (Some(lyrics), true);
         }
         Ok(found) => {
             reached = true;
-            // Plain LRCLIB text is kept in case YouTube Music has nothing either.
-            if let Some(video_id) = &track.video_id {
-                match app.state::<YouTubeService>().yt.lyrics(video_id) {
-                    Ok(Some(yt)) => return (Some(yt), true),
-                    Ok(None) => {}
-                    Err(e) => debug!(error = %e, "YouTube Music lyrics failed"),
-                }
-            }
-            return (found, reached);
+            plain = found;
         }
         Err(e) => warn!(error = %e, "LRCLIB lookup failed"),
     }
+    if netease_allowed(app) {
+        match service.netease.find(&title, &artist, track.duration_ms) {
+            Ok(Some(lyrics)) => return (Some(lyrics), true),
+            Ok(None) => reached = true,
+            Err(e) => debug!(error = %e, "NetEase lookup failed"),
+        }
+    }
     if let Some(video_id) = &track.video_id {
         match app.state::<YouTubeService>().yt.lyrics(video_id) {
-            Ok(found) => return (found, true),
+            Ok(Some(yt)) => return (Some(yt), true),
+            Ok(None) => reached = true,
             Err(e) => warn!(error = %e, "YouTube Music lyrics failed"),
         }
     }
-    (None, reached)
+    (plain, reached)
 }
 
 /// Lyrics from text that may be LRC with timings or plain words.

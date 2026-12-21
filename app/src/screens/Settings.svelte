@@ -137,7 +137,8 @@
     | "scrobble_primary_artist_only"
     | "offline_mode"
     | "direct_source_stream"
-    | "global_hotkeys";
+    | "global_hotkeys"
+    | "lyrics_netease";
   type ToggleRow = { key: Toggle; label: string; hint: string; off?: boolean };
   // Dot keeps its own single red, so the cover cannot tint it.
   const pack = $derived(packStore.find(settings.pack));
@@ -254,6 +255,11 @@
     { key: "discord_presence", label: "Discord presence", hint: "Show what you're playing in Discord while it's open" },
     { key: "live_count", label: "Live listener count", hint: "Count this app in Melo's live total. Sends only a random id" },
     {
+      key: "lyrics_netease",
+      label: "Lyrics from NetEase Cloud Music",
+      hint: "Look there for timed lyrics other sources don't have. Sends it the song's name and artist",
+    },
+    {
       key: "check_updates",
       label: "Look for updates",
       hint: "Check for a new version of Melo when it starts and every few hours",
@@ -278,6 +284,8 @@
     { keys: "/ or {ctrl} + F", does: "Search" },
     { keys: "L", does: "Show or hide the lyrics" },
     { keys: "Q", does: "Show or hide the queue" },
+    { keys: "Alt + [ or Alt + ]", does: "Move this song's lyrics earlier or later" },
+    { keys: "Alt + \\", does: "Mark a lyric line starting now" },
     { keys: "Esc", does: "Leave full screen" },
   ];
   const hotkeyActions: { action: HotkeyAction; label: string }[] = [
