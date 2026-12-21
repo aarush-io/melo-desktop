@@ -1,5 +1,7 @@
 <script lang="ts">
+  import StylePreview from "../components/StylePreview.svelte";
   import { t, languages } from "../lib/i18n.svelte";
+  import { styles } from "../lib/style";
   import { onMount } from "svelte";
   import {
     backupExport,
@@ -37,7 +39,6 @@
     BetaStatus,
     Settings,
     StreamQuality,
-    SurfaceStyle,
     Theme,
     UpdateChannel,
     UpdateState,
@@ -70,10 +71,9 @@
     { value: "black", label: "Black" },
   ];
 
-  const looks: { value: SurfaceStyle; label: string }[] = [
-    { value: "solid", label: "Solid" },
-    { value: "glass", label: "Glass" },
-    { value: "frost", label: "Frost" },
+  const glassKinds: { frosted: boolean; label: string }[] = [
+    { frosted: false, label: "Clear" },
+    { frosted: true, label: "Frosted" },
   ];
 
   const qualities: { value: StreamQuality; label: string; hint: string }[] = [
@@ -369,22 +369,45 @@
           {/each}
         </div>
       </div>
-      <div class="card-row">
-        <span id="look-label">
-          {t("Look")}
-          <small>{t("Glass and Frost let the playing song's cover show through the bars and cards")}</small>
+      <div class="card-row style-row">
+        <span id="style-label">
+          {t("Style")}
+          <small>{t("Changes how Melo looks and feels, whatever the theme")}</small>
         </span>
-        <div class="tab-strip" role="radiogroup" aria-labelledby="look-label">
-          {#each looks as look (look.value)}
+        <div class="style-cards" role="radiogroup" aria-labelledby="style-label">
+          {#each styles as style (style.id)}
             <button
               role="radio"
-              aria-checked={settings.surface_style === look.value}
-              class:selected={settings.surface_style === look.value}
-              onclick={() => set("surface_style", look.value)}>{t(look.label)}</button
+              aria-checked={settings.style === style.id}
+              class="style-card"
+              class:selected={settings.style === style.id}
+              onclick={() => set("style", style.id)}
             >
+              <StylePreview style={style.id} frosted={settings.glass_frosted} />
+              <span class="style-name">{style.label}</span>
+              <small>{t(style.hint)}</small>
+            </button>
           {/each}
         </div>
       </div>
+      {#if settings.style === "liquid_glass"}
+        <div class="card-row">
+          <span id="glass-label">
+            {t("Glass")}
+            <small>{t("Liquid Glass lets the playing song's cover show through the bars and cards")}</small>
+          </span>
+          <div class="tab-strip" role="radiogroup" aria-labelledby="glass-label">
+            {#each glassKinds as kind (kind.label)}
+              <button
+                role="radio"
+                aria-checked={settings.glass_frosted === kind.frosted}
+                class:selected={settings.glass_frosted === kind.frosted}
+                onclick={() => set("glass_frosted", kind.frosted)}>{t(kind.label)}</button
+              >
+            {/each}
+          </div>
+        </div>
+      {/if}
       <label class="card-row">
         <span>
           {t("Language")}
@@ -878,5 +901,46 @@
   code {
     font-family: var(--font-mono);
     font-size: var(--text-sm);
+  }
+
+  .style-row {
+    align-items: flex-start;
+  }
+
+  .style-cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    justify-content: flex-end;
+  }
+
+  .style-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    width: 168px;
+    padding: var(--space-2);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-2);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .style-card:hover {
+    border-color: var(--text-muted);
+  }
+
+  .style-card.selected {
+    border-color: var(--accent);
+    /* A second ring, so the choice shows without relying on colour alone. */
+    outline: 2px solid var(--accent); /* token-ok: the selection ring */
+    outline-offset: -1px;
+  }
+
+  .style-name {
+    font-weight: var(--weight-medium);
   }
 </style>

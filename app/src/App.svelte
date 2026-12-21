@@ -30,6 +30,7 @@
   } from "./lib/api";
   import { playerStore } from "./lib/player.svelte";
   import { searchStore } from "./lib/search.svelte";
+  import { applyStyle } from "./lib/style";
   import { applyTheme } from "./lib/theme";
   import {
     defaultSettings,
@@ -154,10 +155,8 @@
 
   $effect(() => applyTheme(settings.theme));
   $effect(() => setLanguage(settings.language));
-  $effect(() => {
-    document.documentElement.dataset.surface = settings.surface_style;
-  });
-  const glass = $derived(settings.surface_style !== "solid");
+  $effect(() => applyStyle(settings.style, settings.glass_frosted));
+  const glass = $derived(settings.style === "liquid_glass");
   const backdrop = $derived.by(() => {
     const t = playerStore.state.track;
     return t ? (artUrl(t.art) ?? t.art_url) : null;

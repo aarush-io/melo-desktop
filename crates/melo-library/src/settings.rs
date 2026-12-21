@@ -17,8 +17,16 @@ impl Database {
             Value::Object(map) => map,
             _ => Map::new(),
         };
+        let mut seen_style = false;
+        let mut legacy_surface = None;
         for row in rows {
             let (key, raw) = row?;
+            if key == "style" {
+                seen_style = true;
+            }
+            if key == "surface_style" {
+                legacy_surface = serde_json::from_str::<String>(&raw).ok();
+            }
             if !merged.contains_key(&key) {
                 // A field from another build; keep it in the table, ignore it here.
                 continue;
@@ -35,6 +43,9 @@ impl Database {
             } else {
                 warn!(%key, "ignoring a setting with an unexpected value");
             }
+        }
+        if !seen_style {
+            migrate_surface_style(&mut merged, legacy_surface.as_deref());
         }
         Ok(serde_json::from_value(Value::Object(merged))?)
     }
@@ -56,6 +67,22 @@ impl Database {
         }
         tx.commit()?;
         Ok(())
+    }
+}
+
+/// Before styles, "Look" was Solid, Glass or Frost. Glass and Frost became the Liquid Glass
+/// style (thin or milky); Solid became Melo's own style. Only runs until the first save with
+/// a `style` in it, and leaves the old row where it is for an older build.
+fn migrate_surface_style(settings: &mut Map<String, Value>, legacy: Option<&str>) {
+    match legacy {
+        Some("glass") => {
+            settings.insert("style".into(), Value::from("liquid_glass"));
+        }
+        Some("frost") => {
+            settings.insert("style".into(), Value::from("liquid_glass"));
+            settings.insert("glass_frosted".into(), Value::from(true));
+        }
+        _ => {}
     }
 }
 
@@ -130,5 +157,49 @@ mod tests {
             )
             .unwrap();
         assert_eq!(kept, 1);
+    }
+
+    fn put(db: &Database, key: &str, value: &str) {
+        db.conn
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![key, value],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn an_old_glass_look_becomes_the_clear_liquid_glass_style() {
+        let db = Database::open_in_memory().unwrap();
+        put(&db, "surface_style", "\"glass\"");
+        let s = db.settings().unwrap();
+        assert_eq!(s.style, melo_models::Style::LiquidGlass);
+        assert!(!s.glass_frosted);
+    }
+
+    #[test]
+    fn an_old_frost_look_becomes_the_frosted_liquid_glass_style() {
+        let db = Database::open_in_memory().unwrap();
+        put(&db, "surface_style", "\"frost\"");
+        let s = db.settings().unwrap();
+        assert_eq!(s.style, melo_models::Style::LiquidGlass);
+        assert!(s.glass_frosted);
+    }
+
+    #[test]
+    fn an_old_solid_look_stays_melo() {
+        let db = Database::open_in_memory().unwrap();
+        put(&db, "surface_style", "\"solid\"");
+        assert_eq!(db.settings().unwrap().style, melo_models::Style::Melo);
+    }
+
+    #[test]
+    fn a_saved_style_wins_over_the_old_look() {
+        let mut db = Database::open_in_memory().unwrap();
+        put(&db, "surface_style", "\"frost\"");
+        db.save_settings(&Settings::default()).unwrap();
+        let s = db.settings().unwrap();
+        assert_eq!(s.style, melo_models::Style::Melo);
+        assert!(!s.glass_frosted);
     }
 }
