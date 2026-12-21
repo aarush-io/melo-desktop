@@ -13,6 +13,7 @@
   import { lyricsStore } from "../lib/lyrics.svelte";
   import { appWindow } from "../lib/window.svelte";
   import Cover from "./Cover.svelte";
+  import { songFallback } from "../lib/cover-fallback";
   import Icon from "./Icon.svelte";
   import LyricsView from "./LyricsView.svelte";
   import Cassette from "./scenes/Cassette.svelte";
@@ -197,7 +198,7 @@
         {:else if scene === "dot"}
           <div class="art scene" style:view-transition-name="now-cover"><DotDisplay {track} {playing} {clock} /></div>
         {:else}
-          <div class="art" style:view-transition-name="now-cover"><Cover art={track.art} url={track.art_url} size="fill" fit="natural" label={track.album ?? ""} /></div>
+          <div class="art" style:view-transition-name="now-cover"><Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size="fill" fit="natural" label={track.album ?? ""} /></div>
         {/if}
         <div class="names">
           <h1>{track.title}</h1>

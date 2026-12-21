@@ -4,6 +4,7 @@
   import { duration } from "../lib/format";
   import { playerStore } from "../lib/player.svelte";
   import Cover from "./Cover.svelte";
+  import { songFallback } from "../lib/cover-fallback";
   import Icon from "./Icon.svelte";
   import PanelTabs from "./PanelTabs.svelte";
   import type { Panel } from "../lib/types";
@@ -115,7 +116,7 @@
             title={t("Play")}
             onpointerdown={(e) => onpointerdown(e, i)}
           >
-            <Cover art={track.art} url={track.art_url} size={36} />
+            <Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size={36} />
             <span class="meta">
               <span class="title">{track.title}</span>
               <span class="artist">{track.artist}</span>

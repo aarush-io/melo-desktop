@@ -481,6 +481,12 @@ pub async fn cover_image(url: String) -> CommandResult<tauri::ipc::Response> {
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Notes in the log that a cover did not load, so a report can say which.
+#[tauri::command]
+pub fn cover_failed(url: String) {
+    warn!(url = %url.chars().take(300).collect::<String>(), "a cover did not load");
+}
+
 // Crash reports, logs and updates
 
 /// The newest crash report since the user last dismissed one.

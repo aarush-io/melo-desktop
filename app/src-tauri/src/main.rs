@@ -199,6 +199,7 @@ fn main() {
             commands::app_info,
             commands::system_accent,
             commands::cover_image,
+            commands::cover_failed,
             commands::library_folders,
             commands::add_library_folder,
             commands::remove_library_folder,

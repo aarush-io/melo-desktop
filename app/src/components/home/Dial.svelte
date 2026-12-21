@@ -6,7 +6,6 @@
   import { menu } from "../../lib/menu.svelte";
   import { pinStore } from "../../lib/pins.svelte";
   import { youtube } from "../../lib/youtube.svelte";
-  import { youtubeBrowse } from "../../lib/api";
   import type { YouTubeShelf, YouTubeSong } from "../../lib/types";
   import Cover from "../Cover.svelte";
   import Icon from "../Icon.svelte";
@@ -30,19 +29,8 @@
   const all = $derived(dialTiles(view, shelves, pinStore.list, deal));
   const lucky = $derived(view === "speed" && songs.length > 0);
   const tiles = $derived(all.slice(0, columns * 2 - (lucky ? 1 : 0)));
-
-  // Artists named on songs come without a picture; their page's header has one.
-  const pictures = $state<Record<string, string | null>>({});
-  $effect(() => {
-    for (const tile of tiles) {
-      if (tile.url || tile.art || !tile.key.startsWith("youtube:") || tile.key in pictures) continue;
-      const id = tile.key.slice("youtube:".length);
-      pictures[tile.key] = null;
-      youtubeBrowse({ browse_id: id, params: null })
-        .then((p) => (pictures[tile.key] = p.header?.thumbnail ?? null))
-        .catch(() => {});
-    }
-  });
+  // While Home is still loading, the empty places hold the shape of the tiles to come.
+  const waitingSlots = $derived(loading ? Math.max(0, columns * 2 - tiles.length) : 0);
 
   function feelLucky() {
     const song = songs[Math.floor(Math.random() * songs.length)];
@@ -68,7 +56,7 @@
   <div class="grid stagger" bind:clientWidth={width} style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}>
     {#if tiles.length === 0 && loading}
       {#each { length: columns * 2 } as _, i (i)}
-        <span class="placeholder"></span>
+        <span class="placeholder" aria-hidden="true"></span>
       {/each}
     {:else if tiles.length === 0}
       <p class="empty">
@@ -82,7 +70,14 @@
       {#each tiles as tile (tile.key)}
         <div class="tile" class:round={tile.round} role="group" oncontextmenu={(e) => menu.show(e, tile.menu())}>
           <button class="open" onclick={tile.open} title={tile.subtitle ? `${tile.title} · ${tile.subtitle}` : tile.title} aria-label={tile.title}>
-            <Cover art={tile.art} url={tile.url ?? pictures[tile.key] ?? null} size="fill" round={tile.round} label={tile.title} />
+            <Cover
+              art={tile.art}
+              url={tile.url}
+              fallback={tile.fallback}
+              size="fill"
+              round={tile.round}
+              label={tile.title}
+            />
             <span class="name">
               <span class="title">{tile.title}</span>
               {#if tile.subtitle}<span class="sub">{tile.subtitle}</span>{/if}
@@ -95,6 +90,9 @@
             >
           {/if}
         </div>
+      {/each}
+      {#each { length: waitingSlots } as _, i (i)}
+        <span class="placeholder" aria-hidden="true"></span>
       {/each}
       {#if lucky}
         <button class="lucky" onclick={feelLucky}>
@@ -328,11 +326,31 @@
     color: var(--text-primary);
   }
 
+  /* A tile still to come: its shape, with a soft light passing over it. */
   .placeholder {
     aspect-ratio: 1;
     border-radius: var(--radius-card);
-    background: var(--surface-2);
-    animation: pulse 1.4s ease-in-out infinite;
+    background: linear-gradient(
+        100deg,
+        transparent 30%,
+        color-mix(in srgb, var(--text-primary) 7%, transparent) 50%,
+        transparent 70%
+      )
+      var(--surface-2);
+    background-size: 250% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+
+  .placeholder:nth-child(2n) {
+    animation-delay: 0.12s;
+  }
+
+  .placeholder:nth-child(3n) {
+    animation-delay: 0.24s;
+  }
+
+  :global(:root[data-motion="off"]) .placeholder {
+    animation: none;
   }
 
   .empty {
@@ -345,9 +363,12 @@
     text-align: center;
   }
 
-  @keyframes pulse {
-    50% {
-      opacity: 0.55;
+  @keyframes shimmer {
+    from {
+      background-position: 120% 0;
+    }
+    to {
+      background-position: -120% 0;
     }
   }
 

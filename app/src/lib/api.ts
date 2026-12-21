@@ -218,6 +218,14 @@ export async function coverImage(url: string): Promise<Blob | null> {
   }
 }
 
+const reportedCovers = new Set<string>();
+/** Notes a cover that did not load in the log, once per address. */
+export function reportCoverFailure(url: string): void {
+  if (!isTauri() || reportedCovers.has(url)) return;
+  reportedCovers.add(url);
+  void invoke("cover_failed", { url }).catch(() => {});
+}
+
 /** The colour that stands for a cover in the art cache, as `#rrggbb`. */
 export async function coverColour(art: string): Promise<string | null> {
   return isTauri() ? invoke<string | null>("cover_colour", { art }) : demo ? demoCoverColour(art) : null;

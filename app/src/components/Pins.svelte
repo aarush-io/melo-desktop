@@ -10,6 +10,7 @@
   import { youtube } from "../lib/youtube.svelte";
   import type { Pin } from "../lib/types";
   import Cover from "./Cover.svelte";
+  import { pageFallback } from "../lib/cover-fallback";
 
   let dragging = $state<string | null>(null);
   let over = $state<number | null>(null);
@@ -92,6 +93,7 @@
             <Cover
               art={p.item.source === "local" ? p.item.art : null}
               url={p.item.source === "local" ? null : p.item.art_url}
+              fallback={p.item.source === "youtube" ? pageFallback(p.item.browse) : undefined}
               size={layout.rail ? 44 : 40}
               round={p.item.kind === "artist"}
               label={p.item.title}

@@ -146,7 +146,9 @@
     </p>
   {/if}
 
-  <Dial shelves={base} {songs} loading={loading && base.length === 0} />
+  <!-- Home's first page often fills only a few tiles; the next batch, loading right after,
+       brings the rest, so the empty places keep their shape until then. -->
+  <Dial shelves={base} {songs} loading={chip === null && (loading || loadingMore)} />
 
   <Recents />
 
@@ -321,7 +323,15 @@
     width: 200px;
     height: 24px;
     border-radius: var(--radius-sm);
-    background: var(--surface-2);
+    background: linear-gradient(
+        100deg,
+        transparent 30%,
+        color-mix(in srgb, var(--text-primary) 7%, transparent) 50%,
+        transparent 70%
+      )
+      var(--surface-2);
+    background-size: 250% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
   }
 
   .covers {
@@ -335,7 +345,34 @@
   .covers span {
     aspect-ratio: 1;
     border-radius: var(--radius-md);
-    background: var(--surface-2);
+    background: linear-gradient(
+        100deg,
+        transparent 30%,
+        color-mix(in srgb, var(--text-primary) 7%, transparent) 50%,
+        transparent 70%
+      )
+      var(--surface-2);
+    background-size: 250% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+
+  @keyframes shimmer {
+    from {
+      background-position: 120% 0;
+    }
+    to {
+      background-position: -120% 0;
+    }
+  }
+
+  :global(:root[data-motion="off"]) .skeleton :is(.bar, .covers span) {
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton :is(.bar, .covers span) {
+      animation: none;
+    }
   }
 
   .sentinel {
