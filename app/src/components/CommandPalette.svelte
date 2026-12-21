@@ -172,11 +172,14 @@
     border-bottom: var(--border-width) solid var(--border);
   }
 
-  input {
+  input,
+  input:hover,
+  input:focus {
     flex: 1;
     min-width: 0;
     border: none;
     outline: none;
+    box-shadow: none;
     background: transparent;
     color: var(--text-primary);
     font-size: var(--text-lg);
