@@ -7,6 +7,7 @@
 
   import { onMount, untrack } from "svelte";
   import Icon from "./Icon.svelte";
+  import { eyedropperEnded, eyedropperStarted } from "../lib/eyedropper";
   import { t } from "../lib/i18n.svelte";
   import {
     accentFrom,
@@ -14,6 +15,7 @@
     displayable,
     oklchToHex,
     oklchToRgb,
+    parseCssColour,
     parseHex,
     rgbToOklch,
     type Oklch,
@@ -96,8 +98,9 @@
   const ratio = $derived(contrast(oklchToRgb(colour), against));
   const reads = $derived(ratio >= 4.5 ? "text" : ratio >= 3 ? "large" : "poor");
   const used = $derived(accentFrom(oklchToRgb(colour), against).accent);
-  const nudged = $derived(used.toLowerCase() !== hex.toLowerCase() && distance(used, hex) > 0.02);
-  const pageIsDark = $derived(against[0] + against[1] + against[2] < 384);
+  // Said only when it matters: the pick is too faint, or Melo moves it far.
+  const nudged = $derived(reads === "poor" || distance(used, hex) > 0.08);
+  const lighter = $derived(fromHex(used)[0] > colour[0]);
 
   function distance(a: string, b: string) {
     const [x, y] = [fromHex(a), fromHex(b)];
@@ -283,12 +286,16 @@
   const Dropper = (globalThis as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper;
   async function pickFromScreen() {
     if (!Dropper) return;
+    eyedropperStarted();
     try {
       const { sRGBHex } = await new Dropper().open();
-      const rgb = parseHex(sRGBHex);
+      // Some engines give rgb() instead of hex.
+      const rgb = parseCssColour(sRGBHex);
       if (rgb) emit(rgbToOklch(rgb), true);
     } catch {
       // Escape closes the eyedropper without a colour.
+    } finally {
+      eyedropperEnded();
     }
   }
 
@@ -381,9 +388,11 @@
       <p class="nudge">
         <span class="chip small" style:background={used} aria-hidden="true"></span>
         <span>
-          {pageIsDark
-            ? t("Melo uses a lighter shade, so buttons and text on them stay clear on this theme")
-            : t("Melo uses a darker shade, so buttons and text on them stay clear on this theme")}
+          {reads !== "poor"
+            ? t("Melo adjusts it a little, so it works as an accent on this theme")
+            : lighter
+              ? t("Too dark to see here, so Melo uses this lighter shade")
+              : t("Too light to see here, so Melo uses this darker shade")}
         </span>
       </p>
     {/if}

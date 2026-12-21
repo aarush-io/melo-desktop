@@ -13,9 +13,9 @@
   import QueuePanel from "./components/QueuePanel.svelte";
   import { accentSource, setAccent } from "./lib/accent";
   import { applyFont } from "./lib/fonts";
+  import { trackColour } from "./lib/palette";
   import {
     artUrl,
-    coverColour,
     systemAccent,
     crashReport,
     dismissCrash,
@@ -205,7 +205,12 @@
   });
 
   // The accent: the style's own, the cover's, the system's or one picked.
-  const art = $derived(playerStore.state.track?.art ?? null);
+  // The cover, as the art cache's name or failing that its web address.
+  const cover = $derived.by(() => {
+    const t = playerStore.state.track;
+    return t ? { art: t.art, art_url: t.art_url } : null;
+  });
+  const coverKey = $derived(cover ? `${cover.art ?? ""}|${cover.art_url ?? ""}` : "");
   const source = $derived(accentSource(settings));
   $effect(() => {
     // Dot and theme packs keep their own accent.
@@ -231,9 +236,10 @@
         window.removeEventListener("focus", read);
       };
     }
-    if (!art) return;
+    void coverKey;
+    if (!cover) return;
     let stale = false;
-    coverColour(art)
+    trackColour(untrack(() => cover!))
       .then((hex) => {
         if (!stale && hex) setAccent(hex);
       })

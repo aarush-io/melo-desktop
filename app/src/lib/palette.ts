@@ -2,18 +2,63 @@
 // backdrops. The cover is drawn small and its pixels grouped by colour in OKLCH, so two
 // colours that look alike count as one.
 
+import { artUrl, coverColour, coverImage } from "./api";
 import { oklchToHex, rgbToOklch, type Oklch } from "./colour";
+
+interface HasCover {
+  art?: string | null;
+  art_url?: string | null;
+}
+
+/** Up to `count` colours from a track's cover: one in the art cache, or one on the web. */
+export function trackPalette(track: HasCover, count = 5): Promise<string[]> {
+  if (track.art) {
+    const src = artUrl(track.art);
+    return src ? coverPalette(src, count) : Promise.resolve([]);
+  }
+  const url = track.art_url;
+  if (!url) return Promise.resolve([]);
+  const key = `web:${url}:${count}`;
+  let found = cache.get(key);
+  if (!found) {
+    // The app fetches it, so the page may read it; outside the app it is read as it is.
+    found = coverImage(url).then(async (blob) => {
+      const src = blob ? URL.createObjectURL(blob) : url;
+      try {
+        const pixels = await load(src);
+        return pixels ? paletteOf(pixels, count) : [];
+      } finally {
+        if (blob) URL.revokeObjectURL(src);
+      }
+    });
+    remember(key, found);
+  }
+  return found;
+}
+
+/** The one colour that stands for a track's cover, as `#rrggbb`. */
+export async function trackColour(track: HasCover): Promise<string | null> {
+  if (track.art) {
+    const hex = await coverColour(track.art).catch(() => null);
+    if (hex) return hex;
+  }
+  return (await trackPalette(track, 3))[0] ?? null;
+}
+
+function remember(key: string, found: Promise<string[]>) {
+  cache.set(key, found);
+  if (cache.size > 40) cache.delete(cache.keys().next().value as string);
+}
 
 const SIZE = 32;
 const cache = new Map<string, Promise<string[]>>();
 
 /** Up to `count` colours from the image at `src`, the most common and most colourful first. */
 export function coverPalette(src: string, count = 5): Promise<string[]> {
-  let found = cache.get(src);
+  let found = cache.get(`${src}:${count}`);
   if (!found) {
     found = load(src).then((pixels) => (pixels ? paletteOf(pixels, count) : []));
-    cache.set(src, found);
-    if (cache.size > 40) cache.delete(cache.keys().next().value as string);
+    remember(`${src}:${count}`, found);
   }
   return found;
 }

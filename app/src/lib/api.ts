@@ -207,6 +207,17 @@ export async function lyrics(track: Track): Promise<Lyrics | null> {
   return isTauri() ? invoke<Lyrics | null>("lyrics", { track }) : demo ? demoLyrics : null;
 }
 
+/** A cover on the web, fetched by the app so its colours can be read; `null` if it cannot be. */
+export async function coverImage(url: string): Promise<Blob | null> {
+  if (!isTauri()) return null;
+  try {
+    const bytes = await invoke<ArrayBuffer>("cover_image", { url });
+    return new Blob([bytes]);
+  } catch {
+    return null;
+  }
+}
+
 /** The colour that stands for a cover in the art cache, as `#rrggbb`. */
 export async function coverColour(art: string): Promise<string | null> {
   return isTauri() ? invoke<string | null>("cover_colour", { art }) : demo ? demoCoverColour(art) : null;

@@ -8,8 +8,8 @@
   import { SCALES, uiScale } from "../lib/ui-scale.svelte";
   import ColourPicker from "../components/ColourPicker.svelte";
   import { accentSource, MELO_DEFAULT, MELO_SWATCHES, pageColour, remember, setAccent } from "../lib/accent";
-  import { parseHex } from "../lib/colour";
-  import { coverPalette } from "../lib/palette";
+  import { parseCssColour, toHex } from "../lib/colour";
+  import { trackPalette } from "../lib/palette";
   import { onThemeChange } from "../lib/theme";
   import { playerStore } from "../lib/player.svelte";
   import { FONTS, loadAllFonts, MELO_FACE } from "../lib/fonts";
@@ -23,7 +23,6 @@
     joinBeta,
     setUpdateChannel,
     getAppInfo,
-    artUrl,
     hotkeyProblems,
     onHotkeysChanged,
     installUpdate,
@@ -164,15 +163,16 @@
   let page = $state(pageColour());
   onMount(() => onThemeChange(() => (page = pageColour())));
   let coverColours = $state<string[]>([]);
+  const coverArt = $derived(playerStore.state.track?.art ?? null);
+  const coverWeb = $derived(playerStore.state.track?.art_url ?? null);
   $effect(() => {
-    const track = playerStore.state.track;
-    const src = track ? (artUrl(track.art) ?? track.art_url) : null;
-    if (!src) {
+    const cover = { art: coverArt, art_url: coverWeb };
+    if (!cover.art && !cover.art_url) {
       coverColours = [];
       return;
     }
     let stale = false;
-    void coverPalette(src).then((c) => !stale && (coverColours = c));
+    void trackPalette(cover).then((c) => !stale && (coverColours = c));
     return () => (stale = true);
   });
   function chooseAccent(value: (typeof accents)[number]["value"]) {
@@ -180,7 +180,8 @@
     if (value === "custom" && !custom) {
       // Starts from the colour on screen, so picking Custom changes nothing yet.
       const now = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-      custom = parseHex(now) ? now : MELO_DEFAULT;
+      const rgb = parseCssColour(now);
+      custom = rgb ? toHex(rgb) : MELO_DEFAULT;
     }
     onchange({ ...settings, accent_source: value, accent_custom: custom });
   }

@@ -2,8 +2,8 @@
   // The song playing, big, with its lyrics. In the window it fills the page area, with the
   // title bar, sidebar and player bar still there; Expand takes the whole screen with only
   // the cover, the names and the lyrics. Always on its own solid, dark background.
-  import { artUrl, coverColour, player } from "../lib/api";
-  import { coverPalette } from "../lib/palette";
+  import { player } from "../lib/api";
+  import { trackColour, trackPalette } from "../lib/palette";
   import { oklchToHex, parseHex, rgbToOklch } from "../lib/colour";
   import { createClock } from "../lib/clock";
   import type { Backdrop, Scene } from "../lib/types";
@@ -57,14 +57,17 @@
     { value: "dot", label: "Dots" },
   ];
 
-  // The background and the sung words take the cover's colour when there is one.
+  // The background and the sung words take the cover's colour when there is one. Its art and
+  // web address are what matter; the track object changes with every update from the player.
+  const art = $derived(track?.art ?? null);
+  const artWeb = $derived(track?.art_url ?? null);
   let tint = $state<string | null>(null);
   $effect(() => {
-    const art = track?.art;
     tint = null;
-    if (!art) return;
+    const cover = { art, art_url: artWeb };
+    if (!cover.art && !cover.art_url) return;
     let stale = false;
-    coverColour(art)
+    trackColour(cover)
       .then((hex) => {
         if (!stale) tint = hex;
       })
@@ -77,10 +80,10 @@
   $effect(() => {
     colours = [];
     if (backdrop !== "aurora" && backdrop !== "mesh") return;
-    const src = track ? (artUrl(track.art) ?? track.art_url) : null;
-    if (!src) return;
+    const cover = { art, art_url: artWeb };
+    if (!cover.art && !cover.art_url) return;
     let stale = false;
-    void coverPalette(src, 3).then((c) => !stale && (colours = c.map(dim)));
+    void trackPalette(cover, 3).then((c) => !stale && (colours = c.map(dim)));
     return () => (stale = true);
   });
 

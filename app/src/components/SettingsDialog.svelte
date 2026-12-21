@@ -3,6 +3,7 @@
   // left and the picked group on the right. Escape, the close button, or a click outside
   // closes it, and focus goes back to where it was.
   import { onDestroy } from "svelte";
+  import { eyedropperBusy } from "../lib/eyedropper";
   import { t } from "../lib/i18n.svelte";
   import { settingsDialog, type SettingsGroup } from "../lib/settings-dialog.svelte";
   import { searchSettings, type SettingEntry } from "../lib/settings-index";
@@ -122,7 +123,7 @@
 
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="scrim" onpointerdown={(e) => e.target === e.currentTarget && close()}>
+  <div class="scrim" onpointerdown={(e) => e.target === e.currentTarget && !eyedropperBusy() && close()}>
     <div
       class="dialog"
       role="dialog"

@@ -455,6 +455,32 @@ pub async fn cover_colour(app: AppHandle, art: String) -> CommandResult<Option<S
     .map_err(|_| CommandError::Stopped)?
 }
 
+/// The bytes of a cover on the web, so the page can read its colours: a streamed song's cover
+/// comes from another site, whose pixels the page may not read. Only `https`, at most 8 MB,
+/// and only images.
+#[tauri::command]
+pub async fn cover_image(url: String) -> CommandResult<tauri::ipc::Response> {
+    if !url.starts_with("https://") {
+        return Err(CommandError::Message("only https covers".into()));
+    }
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        melo_net::Http::new()
+            .get_bytes(&url, 8 * 1024 * 1024)
+            .map_err(|e| CommandError::Message(e.to_string()))
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)??;
+    // JPEG, PNG, WebP and GIF start with these.
+    let image = bytes.starts_with(&[0xff, 0xd8])
+        || bytes.starts_with(b"\x89PNG")
+        || (bytes.len() > 12 && &bytes[8..12] == b"WEBP")
+        || bytes.starts_with(b"GIF8");
+    if !image {
+        return Err(CommandError::Message("not an image".into()));
+    }
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 // Crash reports, logs and updates
 
 /// The newest crash report since the user last dismissed one.
