@@ -1,7 +1,7 @@
 //! Finds lyrics for the song playing: an `.lrc` file or tag for a local song, then LRCLIB,
 //! which has timings, then YouTube Music's plain text. Answers are kept in the database.
 
-use melo_lyrics::{Lrclib, Query, clean_artist, clean_title, parse_lrc};
+use melo_lyrics::{Lrclib, Query, clean_artist, clean_title, parse_lrc, rank_candidates};
 use melo_models::{Lyrics, LyricsCandidate, LyricsSource, Track};
 use tauri::{AppHandle, Manager};
 use tracing::{debug, warn};
@@ -183,6 +183,8 @@ pub fn candidates(
         Err(e) if out.is_empty() => return Err(e.to_string()),
         Err(e) => warn!(error = %e, "LRCLIB search failed"),
     }
+    // One order across every source: timed lyrics of the right length come first.
+    rank_candidates(&mut out, track.duration_ms);
     Ok(out)
 }
 

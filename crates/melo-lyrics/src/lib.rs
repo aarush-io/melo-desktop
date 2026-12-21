@@ -6,7 +6,9 @@
 mod clean;
 pub mod lrc;
 pub mod lrclib;
+pub mod rank;
 
 pub use clean::{clean_artist, clean_title};
 pub use lrc::{parse_lrc, to_lrc};
 pub use lrclib::{Lrclib, Query};
+pub use rank::rank_candidates;
