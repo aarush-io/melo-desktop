@@ -155,8 +155,9 @@
     flex-direction: column;
     border-radius: var(--radius-card);
     border: var(--border-width) solid var(--border);
-    background: var(--surface-solid);
-    box-shadow: var(--shadow-dialog);
+    background: var(--float-bg);
+    backdrop-filter: var(--float-blur);
+    box-shadow: var(--shadow-dialog), var(--rim);
     overflow: hidden;
     animation: rise var(--duration-normal) var(--ease-emphasized);
   }

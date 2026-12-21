@@ -1,10 +1,20 @@
 // Checks that every theme's colours stay readable: words 4.5:1 against what they sit on,
 // buttons and marks 3:1. Reads src/styles/tokens.css, so a style added there is checked
-// without touching this file. Glass and Frost are checked against the worst covers (black,
-// white, mid grey) and reported as advice for now. Run by `npm run check`.
+// without touching this file. Liquid Glass is checked with the app's own veil code
+// (src/lib/veil.ts, run as is) over a spread of covers, so what is checked is what ships.
+// Run by `npm run check`.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+// The veil code is TypeScript with no imports; it is turned into plain JavaScript here, so
+// this runs on any Node and not only ones that read TypeScript.
+const veilSource = readFileSync(fileURLToPath(new URL("../src/lib/veil.ts", import.meta.url)), "utf8");
+const veil = await import(
+  "data:text/javascript;base64," +
+    Buffer.from(ts.transpileModule(veilSource, { compilerOptions: { module: "ES2022", target: "ES2022" } }).outputText).toString("base64")
+);
 
 const css = readFileSync(fileURLToPath(new URL("../src/styles/tokens.css", import.meta.url)), "utf8")
   .replace(/\/\*[\s\S]*?\*\//g, "");
@@ -82,7 +92,6 @@ const ratio = (a, b) => {
 };
 
 const failures = [];
-const advice = [];
 let checked = 0;
 
 // Gaps that were already there when this check was added. They are shown, not failed, so
@@ -134,26 +143,68 @@ for (const theme of ["light", "dark", "black"]) {
 
   for (const surf of ["glass", "frost"]) {
     const gv = varsFor(theme, surf);
-    const base = parseColour(gv["--glass-base"], gv);
-    const veil = parseColour(gv["--glass-veil"], gv);
-    const strength = Math.min(1, Number(gv["--glass-veil-strength"] ?? 1));
-    if (!base || !veil) continue;
-    for (const [name, cover] of [["a black cover", [0, 0, 0, 1]], ["a white cover", [255, 255, 255, 1]], ["a grey cover", [128, 128, 128, 1]]]) {
-      // The cover is drawn over the base colour and fills the window, so it is what the veil
-      // and the surfaces sit on.
-      const veiled = over([veil[0], veil[1], veil[2], veil[3] * strength], cover);
-      const ground = over(parseColour(gv["--surface-1"], gv), veiled);
-      for (const t of ["--text-primary", "--text-secondary", "--text-muted"]) {
-        check(advice, `${t} on ${name}`, t, ground, 4.5, gv, theme, surf, advice);
+    const px = (name) => {
+      const c = parseColour(gv[name], gv);
+      return c ?? null;
+    };
+    const veilColour = px("--glass-veil");
+    const floor = Number(resolve(gv["--glass-veil-floor"] ?? "", gv));
+    const looks = [px("--surface-1"), px("--surface-2"), px("--surface-3"), px("--float-bg")];
+    const words = ["--text-primary", "--text-secondary", "--text-muted"].map((n) => px(n));
+    if (!veilColour || !Number.isFinite(floor) || looks.some((c) => !c) || words.some((c) => !c)) {
+      failures.push(`${theme}/${surf}: could not read the glass tokens`);
+      continue;
+    }
+    const look = {
+      veil: veilColour.slice(0, 3),
+      floor,
+      surfaces: looks.slice(0, 3),
+      float: looks[3],
+      text: words.map((w) => w.slice(0, 3)),
+    };
+    const stageBg = px("--stage-bg");
+    const stageWords = ["--stage-fg", "--stage-fg-strong", "--stage-fg-soft", "--stage-fg-dim", "--stage-fg-faint", "--stage-line-soon"].map((n) => [n, px(n)]);
+
+    // Covers that are hard in different ways: the extremes, grey, and bright or busy colours,
+    // and the mint shown when nothing is playing.
+    const covers = {
+      "a black cover": [0, 0, 0],
+      "a white cover": [255, 255, 255],
+      "a grey cover": [128, 128, 128],
+      "a yellow cover": [255, 230, 0],
+      "a red cover": [215, 38, 61],
+      "a blue cover": [30, 60, 220],
+      "a pale green cover": [215, 255, 240],
+      "Melo's mint": [143, 227, 188],
+    };
+    for (const [name, cover] of Object.entries(covers)) {
+      const alpha = veil.veilAlpha(cover, look);
+      const worst = veil.worstContrast(cover, alpha, look);
+      checked++;
+      if (worst < 4.5) failures.push(`${theme}/${surf}: words over ${name} are ${worst.toFixed(2)}:1, needs 4.5:1`);
+      // The full-screen song view: white words on its own dark glass over the same backdrop.
+      if (stageBg) {
+        const backdrop = veil.over([...look.veil, alpha], cover);
+        const ground = veil.over(stageBg, backdrop);
+        for (const [n, w] of stageWords) {
+          if (!w) continue;
+          checked++;
+          const wordOnGround = veil.over(w, ground);
+          const r = veil.contrast(wordOnGround, ground);
+          if (r < 4.5) failures.push(`${theme}/${surf}: ${n} on the song view over ${name} is ${r.toFixed(2)}:1, needs 4.5:1`);
+        }
       }
+    }
+    // With no cover known the veil has to be enough over anything.
+    const safe = veil.safeVeilAlpha(look);
+    for (const [name, cover] of Object.entries(covers)) {
+      checked++;
+      const worst = veil.worstContrast(cover, safe, look);
+      if (worst < 4.5) failures.push(`${theme}/${surf}: the unknown-cover veil leaves words over ${name} at ${worst.toFixed(2)}:1, needs 4.5:1`);
     }
   }
 }
 
-if (advice.length) {
-  console.log(`Advice (Glass and Frost, not yet enforced): ${advice.length} pairs under 4.5:1`);
-  for (const a of advice) console.log("  " + a);
-}
 const known = failures.filter((f) => [...knownGaps].some((k) => f.startsWith(k + " is")));
 const fresh = failures.filter((f) => !known.includes(f));
 if (known.length) {
@@ -165,4 +216,4 @@ if (fresh.length) {
   for (const f of fresh) console.error("  " + f);
   process.exit(1);
 }
-console.log(`Contrast check passed: ${checked} pairs in Light, Dark and Black (and Glass and Frost as advice).`);
+console.log(`Contrast check passed: ${checked} pairs in Light, Dark and Black and Liquid Glass, clear and frosted.`);

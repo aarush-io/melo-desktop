@@ -70,7 +70,7 @@ button.secondary:disabled {
 .tab-strip button.selected {
   background: var(--surface-1);
   color: var(--text-primary);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-1), var(--rim);
 }
 
 .back-button {
@@ -241,6 +241,7 @@ button.secondary:disabled {
   background: var(--surface-1);
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-lg);
+  box-shadow: var(--rim);
   overflow: hidden;
   margin: 0;
 }

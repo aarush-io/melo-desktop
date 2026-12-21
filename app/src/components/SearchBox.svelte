@@ -163,8 +163,9 @@
     list-style: none;
     border-radius: var(--radius-md);
     border: var(--border-width) solid var(--border);
-    background: var(--surface-solid);
-    box-shadow: var(--shadow-1);
+    background: var(--float-bg);
+    backdrop-filter: var(--float-blur);
+    box-shadow: var(--shadow-1), var(--rim);
   }
 
   .suggestions button {

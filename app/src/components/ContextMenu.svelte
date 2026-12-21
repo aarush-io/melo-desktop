@@ -91,8 +91,9 @@
     padding: var(--space-1);
     border-radius: var(--radius-md);
     border: var(--border-width) solid var(--border);
-    background: var(--surface-solid);
-    box-shadow: var(--shadow-menu);
+    background: var(--float-bg);
+    backdrop-filter: var(--float-blur);
+    box-shadow: var(--shadow-menu), var(--rim);
     animation: pop var(--duration-fast) var(--ease-standard);
   }
 
