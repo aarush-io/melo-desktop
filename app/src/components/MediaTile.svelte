@@ -75,6 +75,17 @@
 
   .open :global(.cover) {
     margin-bottom: var(--space-1);
+    transition: transform var(--spring-bouncy-ms) var(--spring-bouncy);
+  }
+
+  /* The cover lifts a little under the pointer and sinks back when pressed. */
+  .open:hover :global(.cover) {
+    transform: translateY(-3px);
+  }
+
+  .open:active :global(.cover) {
+    transform: translateY(0) scale(0.98);
+    transition-duration: var(--duration-fast);
   }
 
   .title {

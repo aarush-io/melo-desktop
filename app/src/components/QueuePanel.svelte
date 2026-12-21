@@ -7,10 +7,24 @@
   import Icon from "./Icon.svelte";
   import PanelTabs from "./PanelTabs.svelte";
   import type { Panel } from "../lib/types";
+  import { flip } from "svelte/animate";
+  import { slide } from "svelte/transition";
+  import { timing } from "../lib/motion";
 
   let { onclose, onpick }: { onclose: () => void; onpick: (panel: Panel) => void } = $props();
 
   const queue = $derived(playerStore.queue);
+  // Each row keeps its key when the queue is reordered, so rows can glide to their new place.
+  // The same song twice is told apart by which time it is.
+  const keys = $derived.by(() => {
+    const seen = new Map<string, number>();
+    return queue.tracks.map((tr) => {
+      const id = String(tr.id);
+      const n = (seen.get(id) ?? 0) + 1;
+      seen.set(id, n);
+      return `${id}#${n}`;
+    });
+  });
   const upNext = $derived(queue.index === null ? 0 : queue.tracks.length - queue.index - 1);
 
   // Dragging is done with pointer events rather than the web's drag and drop, which the
@@ -83,8 +97,10 @@
     <p class="panel-empty">{t("Play an album or song and it shows up here.")}</p>
   {:else}
     <ol class="panel-body" class:sorting={dragFrom !== null} bind:this={list}>
-      {#each queue.tracks as track, i (i + ":" + track.id)}
+      {#each queue.tracks as track, i (keys[i])}
         <li
+          animate:flip={timing("gentle")}
+          out:slide={timing("snappy")}
           class:current={i === queue.index}
           class:played={queue.index !== null && i < queue.index}
           class:dragging={dragFrom === i}

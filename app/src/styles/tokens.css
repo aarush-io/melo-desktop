@@ -1,3 +1,23 @@
+/* The accent is a registered colour, so when the song (and its cover colour) changes it
+   cross-fades instead of jumping. */
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8fe3bc;
+}
+
+@property --accent-strong {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8fe3bc;
+}
+
+@property --accent-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 /*
  * Melo Desktop design tokens.
  *
@@ -421,6 +441,13 @@ html[data-style="liquid_glass"] {
   --duration-fast: 80ms;
   --duration-normal: 140ms;
   --duration-slow: 240ms;
+  /* Moves step like a display refreshing: a few hard frames, no glide. */
+  --spring-snappy: steps(3, jump-end);
+  --spring-gentle: steps(5, jump-end);
+  --spring-bouncy: steps(4, jump-end);
+  --spring-snappy-ms: 150ms;
+  --spring-gentle-ms: 250ms;
+  --spring-bouncy-ms: 220ms;
 
   /* The wordmark and the small marks use the text colour, not Melo's mint. */
   --brand-light: var(--text-primary);
@@ -592,4 +619,11 @@ html[data-style="liquid_glass"] {
     --spring-gentle-ms: 0ms;
     --spring-bouncy-ms: 0ms;
   }
+}
+
+:root {
+  transition:
+    --accent var(--duration-slow) var(--ease-standard),
+    --accent-strong var(--duration-slow) var(--ease-standard),
+    --accent-glow var(--duration-slow) var(--ease-standard);
 }

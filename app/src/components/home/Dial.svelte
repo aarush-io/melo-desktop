@@ -65,7 +65,7 @@
     {/if}
   </header>
 
-  <div class="grid" bind:clientWidth={width} style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}>
+  <div class="grid stagger" bind:clientWidth={width} style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}>
     {#if tiles.length === 0 && loading}
       {#each { length: columns * 2 } as _, i (i)}
         <span class="placeholder"></span>

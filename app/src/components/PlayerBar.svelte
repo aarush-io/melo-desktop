@@ -5,6 +5,9 @@
   import { playerStore } from "../lib/player.svelte";
   import type { Panel, Repeat } from "../lib/types";
   import Cover from "./Cover.svelte";
+  import PlayPause from "./PlayPause.svelte";
+  import { fly } from "svelte/transition";
+  import { timing } from "../lib/motion";
   import Icon from "./Icon.svelte";
   import SleepTimerMenu from "./SleepTimerMenu.svelte";
 
@@ -27,6 +30,17 @@
   const track = $derived(s.track);
   const length = $derived(track?.duration_ms ?? 0);
   const playing = $derived(s.status === "playing");
+
+  // A new song slides in from the side it came from: from the right on Next, the left on
+  // Previous.
+  let lastIndex: number | null = null;
+  let dir = $state(0);
+  $effect.pre(() => {
+    const i = s.queue_index;
+    if (lastIndex != null && i != null && i !== lastIndex) dir = i > lastIndex ? 1 : -1;
+    lastIndex = i;
+  });
+  const slide = () => ({ x: dir * 16, opacity: 0, ...timing("gentle") });
 
   let seekValue = $state(0);
   $effect(() => {
@@ -123,18 +137,23 @@
       <button
         class="art"
         class:open={stage}
+        style:view-transition-name={stage ? null : "now-cover"}
         title={stage ? t("Close full screen (Esc)") : t("Show the song full screen")}
         aria-pressed={stage}
         onclick={onexpand}
       >
-        <Cover art={track.art} url={track.art_url} size={52} label={track.album ?? ""} />
+        {#key track.id}
+          <span class="art-in" in:fly={slide()}><Cover art={track.art} url={track.art_url} size={52} label={track.album ?? ""} /></span>
+        {/key}
         <span class="art-expand"><Icon name={stage ? "collapse" : "expand"} size={18} /></span>
       </button>
-      <div class="meta">
-        <span class="title" title={track.title}>{track.title}</span>
-        <span class="artist" title={track.artist}>{track.artist}</span>
-        {#if track.quality}<span class="quality" title={track.quality}>{track.quality}</span>{/if}
-      </div>
+      {#key track.id}
+        <div class="meta" in:fly={slide()}>
+          <span class="title" title={track.title}>{track.title}</span>
+          <span class="artist" title={track.artist}>{track.artist}</span>
+          {#if track.quality}<span class="quality" title={track.quality}>{track.quality}</span>{/if}
+        </div>
+      {/key}
     {:else}
       <span class="muted">{t("Nothing playing")}</span>
     {/if}
@@ -157,9 +176,8 @@
         title={s.loading ? t("Getting the song from YouTube Music") : playing ? t("Pause") : t("Play")}
         disabled={s.queue_len === 0}
         onclick={() => player.toggle()}
-        >{#if s.loading}<span class="spinner loading" aria-label={t("Loading")}></span>{:else}<Icon
-            name={playing ? "pause" : "play"}
-            size={22}
+        >{#if s.loading}<span class="spinner loading" aria-label={t("Loading")}></span>{:else}<PlayPause
+            {playing}
           />{/if}</button
       >
       <button class="icon" title={t("Next")} disabled={!track} onclick={() => player.next()}
@@ -364,6 +382,10 @@
     bottom: 2px;
     font-size: 9px;
     font-weight: var(--weight-bold);
+  }
+
+  .art-in {
+    display: block;
   }
 
   .play {

@@ -143,13 +143,13 @@
       <div class="now">
         <!-- A video's thumbnail is wide: show it whole rather than cropped to a square. -->
         {#if scene === "vinyl"}
-          <div class="art scene"><Vinyl {track} {playing} {clock} {albumMs} onseek={(ms) => void player.seek(ms)} /></div>
+          <div class="art scene" style:view-transition-name="now-cover"><Vinyl {track} {playing} {clock} {albumMs} onseek={(ms) => void player.seek(ms)} /></div>
         {:else if scene === "cassette"}
-          <div class="art scene wide"><Cassette {track} {playing} {clock} /></div>
+          <div class="art scene wide" style:view-transition-name="now-cover"><Cassette {track} {playing} {clock} /></div>
         {:else if scene === "dot"}
-          <div class="art scene"><DotDisplay {track} {playing} {clock} /></div>
+          <div class="art scene" style:view-transition-name="now-cover"><DotDisplay {track} {playing} {clock} /></div>
         {:else}
-          <div class="art"><Cover art={track.art} url={track.art_url} size="fill" fit="natural" label={track.album ?? ""} /></div>
+          <div class="art" style:view-transition-name="now-cover"><Cover art={track.art} url={track.art_url} size="fill" fit="natural" label={track.album ?? ""} /></div>
         {/if}
         <div class="names">
           <h1>{track.title}</h1>
@@ -200,6 +200,11 @@
     position: fixed;
     inset: 0;
     z-index: 200;
+    animation: none;
+  }
+
+  /* Opening from the player bar, the cover morphs into place instead. */
+  :global(:root[data-vt="stage"]) .stage {
     animation: none;
   }
 

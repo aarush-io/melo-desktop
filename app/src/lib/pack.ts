@@ -58,6 +58,7 @@ const ALLOWED: RegExp[] = [
   /^--(rim|scrim)$/,
   /^--duration-(fast|normal|slow)$/,
   /^--ease-(standard|emphasized)$/,
+  /^--spring-(snappy|gentle|bouncy)(-ms)?$/,
   /^--scene-(platter|groove|label-ring|arm|arm-shadow|reel|tape|window|dot-on|dot-off|glow)$/,
   /^--stage-(bg|fg|fg-strong|fg-soft|fg-dim|fg-faint|line-idle|line-soon|line-hover|chip|chip-hover|sung-base|tint-mix|sung-tint)$/,
 ];

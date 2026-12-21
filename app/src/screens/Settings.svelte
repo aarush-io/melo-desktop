@@ -420,7 +420,10 @@
       box.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       box.classList.add("found");
       timer = setTimeout(() => box.classList.remove("found"), 1800);
-      box.querySelector<HTMLElement>("button, input, select, [tabindex='0']")?.focus({ preventScroll: true });
+      (
+        box.querySelector<HTMLElement>("[aria-checked='true']") ??
+        box.querySelector<HTMLElement>("button, input, select, [tabindex='0']")
+      )?.focus({ preventScroll: true });
     });
     return () => clearTimeout(timer);
   });

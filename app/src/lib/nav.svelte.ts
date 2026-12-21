@@ -6,6 +6,7 @@ import { spotify } from "./spotify.svelte";
 import { settingsDialog } from "./settings-dialog.svelte";
 import { youtube } from "./youtube.svelte";
 import type { YouTubeBrowse } from "./types";
+import { withTransition } from "./motion";
 
 export type Screen = "home" | "search" | "library" | "together" | "settings";
 
@@ -49,9 +50,12 @@ class Nav {
       settingsDialog.show();
       return;
     }
-    youtube.closePages();
-    spotify.close();
-    this.screen = screen;
+    if (screen === this.screen && !youtube.pages.length && !spotify.open) return;
+    withTransition(() => {
+      youtube.closePages();
+      spotify.close();
+      this.screen = screen;
+    }, "screen");
   }
 
   /** The place on screen now. Reading it inside an effect tracks every part of it. */
@@ -82,7 +86,7 @@ class Nav {
     if (!to || !this.current) return;
     this.backStack = this.backStack.slice(0, -1);
     this.forwardStack = [...this.forwardStack, this.current];
-    this.restore(to);
+    withTransition(() => this.restore(to), "back");
   }
 
   forward() {
@@ -90,7 +94,7 @@ class Nav {
     if (!to || !this.current) return;
     this.forwardStack = this.forwardStack.slice(0, -1);
     this.backStack = [...this.backStack, this.current];
-    this.restore(to);
+    withTransition(() => this.restore(to), "screen");
   }
 
   private restore(place: Place) {

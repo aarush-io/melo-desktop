@@ -61,7 +61,7 @@
   import { pinStore } from "./lib/pins.svelte";
   import { appWindow, ownControls } from "./lib/window.svelte";
   import { uiScale } from "./lib/ui-scale.svelte";
-  import { applyMotion } from "./lib/motion";
+  import { applyMotion, withTransition } from "./lib/motion";
   import { SETTINGS_INDEX } from "./lib/settings-index";
   import { settingsDialog } from "./lib/settings-dialog.svelte";
 
@@ -510,7 +510,7 @@
 
   <TitleBar {searchFocus} onpalette={() => (palette = true)} />
 
-  <main class="content" bind:this={content} inert={stage}>
+  <main class="content" style:view-transition-name="content" bind:this={content} inert={stage}>
     <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
     {#if openPage}
       <YouTubePage browse={openPage} {backLabel} />
@@ -554,7 +554,7 @@
   {/if}
 
   {#if stage}
-    <NowPlaying scene={settings.scene} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => (stage = false)} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
+    <NowPlaying scene={settings.scene} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => withTransition(() => (stage = false), "stage")} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
   {/if}
 
     {#if sized}
@@ -621,7 +621,7 @@
     {/if}
   </div>
 
-  <PlayerBar {panel} {stage} onpanel={togglePanel} onexpand={() => (stage = !stage)} />
+  <PlayerBar {panel} {stage} onpanel={togglePanel} onexpand={() => withTransition(() => (stage = !stage), "stage")} />
 </div>
 
 <ContextMenu />
