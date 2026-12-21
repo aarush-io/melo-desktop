@@ -27,12 +27,13 @@ button.secondary:active:not(:disabled) {
 }
 
 button.primary {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--selected-bg);
+  border-color: var(--button-primary-border);
+  color: var(--on-selected);
 }
 
 button.primary:hover:not(:disabled) {
-  background: var(--accent-strong);
+  background: var(--selected-bg-hover);
 }
 
 button.secondary {
@@ -47,6 +48,7 @@ button.secondary:hover:not(:disabled) {
 
 button.primary:disabled,
 button.secondary:disabled {
+  box-shadow: none;
   opacity: 0.5;
   cursor: default;
 }
@@ -430,8 +432,8 @@ select optgroup {
 }
 
 select option:checked {
-  background-color: var(--accent);
-  color: var(--on-accent);
+  background-color: var(--selected-bg);
+  color: var(--on-selected);
 }
 
 /* Every checkbox is an on/off switch that slides. */
@@ -469,12 +471,12 @@ input[type="checkbox"]::after {
 }
 
 input[type="checkbox"]:checked {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--selected-bg);
+  background: var(--selected-bg);
 }
 
 input[type="checkbox"]:checked::after {
-  background: var(--on-accent);
+  background: var(--on-selected);
   transform: translate(calc(var(--switch-w) - var(--switch-h) + 2px), -50%);
 }
 

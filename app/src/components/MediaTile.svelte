@@ -118,8 +118,8 @@
     height: 40px;
     border: none;
     border-radius: var(--radius-round);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
     box-shadow: var(--shadow-1);
     cursor: pointer;
     opacity: 0;

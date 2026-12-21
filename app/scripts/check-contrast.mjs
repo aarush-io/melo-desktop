@@ -266,6 +266,11 @@ for (const dir of packDirs) {
     check(failures, `${label}: --on-accent on --accent-strong (button hover)`, pv["--on-accent"], parseColour(pv["--accent-strong"], pv), 4.5, pv, theme, "pack", failures);
     check(failures, `${label}: --accent on --bg`, "--accent", pbg, 3, pv, theme, "pack", failures);
     check(failures, `${label}: --accent on --surface-1`, "--accent", psurface, 3, pv, theme, "pack", failures);
+    // Filled and selected controls, when the pack paints them with a colour of its own.
+    if (pv["--selected-bg"] && pv["--on-selected"]) {
+      check(failures, `${label}: --on-selected on --selected-bg`, pv["--on-selected"], parseColour(pv["--selected-bg"], pv), 4.5, pv, theme, "pack", failures);
+      if (pv["--selected-bg-hover"]) check(failures, `${label}: --on-selected on --selected-bg-hover`, pv["--on-selected"], parseColour(pv["--selected-bg-hover"], pv), 4.5, pv, theme, "pack", failures);
+    }
     const pstage = parseColour(pv["--stage-bg"], pv);
     for (const t of ["--stage-fg", "--stage-fg-strong", "--stage-fg-soft", "--stage-fg-dim", "--stage-fg-faint", "--stage-line-soon"]) {
       check(failures, `${label}: ${t} on --stage-bg`, t, pstage, 4.5, pv, theme, "pack", failures);

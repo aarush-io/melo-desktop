@@ -231,8 +231,8 @@
     padding: 0;
     border: none;
     border-radius: var(--radius-round);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
     cursor: pointer;
   }
 
@@ -300,8 +300,8 @@
     width: 30px;
     height: 30px;
     border-radius: var(--radius-round);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-standard);
   }

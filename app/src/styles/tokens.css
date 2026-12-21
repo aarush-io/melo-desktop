@@ -128,9 +128,17 @@
   --input-radius: var(--radius-sm);
   --input-font: var(--font-sans);
   --input-focus: var(--accent);
+  /* What filled and selected controls are painted with, and the words on it: the accent unless a style fills with another colour. */
+  --selected-bg: var(--accent);
+  --selected-bg-hover: var(--accent-strong);
+  --on-selected: var(--on-accent);
+  /* The outline of the search box and of the queue and lyrics tabs; none unless a style wants one. */
+  --search-border: transparent;
+  --panel-border: 0 solid transparent;
   --input-glow: 0 0 0 3px color-mix(in srgb, var(--input-focus) 28%, transparent);
   --button-press: scale(0.97);
   /* The shadow under a button, and under it while pressed. */
+  --button-primary-border: transparent;
   --button-shadow: var(--rim);
   --button-shadow-press: var(--rim);
 
@@ -519,6 +527,14 @@ html[data-style="liquid_glass"] {
   --accent-strong: #b5121a;
   --on-accent: #ffffff;
   --stage-bg: #000000;
+}
+
+/* Filled controls follow the accent of the style they sit in, so a preview of another style
+   (and a pack that does not set them) gets its own. */
+[data-style] {
+  --selected-bg: var(--accent);
+  --selected-bg-hover: var(--accent-strong);
+  --on-selected: var(--on-accent);
 }
 
 /* Reduced motion wins over every style's own timings, so it comes last. */

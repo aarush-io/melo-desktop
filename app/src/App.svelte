@@ -201,8 +201,8 @@
   // The accent follows the cover playing, when that setting is on.
   const art = $derived(playerStore.state.track?.art ?? null);
   $effect(() => {
-    // Dot keeps its own single red; it is not tinted by the cover.
-    if (!settings.colour_from_cover || settings.style === "dot") {
+    // Dot and theme packs keep their own accent; the cover does not tint them.
+    if (!settings.colour_from_cover || settings.style === "dot" || activePack) {
       setAccent(null);
       return;
     }

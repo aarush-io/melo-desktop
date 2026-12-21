@@ -48,12 +48,12 @@ export interface PackResult {
  * are not here on purpose: those stay Melo's. */
 const ALLOWED: RegExp[] = [
   /^--(bg|surface-1|surface-2|surface-3|surface-solid|border|text-primary|text-secondary|text-muted)$/,
-  /^--(accent|accent-strong|on-accent|danger|warning|focus-ring|brand-light|brand-deep|on-brand)$/,
+  /^--(accent|accent-strong|on-accent|selected-bg|selected-bg-hover|on-selected|danger|warning|focus-ring|brand-light|brand-deep|on-brand)$/,
   /^--radius-(sm|md|lg|pill|round|art|card|bar|line)$/,
   /^--font-(sans|mono|display|label)$/,
   /^--text-(xs|sm|md|lg|xl|2xl)$/,
   /^--(weight-(regular|medium|bold)|leading-(tight|normal)|label-case|label-tracking|icon-stroke|border-width)$/,
-  /^--(button|switch|slider|seg|bar|cover|tip|scroll|input)-[a-z0-9-]+$/,
+  /^--(button|switch|slider|seg|bar|cover|tip|scroll|input|search|panel)-[a-z0-9-]+$/,
   /^--shadow-(1|menu|dialog|art|panel|toast|raised)$/,
   /^--(rim|scrim)$/,
   /^--duration-(fast|normal|slow)$/,

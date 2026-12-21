@@ -130,7 +130,7 @@
       key: "colour_from_cover",
       label: "Colour from the cover",
       hint: "Tint Melo with the colour of the album art playing",
-      off: lookStyle === "dot",
+      off: lookStyle === "dot" || !!pack,
     },
     ...(lookStyle === "dot" && !pack
       ? [
@@ -879,8 +879,8 @@
     margin-left: 8px;
     padding: 1px 8px;
     border-radius: var(--radius-pill);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
     font-size: 0.75rem;
     font-weight: 600;
   }

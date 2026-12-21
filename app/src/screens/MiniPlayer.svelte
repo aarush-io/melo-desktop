@@ -188,7 +188,7 @@
   .progress span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--selected-bg);
   }
 
   .window {

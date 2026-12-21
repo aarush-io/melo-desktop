@@ -80,7 +80,7 @@
     width: 10px;
     height: 10px;
     border-radius: var(--radius-round);
-    background: var(--accent);
+    background: var(--selected-bg);
   }
 
   .line {
@@ -114,7 +114,7 @@
     width: 36%;
     height: 8px;
     border-radius: var(--radius-pill);
-    background: var(--accent);
+    background: var(--selected-bg);
   }
 
   .track {
@@ -128,6 +128,6 @@
     width: 40%;
     height: 100%;
     border-radius: inherit;
-    background: var(--accent);
+    background: var(--selected-bg);
   }
 </style>
