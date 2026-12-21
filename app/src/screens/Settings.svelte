@@ -5,7 +5,7 @@
   import { t, languages } from "../lib/i18n.svelte";
   import { styles } from "../lib/style";
   import { packStore } from "../lib/packs.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     backupExport,
     backupImport,
@@ -113,12 +113,16 @@
   const pack = $derived(packStore.find(settings.pack));
   const lookStyle = $derived(pack ? pack.manifest.base : settings.style);
   let packNote = $state<{ ok: boolean; lines: string[] } | null>(null);
+  let packNoteEl = $state<HTMLElement | null>(null);
   async function installPack() {
     const result = await packStore.install();
     if (!result) return;
     packNote = result.ok
       ? { ok: true, lines: [t("Installed {name}").replace("{name}", result.name ?? "")] }
       : { ok: false, lines: result.errors.slice(0, 5) };
+    // The dialog is small: bring the answer into view.
+    await tick();
+    packNoteEl?.scrollIntoView({ block: "nearest" });
   }
   async function removePack(id: string) {
     if (settings.pack === id) onchange({ ...settings, pack: "" });
@@ -447,7 +451,7 @@
         <div class="pack-install">
           <button class="secondary" onclick={installPack}>{t("Install a theme from a folder")}</button>
           {#if packNote}
-            <ul class="pack-note" class:bad={!packNote.ok} role="status">
+            <ul class="pack-note" class:bad={!packNote.ok} role="status" bind:this={packNoteEl}>
               {#each packNote.lines as line}<li>{line}</li>{/each}
             </ul>
           {/if}
