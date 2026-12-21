@@ -2,7 +2,11 @@
   import { t } from "../lib/i18n.svelte";
   import { player } from "../lib/api";
   import { lyricsStore } from "../lib/lyrics.svelte";
-  import { gapAt, lineAt, shape, type Gap } from "../lib/lyrics-shape";
+  import { createClock } from "../lib/clock";
+  import { startLoop } from "../lib/loop";
+  import { gapAt, isRtl, lineAt, shape, sungPart, wordTimes, type Gap } from "../lib/lyrics-shape";
+  import { motionLevel } from "../lib/motion";
+  import { SPRINGS, stepSpring } from "../lib/spring";
   import { playerStore } from "../lib/player.svelte";
   import type { LyricsLook } from "../lib/types";
 
@@ -38,19 +42,95 @@
   }
 
   let box: HTMLElement | undefined = $state();
-  /** Paused while the user scrolls by hand, so the view doesn't fight them. */
-  let userScrolledAt = 0;
+  /** Set while the user scrolls by hand, and a moment after, so the view doesn't fight them. */
+  let browsing = $state(false);
+  let browsingTimer: ReturnType<typeof setTimeout> | undefined;
+  function browse() {
+    browsing = true;
+    clearTimeout(browsingTimer);
+    browsingTimer = setTimeout(() => (browsing = false), 4000);
+  }
+  $effect(() => () => clearTimeout(browsingTimer));
+
+  // The row playing is kept in the middle by a spring. It keeps its speed when the next line
+  // comes, and it aims at where the row is now, which moves while a gap opens or closes.
+  let speed = 0;
+  let placed: string | null = null;
   $effect(() => {
     const target = gap ? `[data-gap="${gap.before}"]` : active >= 0 ? `[data-line="${active}"]` : null;
-    if (!box || !target || Date.now() - userScrolledAt < 4000) return;
-    const row = box.querySelector<HTMLElement>(target);
+    void look.size;
+    void look.align;
+    if (!box || !target || browsing) return;
+    const el = box;
+    const row = el.querySelector<HTMLElement>(target);
     if (!row) return;
-    // Scroll only the lyrics: scrollIntoView would also scroll every box around them,
-    // which pushed the full-screen view's Close button out from under the pointer.
-    const rowBox = row.getBoundingClientRect();
-    const top = box.scrollTop + rowBox.top - box.getBoundingClientRect().top - box.clientHeight / 2 + rowBox.height / 2;
-    box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    // Only the lyrics scroll: scrollIntoView would also scroll every box around them, which
+    // pushed the full-screen view's Close button out from under the pointer.
+    const middle = () =>
+      Math.max(0, Math.min(el.scrollHeight - el.clientHeight, row.offsetTop + row.offsetHeight / 2 - el.clientHeight / 2));
+    const motion = motionLevel();
+    // A song's first line is simply there; so is every line when nothing may move.
+    if (motion === "off" || placed !== lyricsStore.key) {
+      placed = lyricsStore.key;
+      speed = 0;
+      el.scrollTop = middle();
+      return;
+    }
+    if (motion === "calm") {
+      el.scrollTo({ top: middle(), behavior: "smooth" });
+      return;
+    }
+    let x = el.scrollTop;
+    let spent = 0;
+    return startLoop((dt) => {
+      spent += dt;
+      const to = middle();
+      [x, speed] = stepSpring(x, speed, to, SPRINGS.gentle, dt / 1000);
+      const settled = Math.abs(x - to) < 0.4 && Math.abs(speed) < 4;
+      el.scrollTop = settled ? to : x;
+      // Watches a little longer than it moves, for a gap still opening.
+      return !settled || spent < 1000;
+    });
   });
+
+  // The words of the line playing fill as they are sung, every frame while the music plays.
+  const clock = createClock();
+  const playing = $derived(playerStore.state.status === "playing");
+  $effect(() => clock.sync(position, playing));
+  const words = $derived.by(() => {
+    const line = gap ? undefined : shaped.lines[active];
+    return line ? wordTimes(line, shaped.lines[active + 1]?.start ?? null) : [];
+  });
+  $effect(() => {
+    if (!box || words.length === 0) return;
+    // Paused, a seek is the only thing that moves the fill; playing, the loop does.
+    if (!playing) void position;
+    const spans = [...box.querySelectorAll<HTMLElement>(`[data-line="${active}"] .ly-word`)];
+    const drawn: string[] = [];
+    const paint = () => {
+      const now = clock.now();
+      // Only Full sweeps inside a word; otherwise it turns as a whole when it is sung.
+      const whole = motionLevel() !== "full";
+      words.forEach((w, i) => {
+        const p = (whole ? Number(now >= w.from) : sungPart(w, now)).toFixed(3);
+        if (drawn[i] === p) return;
+        drawn[i] = p;
+        spans[i]?.style.setProperty("--ly-p", p);
+      });
+    };
+    paint();
+    if (!playing) return;
+    return startLoop(() => {
+      paint();
+      return true;
+    });
+  });
+
+  /** Steps from the line playing, for how small and soft a line is on the song view. */
+  function away(i: number): number {
+    const at = gap ? gap.before : Math.max(0, active);
+    return Math.min(6, Math.abs(i - at));
+  }
 
   // Ctrl + mouse wheel sizes the lyrics here. The listener is added by hand: it must be
   // allowed to stop the page from zooming, which a passive one can't.
@@ -59,7 +139,7 @@
     const el = box;
     const onwheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) {
-        userScrolledAt = Date.now();
+        browse();
         return;
       }
       e.preventDefault();
@@ -70,20 +150,17 @@
     el.addEventListener("wheel", onwheel, { passive: false });
     return () => el.removeEventListener("wheel", onwheel);
   });
-
-  function wordShown(start: number): boolean {
-    return position >= start;
-  }
 </script>
 
 <div
   class="lyrics {size}"
   class:center={look.align === "center"}
+  class:browsing
   style:--lyrics-scale={look.size / 100}
   role="region"
   aria-label={t("Lyrics")}
   bind:this={box}
-  ontouchmove={() => (userScrolledAt = Date.now())}
+  ontouchmove={browse}
 >
   {#if lyricsStore.note}
     <p class="note" role="status">{lyricsStore.note}</p>
@@ -132,14 +209,14 @@
           class:verse={line.verse}
           class:second={line.singer === 2}
           class:first={line.singer === 1}
+          style:--away={size === "stage" ? away(i) : null}
+          class:far={away(i) > 2}
         >
           <button onclick={() => player.seek(Math.max(0, line.start))} title={t("Play from here")}>
             {#if line.text}
-              <span class="main">
-                {#if line.words.length > 0 && i === active}
-                  {#each line.words as word, w (w)}<span class="word" class:sung={wordShown(word.start_ms)}
-                      >{word.text}</span
-                    >{/each}
+              <span class="main" dir="auto" style:--ly-way={isRtl(line.text) ? "-90deg" : null}>
+                {#if i === active && !gap}
+                  {#each words as word, w (w)}<span class="ly-word">{word.text}</span>{/each}
                 {:else}
                   {line.text}
                 {/if}
@@ -167,6 +244,7 @@
     overflow-y: auto;
     scrollbar-width: thin;
     --lyrics-scale: 1;
+    --past-opacity: 0.55;
   }
 
   /* "Lyrics 0.3 s later": a quiet word at the top, gone after a moment. */
@@ -233,7 +311,7 @@
     border: none;
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--text-muted);
+    color: var(--ly-idle, var(--text-muted));
     font: inherit;
     font-weight: var(--weight-bold);
     text-align: left;
@@ -282,22 +360,13 @@
 
   /* Sung lines fade back so the current one stands out. */
   li.past button {
-    color: var(--text-muted);
-    opacity: 0.55;
+    color: var(--ly-past, var(--text-muted));
+    opacity: var(--past-opacity);
   }
 
   li.active button {
-    color: var(--text-primary);
+    color: var(--ly-sung, var(--text-primary));
     opacity: 1;
-  }
-
-  .word {
-    color: var(--text-muted);
-    transition: color var(--duration-fast) linear;
-  }
-
-  .word.sung {
-    color: var(--text-primary);
   }
 
   /* The intro and the gaps take no room until the music reaches them. */
@@ -359,6 +428,9 @@
   }
 
   .panel {
+    /* Light is for the dark song view: on a pale panel a glow is only a smudge. */
+    --lyrics-glow-strength: 0%;
+    --lyrics-shine: 0%;
     font-size: calc(var(--text-lg) * var(--lyrics-scale));
     line-height: var(--leading-tight);
   }
@@ -393,33 +465,54 @@
     margin-top: 1.4em;
   }
 
-  .stage li.active button {
-    transform: scale(1.02);
+  /* Each line is a little smaller the further it is from the one playing. */
+  .stage li button {
+    transform: scale(calc(1.02 - var(--away, 0) * var(--lyrics-shrink)));
     transform-origin: left center;
+    transition:
+      color var(--duration-slow) var(--ease-standard),
+      filter var(--duration-slow) var(--ease-standard),
+      transform var(--spring-gentle-ms) var(--spring-gentle);
   }
 
-  .stage.center li.active button {
+  .stage.center li button {
     transform-origin: center;
   }
 
-  .stage li.second.active button {
+  .stage li.second button {
     transform-origin: right center;
+  }
+
+  /* Far lines go soft, until someone scrolls to read them. Under Motion Full only. */
+  :global(:root:not([data-motion])) .stage:not(.browsing) li.far button:not(:hover, :focus-visible) {
+    filter: blur(var(--lyrics-blur));
+  }
+
+  .stage.browsing li button {
+    transform: none;
   }
 
   /* Full screen: white on the dark stage, the line being sung brightest, its sung words
      in the cover's colour with a soft glow; the next two lines close to white. */
-  .stage li button,
+  .stage {
+    --past-opacity: 1;
+    --lyrics-rest: var(--lyrics-unsung);
+  }
+
+  .stage li button {
+    color: var(--ly-idle, var(--stage-line-idle));
+  }
+
   .stage li.past button {
-    color: var(--stage-line-idle);
-    opacity: 1;
+    color: var(--ly-past, var(--stage-line-idle));
   }
 
   .stage li.soon button {
-    color: var(--stage-line-soon);
+    color: var(--ly-soon, var(--stage-line-soon));
   }
 
   .stage li.active button {
-    color: var(--stage-fg-strong);
+    color: var(--ly-sung, var(--stage-fg-strong));
   }
 
   /* No bar behind a line on hover: the line brightens instead. */
@@ -429,15 +522,6 @@
 
   .stage li:not(.active) button:hover {
     color: var(--stage-line-hover);
-  }
-
-  .stage .word {
-    color: var(--stage-fg-strong);
-  }
-
-  .stage .word.sung {
-    color: var(--stage-sung, var(--stage-sung-base));
-    text-shadow: 0 0 18px color-mix(in srgb, var(--stage-sung, var(--stage-sung-base)) 70%, transparent);
   }
 
   .stage .dot,
@@ -466,14 +550,20 @@
   }
 
   :global(:root[data-motion="off"]) .gap,
+  :global(:root[data-motion="off"]) .stage li button,
   :global(:root[data-motion="off"]) .dot {
     transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
     .gap,
-    .dot {
+    .dot,
+    .stage li button {
       transition: none;
+    }
+
+    .stage li.far button {
+      filter: none !important;
     }
   }
 

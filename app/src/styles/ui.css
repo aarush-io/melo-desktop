@@ -824,3 +824,57 @@ input[type="range"]:disabled {
     animation: none;
   }
 }
+
+/* A word of the line playing, filled as it is sung. `--ly-p` is how much of it, 0 to 1, set
+   by LyricsView every frame. The layers, top first: the fill; what is still to come, held
+   back while dots run ahead; the dots; and the unsung colour under it all. The style's
+   `--lyrics-*` tokens decide which of these show. */
+@property --ly-p {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.ly-word {
+  --fill: var(--ly-sung, var(--text-primary));
+  --rest: var(--ly-soon, var(--lyrics-rest, var(--text-muted)));
+  --shine: color-mix(in srgb, var(--stage-fg-strong) var(--lyrics-shine), var(--fill));
+  --at: calc(var(--ly-p) * (100% + var(--lyrics-edge)));
+  --ahead: calc(var(--at) + min(1, var(--ly-p) * 5) * var(--lyrics-dot-ahead));
+  color: transparent;
+  background-image:
+    linear-gradient(
+      var(--ly-way, 90deg),
+      var(--fill) calc(var(--at) - var(--lyrics-edge)),
+      var(--shine) calc(var(--at) - var(--lyrics-edge) / 2),
+      transparent var(--at)
+    ),
+    linear-gradient(var(--ly-way, 90deg), transparent var(--ahead), var(--rest) var(--ahead)),
+    radial-gradient(circle, var(--fill) 38%, transparent 44%), linear-gradient(var(--rest), var(--rest));
+  background-size:
+    100% 100%,
+    100% 100%,
+    var(--lyrics-dot) var(--lyrics-dot),
+    100% 100%;
+  background-clip: text;
+  filter: drop-shadow(
+      var(--lyrics-ink) var(--lyrics-ink) 0
+        color-mix(in srgb, var(--lyrics-ink-colour) calc(var(--ly-p) * 100%), transparent)
+    )
+    drop-shadow(
+      0 0 var(--lyrics-glow) color-mix(in srgb, var(--fill) calc(var(--ly-p) * var(--lyrics-glow-strength)), transparent)
+    );
+}
+
+/* Calm: each word changes as a whole, softly. */
+[data-motion="calm"] .ly-word {
+  transition: --ly-p 180ms linear;
+}
+
+@media (forced-colors: active) {
+  .ly-word {
+    color: CanvasText;
+    background: none;
+    filter: none;
+  }
+}

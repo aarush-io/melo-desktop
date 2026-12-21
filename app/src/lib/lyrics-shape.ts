@@ -161,3 +161,52 @@ export function lineAt(lines: ShapedLine[], position: number): number {
 export function gapAt(gaps: Gap[], position: number): Gap | null {
   return gaps.find((g) => position >= g.from && position < g.to) ?? null;
 }
+
+/** A word (or part of one) and when it is sung, for filling it as it goes. */
+export interface TimedWord {
+  text: string;
+  from: number;
+  to: number;
+}
+
+/** A word is never held longer than this, so one before a pause doesn't crawl. */
+const WORD_MAX_MS = 2_000;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+
+/** Whether the line is written right to left, so it fills that way too. */
+export const isRtl = (text: string) => RTL.test(text);
+
+/**
+ * When each word of a line is sung. With word timings from the source, those; without, the
+ * line's time shared out by the length of its words, which is close enough for a soft fill.
+ * `next` is when the following line starts.
+ */
+export function wordTimes(line: ShapedLine, next: number | null): TimedWord[] {
+  const end = next !== null && next > line.start ? next : Infinity;
+  if (line.words.length > 0) {
+    return line.words.map((w, i) => {
+      const after = line.words[i + 1]?.start_ms;
+      const own = 250 + [...w.text.trim()].length * 90;
+      const to = after ?? Math.min(end, w.start_ms + own);
+      return { text: w.text, from: w.start_ms, to: Math.max(w.start_ms, Math.min(to, w.start_ms + WORD_MAX_MS)) };
+    });
+  }
+  // Words keep the space after them. Chinese and Japanese have none, so they go by character.
+  const parts = CJK.test(line.text) ? [...line.text] : (line.text.match(/\S+\s*/gu) ?? []);
+  const total = Math.min(singingTime(line.text), (end - line.start) * 0.92);
+  const weight = (s: string) => [...s.trim()].length + 1;
+  const sum = parts.reduce((n, p) => n + weight(p), 0);
+  let at = line.start;
+  return parts.map((text) => {
+    const from = at;
+    at += (total * weight(text)) / sum;
+    return { text, from, to: at };
+  });
+}
+
+/** How much of a word has been sung at `now`, 0 to 1. */
+export function sungPart(w: TimedWord, now: number): number {
+  if (now >= w.to) return 1;
+  return now <= w.from ? 0 : (now - w.from) / (w.to - w.from);
+}

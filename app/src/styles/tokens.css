@@ -226,6 +226,24 @@
   --stage-chip-hover: rgb(255 255 255 / 20%);
   --stage-tint-fallback: #2a2a2e;
   --stage-sung-base: #8fe3bc;
+  /* How lyrics look as they are sung (styles/ui.css, .ly-word). Each style has its own; a
+     theme pack may restyle them. Melo's is a soft glow. */
+  --lyrics-unsung: var(--stage-fg-soft);
+  /* How soft the edge of the fill is, as part of a word. */
+  --lyrics-edge: 40%;
+  /* How much the leading edge brightens towards the words' white. */
+  --lyrics-shine: 0%;
+  --lyrics-glow: 0.42em;
+  --lyrics-glow-strength: 60%;
+  /* A hard shadow, down and to the right. */
+  --lyrics-ink: 0em;
+  --lyrics-ink-colour: transparent;
+  /* Dot-matrix: the size of a dot, and how far the dots run ahead of the fill. */
+  --lyrics-dot: 0em;
+  --lyrics-dot-ahead: 0%;
+  /* Lines far from the one playing: how soft, and how much smaller each step away. */
+  --lyrics-blur: 0.6px;
+  --lyrics-shrink: 0.012;
   /* The song-view scenes (vinyl, cassette, dot display). A theme pack may restyle these. */
   --scene-platter: #17171a;
   --scene-groove: rgb(255 255 255 / 7%);
@@ -374,6 +392,15 @@ html[data-style="liquid_glass"] {
   --glass-blur: 22px;
   --glass-saturate: 1.6;
   --glass-veil-floor: var(--glass-veil-clear);
+}
+
+/* Liquid Glass lyrics: light passing through frosted glass, a wide bright edge. */
+[data-style="liquid_glass"] {
+  --lyrics-edge: 130%;
+  --lyrics-shine: 85%;
+  --lyrics-glow: 0.7em;
+  --lyrics-glow-strength: 38%;
+  --lyrics-blur: 1.1px;
 }
 
 [data-style="liquid_glass"][data-glass="frosted"] {
@@ -540,6 +567,14 @@ html[data-style="liquid_glass"] {
   --stage-tint-mix: 0%;
   --stage-sung-tint: 0%;
   --stage-sung-base: var(--accent);
+
+  /* Dot lyrics: dots light up first, and the word fills in behind them. */
+  --lyrics-edge: 0%;
+  --lyrics-glow-strength: 0%;
+  --lyrics-dot: 0.11em;
+  --lyrics-dot-ahead: 70%;
+  --lyrics-blur: 0px;
+  --lyrics-shrink: 0;
 }
 
 /* The Monochrome switch in Settings: covers in black and white until pointed at. */

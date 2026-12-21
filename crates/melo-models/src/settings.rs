@@ -38,6 +38,20 @@ pub struct LyricsLook {
     pub align: LyricsAlign,
 }
 
+/// The colours lyrics are drawn in, each `#rrggbb`, or empty to follow the cover and style.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LyricsColours {
+    /// The words sung in the line playing.
+    pub sung: String,
+    /// Words and lines still to come.
+    pub upcoming: String,
+    /// Lines already sung.
+    pub past: String,
+    /// Behind the song view.
+    pub background: String,
+}
+
 impl Default for LyricsLook {
     fn default() -> Self {
         Self {
@@ -220,6 +234,7 @@ pub struct Settings {
     pub lyrics_panel: LyricsLook,
     /// Lyrics in the song view.
     pub lyrics_stage: LyricsLook,
+    pub lyrics_colours: LyricsColours,
     /// Also look for lyrics on NetEase Cloud Music, which sends it the song's name.
     pub lyrics_netease: bool,
     /// Keep loudness even between tracks.
@@ -291,6 +306,7 @@ impl Default for Settings {
             backdrop: Backdrop::Glow,
             lyrics_panel: LyricsLook::default(),
             lyrics_stage: LyricsLook::default(),
+            lyrics_colours: LyricsColours::default(),
             lyrics_netease: true,
             normalize_volume: true,
             stream_quality: StreamQuality::High,

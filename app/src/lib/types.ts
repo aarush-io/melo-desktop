@@ -15,6 +15,14 @@ export interface LyricsLook {
   align: LyricsAlign;
 }
 
+/** The colours lyrics are drawn in, each `#rrggbb`, or "" to follow the cover and style. */
+export interface LyricsColours {
+  sung: string;
+  upcoming: string;
+  past: string;
+  background: string;
+}
+
 export interface Settings {
   theme: Theme;
   /** Read only when `accent_source` is missing (settings saved before it). */
@@ -29,6 +37,7 @@ export interface Settings {
   backdrop: Backdrop;
   lyrics_panel: LyricsLook;
   lyrics_stage: LyricsLook;
+  lyrics_colours: LyricsColours;
   lyrics_netease: boolean;
   normalize_volume: boolean;
   stream_quality: StreamQuality;
@@ -133,6 +142,7 @@ export const defaultSettings: Settings = {
   backdrop: "glow",
   lyrics_panel: { size: 100, align: "left" },
   lyrics_stage: { size: 100, align: "left" },
+  lyrics_colours: { sung: "", upcoming: "", past: "", background: "" },
   lyrics_netease: true,
   normalize_volume: true,
   stream_quality: "high",

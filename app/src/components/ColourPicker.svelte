@@ -31,6 +31,8 @@
     value,
     against,
     swatches = [],
+    use,
+    notes,
     onchange,
     oncommit,
   }: {
@@ -39,6 +41,10 @@
     /** The page colour the colour will sit on. */
     against: Rgb;
     swatches?: Swatches[];
+    /** The colour Melo will really use for one picked. Left out, the accent made from it. */
+    use?: (rgb: Rgb) => string;
+    /** Words for what the colour is for: too close to `against`, and moved to be readable. */
+    notes?: { poor: string; adjusted: string };
     /** Every change, as it happens (for a live preview). */
     onchange: (hex: string) => void;
     /** A change that is finished: a drag let go, a swatch, a typed colour. */
@@ -97,7 +103,7 @@
   // How it reads. An accent marks controls, so 3:1 is the floor; 4.5:1 reads as text too.
   const ratio = $derived(contrast(oklchToRgb(colour), against));
   const reads = $derived(ratio >= 4.5 ? "text" : ratio >= 3 ? "large" : "poor");
-  const used = $derived(accentFrom(oklchToRgb(colour), against).accent);
+  const used = $derived(use ? use(oklchToRgb(colour)) : accentFrom(oklchToRgb(colour), against).accent);
   // Said only when it matters: the pick is too faint, or Melo moves it far.
   const nudged = $derived(reads === "poor" || distance(used, hex) > 0.08);
   const lighter = $derived(fromHex(used)[0] > colour[0]);
@@ -265,7 +271,8 @@
   function useTyped() {
     typing = false;
     const h = typedHex();
-    if (h) emit(fromHex(h), true);
+    // Leaving the field without a change picks nothing.
+    if (h && h !== hex) emit(fromHex(h), true);
   }
 
   let copied = $state(false);
@@ -381,14 +388,16 @@
 
     <p class="reads {reads}" aria-live="polite">
       <span class="dot" aria-hidden="true"></span>
-      {reads === "text" ? t("Readable") : reads === "large" ? t("Large text only") : t("Too faint on this page")}
+      {reads === "text" ? t("Readable") : reads === "large" ? t("Large text only") : (notes?.poor ?? t("Too faint on this page"))}
       <span class="ratio">{ratio.toFixed(1)}:1</span>
     </p>
     {#if nudged}
       <p class="nudge">
         <span class="chip small" style:background={used} aria-hidden="true"></span>
         <span>
-          {reads !== "poor"
+          {notes
+            ? notes.adjusted
+            : reads !== "poor"
             ? t("Melo adjusts it a little, so it works as an accent on this theme")
             : lighter
               ? t("Too dark to see here, so Melo uses this lighter shade")
@@ -518,8 +527,12 @@
     place-items: center;
     width: var(--space-6);
     height: var(--space-6);
+    padding: 0;
+    border: none;
     border-radius: var(--radius-sm);
+    background: transparent;
     color: var(--text-muted);
+    cursor: pointer;
   }
 
   .icon:hover {
