@@ -199,7 +199,8 @@
 
   .list {
     position: fixed;
-    z-index: 80;
+    /* Above menus, the full-screen song view and Settings; under tooltips. */
+    z-index: 280;
     overflow-y: auto;
     padding: var(--space-1);
     border: var(--border-width) solid var(--border);

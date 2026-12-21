@@ -152,7 +152,8 @@
   .scrim {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    /* Above the full-screen song view (200), under Settings (250). */
+    z-index: 240;
     display: flex;
     justify-content: center;
     align-items: flex-start;

@@ -538,7 +538,9 @@
 
   <TitleBar {searchFocus} onpalette={() => (palette = true)} />
 
-  <main class="content" style:view-transition-name="content" bind:this={content} inert={stage}>
+  <!-- Under the open song view the page area takes no part in transitions: named, it would be
+       drawn above the song view while one runs, hiding its background. -->
+  <main class="content" style:view-transition-name={stage ? null : "content"} bind:this={content} inert={stage}>
     <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
     {#if openPage}
       <YouTubePage browse={openPage} {backLabel} />
