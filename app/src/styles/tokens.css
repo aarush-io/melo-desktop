@@ -83,6 +83,12 @@
   --button-secondary-bg-hover: var(--surface-3);
   --button-secondary-border: transparent;
   --button-border: 0px;
+  /* On/off switches: the shape of the track and the thumb, and how the thumb moves. */
+  --switch-w: 44px;
+  --switch-h: 26px;
+  --switch-radius: 999px;
+  --switch-thumb-radius: 999px;
+  --switch-ease: cubic-bezier(0.34, 1.4, 0.5, 1);
   --button-press: scale(0.97);
 
   /* Shadows of things that float above the page, and the dimmer behind a dialog. */
@@ -364,6 +370,11 @@ html[data-style="liquid_glass"] {
   --button-secondary-bg-hover: var(--surface-3);
   --button-secondary-border: var(--text-primary);
   --button-border: var(--border-width);
+  --switch-w: 46px;
+  --switch-h: 24px;
+  --switch-radius: 8px;
+  --switch-thumb-radius: 4px;
+  --switch-ease: cubic-bezier(0.3, 0, 0.3, 1);
   --button-press: translateY(1px);
 
   --cover-filter: grayscale(1) contrast(1.05);
