@@ -58,6 +58,9 @@ function oklchToRgbRaw([L, C, H]: Oklch): Rgb {
 
 const inGamut = (rgb: Rgb) => rgb.every((c) => c >= -0.5 && c <= 255.5);
 
+/** Whether a screen can show this colour as it is (sRGB). */
+export const displayable = (c: Oklch) => inGamut(oklchToRgbRaw(c));
+
 /** OKLCH to sRGB. Colours outside what a screen shows lose chroma (not hue) until they fit. */
 export function oklchToRgb([L, C, H]: Oklch): Rgb {
   let rgb = oklchToRgbRaw([L, C, H]);

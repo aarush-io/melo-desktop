@@ -89,6 +89,12 @@ export async function saveSettings(settings: Settings): Promise<Settings> {
   return invoke<Settings>("save_settings", { settings });
 }
 
+/** The accent colour the system uses, as `#rrggbb`, or `null` where there is none. */
+export async function systemAccent(): Promise<string | null> {
+  if (!isTauri()) return "#0078d4";
+  return invoke<string | null>("system_accent");
+}
+
 export async function getAppInfo(): Promise<AppInfo | null> {
   if (!isTauri()) return null;
   return invoke<AppInfo>("app_info");

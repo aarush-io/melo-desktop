@@ -4,6 +4,7 @@
 
 import { accentFrom, parseHex, type AccentShades, type Rgb } from "./colour";
 import { onThemeChange, resolvedTheme, type ResolvedTheme } from "./theme";
+import type { AccentSource, Settings } from "./types";
 
 let colour: string | null = null;
 onThemeChange(() => apply());
@@ -37,6 +38,35 @@ const PAGE: Record<ResolvedTheme, Rgb> = {
   dark: [13, 13, 15],
   black: [0, 0, 0],
 };
+
+/** The page colour of the theme in use (or `theme`). */
+export function pageColour(theme: ResolvedTheme = resolvedTheme()): Rgb {
+  return PAGE[theme];
+}
+
+/** Where the accent comes from. Settings saved before the choice existed had only a toggle. */
+export function accentSource(s: Settings): AccentSource {
+  return s.accent_source ?? (s.colour_from_cover ? "cover" : "style");
+}
+
+/** Melo's own swatches: one of each family, at a lightness that works as an accent. */
+export const MELO_DEFAULT = "#8fe3bc";
+export const MELO_SWATCHES = [
+  "#8fe3bc",
+  "#7cc4ff",
+  "#a99bff",
+  "#f28cc8",
+  "#ff8a7a",
+  "#ffb454",
+  "#e8d56a",
+  "#9be26c",
+];
+
+/** `recent` with `hex` put first, without repeats, at most eight. */
+export function remember(recent: string[], hex: string): string[] {
+  const h = hex.toLowerCase();
+  return [h, ...recent.filter((r) => r.toLowerCase() !== h)].slice(0, 8);
+}
 
 /** Accent colours from a colour, readable on the theme's page. */
 export function accentShades(hex: string, theme: ResolvedTheme): AccentShades | null {

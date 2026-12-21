@@ -6,6 +6,13 @@
   import { styles } from "../lib/style";
   import { packStore } from "../lib/packs.svelte";
   import { SCALES, uiScale } from "../lib/ui-scale.svelte";
+  import ColourPicker from "../components/ColourPicker.svelte";
+  import { accentSource, MELO_DEFAULT, MELO_SWATCHES, pageColour, remember, setAccent } from "../lib/accent";
+  import { parseHex } from "../lib/colour";
+  import { coverPalette } from "../lib/palette";
+  import { onThemeChange } from "../lib/theme";
+  import { playerStore } from "../lib/player.svelte";
+  import { FONTS, loadAllFonts, MELO_FACE } from "../lib/fonts";
   import { onMount, tick } from "svelte";
   import {
     backupExport,
@@ -16,6 +23,7 @@
     joinBeta,
     setUpdateChannel,
     getAppInfo,
+    artUrl,
     hotkeyProblems,
     onHotkeysChanged,
     installUpdate,
@@ -45,6 +53,7 @@
     StreamQuality,
     Motion,
     Scene,
+    Backdrop,
     Theme,
     UpdateChannel,
     UpdateState,
@@ -85,6 +94,14 @@
     { value: "cassette", label: "Cassette" },
     { value: "dot", label: "Dots" },
   ];
+  const backdrops: { value: Backdrop; label: string; hint: string }[] = [
+    { value: "glow", label: "Glow", hint: "A soft glow of the cover" },
+    { value: "aurora", label: "Aurora", hint: "The cover's colours, drifting slowly" },
+    { value: "mesh", label: "Mesh", hint: "A still blend of the cover's colours" },
+    { value: "grain", label: "Grain", hint: "The cover's colour, with film grain" },
+    { value: "plain", label: "Plain", hint: "Dark, with nothing behind" },
+  ];
+  const backdropHint = $derived(backdrops.find((b) => b.value === settings.backdrop)?.hint ?? "");
   const themes: { value: Theme; label: string }[] = [
     { value: "system", label: "System" },
     { value: "light", label: "Light" },
@@ -109,7 +126,6 @@
   const qualityHint = $derived(qualities.find((q) => q.value === settings.stream_quality)?.hint ?? "");
 
   type Toggle =
-    | "colour_from_cover"
     | "dot_monochrome"
     | "normalize_volume"
     | "eq_enabled"
@@ -127,6 +143,58 @@
   // Dot keeps its own single red, so the cover cannot tint it.
   const pack = $derived(packStore.find(settings.pack));
   const lookStyle = $derived(pack ? pack.manifest.base : settings.style);
+  // Accent
+
+  const accents = [
+    { value: "style", label: "Melo", hint: "The style's own colour" },
+    { value: "cover", label: "From cover", hint: "A colour from the cover playing, made readable" },
+    { value: "system", label: "System", hint: "The accent colour Windows uses" },
+    { value: "custom", label: "Custom", hint: "A colour you pick" },
+  ] as const;
+  const accent = $derived(accentSource(settings));
+  const accentHint = $derived(accents.find((a) => a.value === accent)?.hint ?? "");
+  // Dot keeps its one red, and a theme can set its own colour.
+  const accentLock = $derived(
+    pack
+      ? t("{name} sets its own accent", { name: pack.manifest.name })
+      : lookStyle === "dot"
+        ? t("Dot keeps its one red")
+        : null,
+  );
+  let page = $state(pageColour());
+  onMount(() => onThemeChange(() => (page = pageColour())));
+  let coverColours = $state<string[]>([]);
+  $effect(() => {
+    const track = playerStore.state.track;
+    const src = track ? (artUrl(track.art) ?? track.art_url) : null;
+    if (!src) {
+      coverColours = [];
+      return;
+    }
+    let stale = false;
+    void coverPalette(src).then((c) => !stale && (coverColours = c));
+    return () => (stale = true);
+  });
+  function chooseAccent(value: (typeof accents)[number]["value"]) {
+    let custom = settings.accent_custom;
+    if (value === "custom" && !custom) {
+      // Starts from the colour on screen, so picking Custom changes nothing yet.
+      const now = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+      custom = parseHex(now) ? now : MELO_DEFAULT;
+    }
+    onchange({ ...settings, accent_source: value, accent_custom: custom });
+  }
+  function commitAccent(hex: string) {
+    onchange({ ...settings, accent_custom: hex, recent_colours: remember(settings.recent_colours, hex) });
+  }
+
+  // Font: the previews need every pair, which load from the app itself.
+  let fontsReady = $state(false);
+  $effect(() => {
+    if (group === "appearance" && !fontsReady) void loadAllFonts().then(() => (fontsReady = true));
+  });
+  const fontSample = $derived(playerStore.state.track?.title ?? t("Good evening"));
+
   let packNote = $state<{ ok: boolean; lines: string[] } | null>(null);
   let packNoteEl = $state<HTMLElement | null>(null);
   async function installPack() {
@@ -159,12 +227,6 @@
     packNote = null;
   }
   const appearanceToggles = $derived<ToggleRow[]>([
-    {
-      key: "colour_from_cover",
-      label: "Colour from the cover",
-      hint: "Tint Melo with the colour of the album art playing",
-      off: lookStyle === "dot" || !!pack,
-    },
     ...(lookStyle === "dot" && !pack
       ? [
           {
@@ -517,6 +579,22 @@
           {/each}
         </div>
       </div>
+      <div class="card-row">
+        <span id="backdrop-label">
+          {t("Backdrop")}
+          <small>{t(backdropHint)}</small>
+        </span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="backdrop-label">
+          {#each backdrops as b (b.value)}
+            <button
+              role="radio"
+              aria-checked={settings.backdrop === b.value}
+              class:selected={settings.backdrop === b.value}
+              onclick={() => set("backdrop", b.value)}>{t(b.label)}</button
+            >
+          {/each}
+        </div>
+      </div>
       <div class="card-row style-row">
         <span id="style-label">
           {t("Style")}
@@ -575,6 +653,60 @@
           </div>
         </div>
       {/if}
+      <div class="card-row">
+        <span id="accent-label">
+          {t("Accent")}
+          <small>{accentLock ?? t(accentHint)}</small>
+        </span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="accent-label">
+          {#each accents as a (a.value)}
+            <button
+              role="radio"
+              disabled={!!accentLock}
+              aria-checked={accent === a.value}
+              class:selected={accent === a.value}
+              onclick={() => chooseAccent(a.value)}>{t(a.label)}</button
+            >
+          {/each}
+        </div>
+      </div>
+      {#if accent === "custom" && !accentLock}
+        <div class="card-row picker-row">
+          <ColourPicker
+            value={settings.accent_custom || MELO_DEFAULT}
+            against={page}
+            swatches={[
+              { label: t("From this cover"), colours: coverColours },
+              { label: t("Melo"), colours: MELO_SWATCHES },
+              { label: t("Recent"), colours: settings.recent_colours },
+            ]}
+            onchange={(hex) => setAccent(hex)}
+            oncommit={commitAccent}
+          />
+        </div>
+      {/if}
+      <div class="card-row style-row">
+        <span id="font-label">
+          {t("Font")}
+          <small>{t("A face for titles and one for text. Styles with a face of their own keep it for titles")}</small>
+        </span>
+        <div class="font-cards" role="radiogroup" aria-labelledby="font-label" aria-busy={!fontsReady}>
+          {#each FONTS as f (f.id)}
+            <button
+              role="radio"
+              aria-checked={settings.font === f.id}
+              class="font-card"
+              class:selected={settings.font === f.id}
+              style:--card-display={f.display || MELO_FACE}
+              style:--card-text={f.text || MELO_FACE}
+              onclick={() => set("font", f.id)}
+            >
+              <span class="font-title">{fontSample}</span>
+              <span class="font-text">{t(f.name)}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
       <div class="card-row">
         <span>
           {t("Language")}
@@ -1142,6 +1274,55 @@
   code {
     font-family: var(--font-mono);
     font-size: var(--text-sm);
+  }
+
+  .font-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: var(--space-2);
+  }
+
+  .font-card {
+    display: grid;
+    gap: var(--space-1);
+    text-align: start;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    border: var(--border-width) solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-primary);
+    min-width: 0;
+  }
+
+  .font-card:hover {
+    background: var(--surface-3);
+  }
+
+  .font-card.selected {
+    border-color: var(--accent);
+    background: var(--surface-3);
+  }
+
+  .font-title {
+    font-family: var(--card-display);
+    font-size: var(--text-lg);
+    font-weight: 650;
+    font-synthesis-weight: none;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .font-text {
+    font-family: var(--card-text);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+
+  .picker-row {
+    display: block;
+    padding-block: var(--space-4);
   }
 
   /* The label on top and the cards under it, so any number of styles fit in a row. */

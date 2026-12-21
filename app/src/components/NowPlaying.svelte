@@ -2,9 +2,11 @@
   // The song playing, big, with its lyrics. In the window it fills the page area, with the
   // title bar, sidebar and player bar still there; Expand takes the whole screen with only
   // the cover, the names and the lyrics. Always on its own solid, dark background.
-  import { coverColour, player } from "../lib/api";
+  import { artUrl, coverColour, player } from "../lib/api";
+  import { coverPalette } from "../lib/palette";
+  import { oklchToHex, parseHex, rgbToOklch } from "../lib/colour";
   import { createClock } from "../lib/clock";
-  import type { Scene } from "../lib/types";
+  import type { Backdrop, Scene } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
   import { menu } from "../lib/menu.svelte";
   import { playerStore } from "../lib/player.svelte";
@@ -18,12 +20,15 @@
 
   let {
     scene,
+    backdrop = "glow",
     onscene,
     onclose,
     onqueue,
     onlyrics,
   }: {
     scene: Scene;
+    /** What sits behind it. */
+    backdrop?: Backdrop;
     onscene: (scene: Scene) => void;
     onclose: () => void;
     /** Opens the queue in the side panel. */
@@ -66,6 +71,26 @@
       .catch(() => {});
     return () => (stale = true);
   });
+
+  // Aurora and Mesh use a few of the cover's colours; the tint stands in until they come.
+  let colours = $state<string[]>([]);
+  $effect(() => {
+    colours = [];
+    if (backdrop !== "aurora" && backdrop !== "mesh") return;
+    const src = track ? (artUrl(track.art) ?? track.art_url) : null;
+    if (!src) return;
+    let stale = false;
+    void coverPalette(src, 3).then((c) => !stale && (colours = c.map(dim)));
+    return () => (stale = true);
+  });
+
+  /** No lighter than mid-tone, so the words over it stay clear whatever the cover. */
+  function dim(hex: string): string {
+    const rgb = parseHex(hex);
+    if (!rgb) return hex;
+    const [L, C, H] = rgbToOklch(rgb);
+    return oklchToHex([Math.min(L, 0.6), C, H]);
+  }
 
   // The controls in the corner fade out a few seconds after the pointer stops, and come back
   // when it moves or when one of them has the keyboard focus.
@@ -118,7 +143,16 @@
   onpointerdown={wake}
   onfocusin={wake}
   style:--tint={tint}
+  style:--c1={colours[0] ?? null}
+  style:--c2={colours[1] ?? colours[0] ?? null}
+  style:--c3={colours[2] ?? colours[1] ?? colours[0] ?? null}
+  data-backdrop={backdrop}
 >
+  {#if backdrop !== "glow" && backdrop !== "plain"}
+    <div class="backdrop {backdrop}" aria-hidden="true">
+      {#if backdrop === "aurora"}<span></span><span></span><span></span>{/if}
+    </div>
+  {/if}
   <div class="tools" class:asleep={!awake}>
     <div class="tab-strip scene-switch" role="radiogroup" aria-label={t("Song view")}>
       {#each scenes as s (s.value)}
@@ -193,6 +227,100 @@
       var(--stage-sung-base)
     );
     animation: rise var(--duration-normal) var(--ease-emphasized);
+  }
+
+  /* Backdrops other than the glow paint on their own layer, under everything else. */
+  .stage:not([data-backdrop="glow"]) {
+    background: var(--stage-bg);
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    /* Each colour, mixed into the page as much as the glow would be. */
+    --m1: color-mix(in oklab, var(--c1, var(--tint, var(--stage-tint-fallback))) var(--stage-tint-mix), var(--stage-bg));
+    --m2: color-mix(in oklab, var(--c2, var(--tint, var(--stage-tint-fallback))) var(--stage-tint-mix), var(--stage-bg));
+    --m3: color-mix(in oklab, var(--c3, var(--tint, var(--stage-tint-fallback))) var(--stage-tint-mix), var(--stage-bg));
+    transition: --m1 var(--duration-slow), --m2 var(--duration-slow), --m3 var(--duration-slow);
+  }
+
+  /* Three soft shapes drifting slowly, each its own speed so they never line up. */
+  .aurora span {
+    position: absolute;
+    width: var(--backdrop-aurora-size);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    opacity: var(--backdrop-aurora-opacity);
+    will-change: transform;
+    animation: drift var(--backdrop-aurora-speed) ease-in-out infinite alternate;
+  }
+
+  .aurora span:nth-child(1) {
+    left: -12%;
+    top: -18%;
+    background: radial-gradient(closest-side, var(--m1), transparent);
+  }
+
+  .aurora span:nth-child(2) {
+    right: -16%;
+    top: 10%;
+    background: radial-gradient(closest-side, var(--m2), transparent);
+    animation-duration: calc(var(--backdrop-aurora-speed) * 1.3);
+    animation-direction: alternate-reverse;
+  }
+
+  .aurora span:nth-child(3) {
+    left: 18%;
+    bottom: -30%;
+    background: radial-gradient(closest-side, var(--m3), transparent);
+    animation-duration: calc(var(--backdrop-aurora-speed) * 0.8);
+  }
+
+  @keyframes drift {
+    0% {
+      transform: translate(0, 0) scale(1);
+    }
+    50% {
+      transform: translate(14%, 10%) scale(1.15);
+    }
+    100% {
+      transform: translate(-8%, 16%) scale(0.95);
+    }
+  }
+
+  :global(:root[data-motion="off"]) .aurora span {
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aurora span {
+      animation: none;
+    }
+  }
+
+  /* A still blend of the three colours from the corners. */
+  .mesh {
+    background:
+      radial-gradient(at 0% 0%, var(--m1), transparent var(--backdrop-mesh-spread)),
+      radial-gradient(at 100% 20%, var(--m2), transparent var(--backdrop-mesh-spread)),
+      radial-gradient(at 40% 100%, var(--m3), transparent var(--backdrop-mesh-spread));
+  }
+
+  /* The cover's colour, evenly, under film grain. */
+  .grain {
+    background: linear-gradient(160deg, var(--m1), var(--stage-bg));
+  }
+
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: var(--backdrop-grain);
+    opacity: var(--backdrop-grain-opacity);
+    mix-blend-mode: overlay;
   }
 
   /* Full screen: only the background, the cover, the names and the lyrics. */

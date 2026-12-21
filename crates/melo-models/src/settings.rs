@@ -33,6 +33,38 @@ pub enum Motion {
     Off,
 }
 
+/// Where the accent colour comes from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccentSource {
+    /// The style's own accent.
+    Style,
+    /// A colour taken from the cover playing.
+    #[default]
+    Cover,
+    /// The accent colour Windows uses.
+    System,
+    /// A colour picked in Melo (`accent_custom`).
+    Custom,
+}
+
+/// What sits behind the full-screen song view.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Backdrop {
+    /// A soft glow of the cover.
+    #[default]
+    Glow,
+    /// Slow-moving shapes in the cover's colours.
+    Aurora,
+    /// A still blend of the cover's colours.
+    Mesh,
+    /// The cover's colour with film grain.
+    Grain,
+    /// The page colour only.
+    Plain,
+}
+
 /// What the full-screen song view is: the cover and lyrics, or a physical object drawn from
 /// the song that is playing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,8 +176,19 @@ pub struct Settings {
     pub ui_scales: BTreeMap<String, u16>,
     /// How much the interface moves.
     pub motion: Motion,
-    /// Tint the player with a colour taken from the cover art.
+    /// Tint the player with a colour taken from the cover art. Kept for settings saved before
+    /// `accent_source`; read only when that is missing.
     pub colour_from_cover: bool,
+    /// Where the accent comes from; `None` for settings saved before it existed.
+    pub accent_source: Option<AccentSource>,
+    /// The picked accent, as `#rrggbb`, used when the source is `Custom`.
+    pub accent_custom: String,
+    /// Colours picked recently, newest first, at most eight.
+    pub recent_colours: Vec<String>,
+    /// The id of the app font pair, or empty for Melo's own.
+    pub font: String,
+    /// What sits behind the full-screen song view.
+    pub backdrop: Backdrop,
     /// Keep loudness even between tracks.
     pub normalize_volume: bool,
     pub stream_quality: StreamQuality,
@@ -208,6 +251,11 @@ impl Default for Settings {
             ui_scales: BTreeMap::new(),
             motion: Motion::Full,
             colour_from_cover: true,
+            accent_source: None,
+            accent_custom: String::new(),
+            recent_colours: Vec::new(),
+            font: String::new(),
+            backdrop: Backdrop::Glow,
             normalize_volume: true,
             stream_quality: StreamQuality::High,
             close_to_tray: false,

@@ -118,6 +118,15 @@ button.secondary:disabled {
   color: var(--seg-fg-on);
 }
 
+/* A choice that cannot change right now (a style or theme decides it) looks set aside. */
+.tab-strip:has(button:disabled) {
+  opacity: 0.5;
+}
+
+.tab-strip button:disabled {
+  cursor: not-allowed;
+}
+
 /* Until the highlight is measured, the picked choice draws its own. */
 .tab-strip:not(.glides) button.selected {
   background: var(--seg-ind-bg);

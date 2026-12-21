@@ -4,10 +4,21 @@
 export type Theme = "system" | "light" | "dark" | "black";
 export type StreamQuality = "low" | "normal" | "high";
 export type UpdateChannel = "stable" | "beta";
+export type AccentSource = "style" | "cover" | "system" | "custom";
+export type Backdrop = "glow" | "aurora" | "mesh" | "grain" | "plain";
 
 export interface Settings {
   theme: Theme;
+  /** Read only when `accent_source` is missing (settings saved before it). */
   colour_from_cover: boolean;
+  accent_source: AccentSource | null;
+  /** `#rrggbb`, used when the source is "custom". */
+  accent_custom: string;
+  /** Newest first, at most eight. */
+  recent_colours: string[];
+  /** The id of the app font pair, or "" for Melo's own. */
+  font: string;
+  backdrop: Backdrop;
   normalize_volume: boolean;
   stream_quality: StreamQuality;
   close_to_tray: boolean;
@@ -104,6 +115,11 @@ export interface AppInfo {
 export const defaultSettings: Settings = {
   theme: "system",
   colour_from_cover: true,
+  accent_source: null,
+  accent_custom: "",
+  recent_colours: [],
+  font: "",
+  backdrop: "glow",
   normalize_volume: true,
   stream_quality: "high",
   close_to_tray: false,

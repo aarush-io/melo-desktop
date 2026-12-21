@@ -105,6 +105,27 @@ pub struct AppInfo {
     bit_perfect: bool,
 }
 
+/// The accent colour Windows uses, as `#rrggbb`, or `None` where there is none to read.
+#[tauri::command]
+pub fn system_accent() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use winreg::RegKey;
+        use winreg::enums::HKEY_CURRENT_USER;
+        let key = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Windows\DWM")
+            .ok()?;
+        // Stored as 0xAABBGGRR.
+        let abgr: u32 = key.get_value("AccentColor").ok()?;
+        let [r, g, b, _] = abgr.to_le_bytes();
+        Some(format!("#{r:02x}{g:02x}{b:02x}"))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 #[tauri::command]
 pub fn app_info(state: State<'_, AppState>) -> CommandResult<AppInfo> {
     let schema_version = state
