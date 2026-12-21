@@ -166,7 +166,7 @@
     left: var(--space-2);
     right: var(--space-2);
     height: 2px;
-    border-radius: 1px;
+    border-radius: var(--radius-line);
     background: var(--text-primary);
   }
 

@@ -74,7 +74,7 @@
   class="stage"
   class:full
   aria-label={t("Now playing")}
-  style:--tint={tint ?? "#2a2a2e"}
+  style:--tint={tint}
 >
   <div class="tools">
     <button
@@ -120,10 +120,18 @@
     overflow: hidden;
     /* Solid on every theme and surface, so nothing behind shows through. */
     background:
-      radial-gradient(ellipse at 28% 40%, color-mix(in srgb, var(--tint) 55%, #101012) 0%, #101012 62%),
-      #101012;
-    color: #fafafa;
-    --stage-sung: color-mix(in srgb, var(--tint) 35%, #8fe3bc);
+      radial-gradient(
+        ellipse at 28% 40%,
+        color-mix(in srgb, var(--tint, var(--stage-tint-fallback)) 55%, var(--stage-bg)) 0%,
+        var(--stage-bg) 62%
+      ),
+      var(--stage-bg);
+    color: var(--stage-fg);
+    --stage-sung: color-mix(
+      in srgb,
+      var(--tint, var(--stage-tint-fallback)) 35%,
+      var(--stage-sung-base)
+    );
     animation: rise var(--duration-normal) var(--ease-emphasized);
   }
 
@@ -159,13 +167,13 @@
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: rgb(255 255 255 / 10%);
-    color: #fafafa;
+    background: var(--stage-chip);
+    color: var(--stage-fg);
     cursor: pointer;
   }
 
   .round:hover {
-    background: rgb(255 255 255 / 20%);
+    background: var(--stage-chip-hover);
   }
 
   .body {
@@ -199,7 +207,7 @@
 
   .art :global(.cover img) {
     border-radius: var(--radius-card);
-    box-shadow: 0 24px 64px rgb(0 0 0 / 45%);
+    box-shadow: var(--shadow-art);
   }
 
   .names {
@@ -221,7 +229,7 @@
   .artist {
     margin: 0;
     font-size: var(--text-lg);
-    color: rgb(255 255 255 / 60%);
+    color: var(--stage-fg-dim);
   }
 
   .words {
@@ -231,7 +239,7 @@
 
   .nothing {
     margin: auto;
-    color: rgb(255 255 255 / 55%);
+    color: var(--stage-fg-faint);
   }
 
   /* Narrow: a small cover beside the names, the lyrics across the whole width. */

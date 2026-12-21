@@ -300,7 +300,7 @@
     color: var(--text-muted);
     font-size: var(--text-xs);
     font-weight: var(--weight-bold);
-    text-transform: uppercase;
+    text-transform: var(--label-case);
     letter-spacing: 0.04em;
   }
 
@@ -328,7 +328,7 @@
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-md);
     background: var(--surface-1);
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
   }
 
   .path {

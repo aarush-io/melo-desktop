@@ -249,7 +249,7 @@
     gap: var(--space-5);
     padding: 0 var(--space-5);
     background: var(--surface-1);
-    border-top: 1px solid var(--border);
+    border-top: var(--border-width) solid var(--border);
   }
 
   .now {
@@ -272,8 +272,8 @@
     display: grid;
     place-items: center;
     border-radius: var(--radius-sm);
-    background: rgb(0 0 0 / 45%);
-    color: #fff;
+    background: var(--art-scrim);
+    color: var(--on-art);
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-standard);
   }

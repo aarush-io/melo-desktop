@@ -293,8 +293,8 @@
     inset: 0;
     display: grid;
     place-items: center;
-    background: rgb(0 0 0 / 55%);
-    color: #fff;
+    background: var(--art-scrim-strong);
+    color: var(--on-art);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
@@ -325,7 +325,7 @@
     width: 16px;
     height: 16px;
     margin-left: var(--space-1);
-    border-radius: 3px;
+    border-radius: var(--radius-bar);
     background: var(--surface-3);
     color: var(--text-secondary);
     font-size: 10px;

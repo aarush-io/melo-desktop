@@ -99,6 +99,16 @@ cargo test --workspace
 
 CI runs them on Windows, macOS and Linux and checks every crate's licence with `cargo-deny`.
 
+### Looking at the UI
+
+`npm run dev` in `app/` serves the UI in a browser. Add `?demo` to the address
+(`http://localhost:1420/?demo&theme=dark&surface=glass&view=now`) for a made-up library, a song
+playing, a queue and lyrics, so every screen has something to show. `http://localhost:1420/gallery.html`
+shows every style, mode and screen side by side. `npm run check` also fails when a component
+writes a colour, corner, shadow or outline straight into its CSS instead of using a token from
+`app/src/styles/tokens.css`, and when a theme's text colours fall under the contrast limits.
+
+
 Schema changes are SQL files in `crates/melo-library/migrations/`, named `V<number>__<name>.sql`, run in order at startup. Never edit a migration that has shipped; add a new one.
 
 ## Releases and the private beta

@@ -90,9 +90,9 @@
     max-width: 320px;
     padding: var(--space-1);
     border-radius: var(--radius-md);
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     background: var(--surface-solid);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+    box-shadow: var(--shadow-menu);
     animation: pop var(--duration-fast) var(--ease-standard);
   }
 
@@ -126,7 +126,7 @@
   hr {
     margin: var(--space-1) var(--space-2);
     border: none;
-    border-top: 1px solid var(--border);
+    border-top: var(--border-width) solid var(--border);
   }
 
   @keyframes pop {

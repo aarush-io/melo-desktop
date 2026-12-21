@@ -119,7 +119,7 @@
     /* Mostly solid, so the hint stays readable over a bright cover behind Glass. */
     background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
     color: var(--text-muted);
-    border: 1px solid transparent;
+    border: var(--border-width) solid transparent;
   }
 
   .box:focus-within {
@@ -147,7 +147,7 @@
     font-family: inherit;
     font-size: var(--text-xs);
     padding: 1px 6px;
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     border-radius: var(--radius-sm);
     white-space: nowrap;
   }
@@ -162,7 +162,7 @@
     padding: var(--space-1);
     list-style: none;
     border-radius: var(--radius-md);
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     background: var(--surface-solid);
     box-shadow: var(--shadow-1);
   }
