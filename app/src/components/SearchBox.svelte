@@ -126,7 +126,11 @@
     border-color: var(--text-secondary);
   }
 
-  .box input {
+  /* The box around it is the field; the input inside draws nothing of its own, whatever the
+     shared text-field look does on hover and focus. */
+  .box input,
+  .box input:hover,
+  .box input:focus {
     flex: 1;
     min-width: 0;
     height: auto;
@@ -134,6 +138,7 @@
     border: none;
     border-radius: 0;
     outline: none;
+    box-shadow: none;
     background: transparent;
     color: var(--text-primary);
     font-size: var(--text-sm);

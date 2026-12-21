@@ -156,7 +156,7 @@
 
   $effect(() => applyTheme(settings.theme));
   $effect(() => setLanguage(settings.language));
-  $effect(() => applyStyle(settings.style, settings.glass_frosted));
+  $effect(() => applyStyle(settings.style, settings.glass_frosted, settings.dot_monochrome));
   const glass = $derived(settings.style === "liquid_glass");
 
   // Liquid Glass's veil follows the cover playing, so words stay readable over any cover. It

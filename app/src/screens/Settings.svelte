@@ -94,6 +94,7 @@
 
   type Toggle =
     | "colour_from_cover"
+    | "dot_monochrome"
     | "normalize_volume"
     | "eq_enabled"
     | "bit_perfect"
@@ -115,6 +116,15 @@
       hint: "Tint Melo with the colour of the album art playing",
       off: settings.style === "dot",
     },
+    ...(settings.style === "dot"
+      ? [
+          {
+            key: "dot_monochrome" as const,
+            label: "Monochrome",
+            hint: "Show album art in black and white, and in colour when pointed at",
+          },
+        ]
+      : []),
   ]);
   const playbackToggles: ToggleRow[] = [
     { key: "close_to_tray", label: "Close to tray", hint: "Keep playing when the window is closed" },

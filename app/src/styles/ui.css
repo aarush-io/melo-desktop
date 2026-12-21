@@ -617,39 +617,12 @@ input[type="checkbox"]:disabled {
   font-size: var(--text-xs);
 }
 
-/* Scrollbars: slim, with the theme's colours so they don't show as bright bars over Glass,
-   and a shape each style can change. */
-::-webkit-scrollbar {
-  width: var(--scroll-w);
-  height: var(--scroll-w);
-}
-
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  border: var(--scroll-gap) solid transparent;
-  border-radius: var(--scroll-radius);
-  background: var(--scroll-thumb);
-  background-clip: padding-box;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--scroll-thumb-hover);
-  background-clip: padding-box;
-}
-
-::-webkit-scrollbar-button {
-  display: none;
-}
-
-@supports not selector(::-webkit-scrollbar) {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--scroll-thumb) transparent;
-  }
+/* Scrollbars: slim, in the theme's colours so they don't show as bright bars over Glass.
+   The standard properties are used because they are what every current web view honours;
+   the old ::-webkit-scrollbar parts are ignored (and arrows come back) when it does not. */
+* {
+  scrollbar-width: var(--scroll-width);
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
 
 /* The tip that shows after pointing at something for a moment (lib/tooltip.ts). */
