@@ -10,67 +10,54 @@
   import MediaTile from "../components/MediaTile.svelte";
   import Shelf from "../components/youtube/Shelf.svelte";
   import SongRow from "../components/youtube/SongRow.svelte";
-  import { libraryAlbums, player, youtubeBrowse, youtubeMore } from "../lib/api";
+  import { libraryAlbums, player } from "../lib/api";
+  import { homeFeed } from "../lib/home-feed.svelte";
   import { feedSongs, greeting } from "../lib/home.svelte";
   import { t } from "../lib/i18n.svelte";
   import { nav } from "../lib/nav.svelte";
   import { albumPin, pinEntry, spotifyPin } from "../lib/pins.svelte";
   import { spotify } from "../lib/spotify.svelte";
   import { pages, plainSong, youtube } from "../lib/youtube.svelte";
-  import type { Album, SpotifyPlaylist, YouTubeBrowse, YouTubePage, YouTubeShelf, YouTubeSong } from "../lib/types";
+  import type { Album, SpotifyPlaylist, YouTubeBrowse, YouTubeSong } from "../lib/types";
 
-  let page = $state<YouTubePage | null>(null);
-  let extra = $state<YouTubeShelf[]>([]);
-  /** The whole feed, without a mood chip, which the dial is made from. */
-  let base = $state<YouTubeShelf[]>([]);
-  let token = $state<string | null>(null);
-  let loading = $state(true);
-  let loadingMore = $state(false);
-  let error = $state<string | null>(null);
-  let chip = $state<YouTubeBrowse | null>(null);
+  // The feed lives in a store, so it stays when Home is left and opened again.
+  const page = $derived(homeFeed.page);
+  const extra = $derived(homeFeed.extra);
+  const base = $derived(homeFeed.base);
+  const chip = $derived(homeFeed.chip);
+  const loading = $derived(homeFeed.loading);
+  const loadingMore = $derived(homeFeed.loadingMore);
+  const error = $derived(homeFeed.error);
   let albums = $state<Album[]>([]);
   let sentinel: HTMLElement | undefined = $state();
   let hello = $state(greeting());
-  let ticket = 0;
+  let root: HTMLElement | undefined = $state();
 
-  async function load(target: YouTubeBrowse) {
-    const mine = ++ticket;
-    loading = true;
-    error = null;
-    try {
-      const next = await youtubeBrowse(target);
-      if (mine !== ticket) return;
-      page = next;
-      extra = [];
-      if (target === pages.home) base = next.shelves;
-      token = next.continuation;
-    } catch (e) {
-      if (mine === ticket) error = t("Could not load this page: {error}", { error: String(e) });
-    } finally {
-      if (mine === ticket) loading = false;
-    }
-  }
+  const load = (target: YouTubeBrowse) => homeFeed.load(target);
+  const more = () => homeFeed.more();
+  const pickChip = (next: YouTubeBrowse) => homeFeed.pickChip(next);
 
-  async function more() {
-    if (!token || loadingMore || loading) return;
-    loadingMore = true;
-    try {
-      const next = await youtubeMore("browse", token);
-      extra = [...extra, ...next.shelves];
-      if (chip === null) base = [...base, ...next.shelves];
-      token = next.continuation;
-    } catch {
-      token = null;
-    } finally {
-      loadingMore = false;
-    }
-  }
-
-  // Load again when the account changes.
+  // Loads when there is nothing yet, or when the account changes.
   $effect(() => {
-    void youtube.accountChanges;
-    chip = null;
-    void load(pages.home);
+    homeFeed.open(youtube.accountChanges);
+  });
+
+  // Back where Home was left: the page area keeps one scroll for every screen.
+  onMount(() => {
+    const box = root?.closest("main");
+    if (!box) return;
+    const at = homeFeed.scroll;
+    let restoring = true;
+    requestAnimationFrame(() => {
+      box.scrollTo({ top: at });
+      restoring = false;
+    });
+    // Kept as it changes: by the time Home is gone, the page area has already been emptied.
+    const keep = () => {
+      if (!restoring) homeFeed.scroll = box.scrollTop;
+    };
+    box.addEventListener("scroll", keep, { passive: true });
+    return () => box.removeEventListener("scroll", keep);
   });
 
   // Spotify playlists for the library shelves, once signed in.
@@ -96,12 +83,6 @@
     return () => seen.disconnect();
   });
 
-  function pickChip(next: YouTubeBrowse) {
-    const same = chip && chip.browse_id === next.browse_id && chip.params === next.params;
-    chip = same ? null : next;
-    void load(chip ?? pages.home);
-  }
-
   const shelves = $derived(page ? [...page.shelves, ...extra] : []);
   /** The first list of songs, shown as Quick picks in columns. */
   const quick = $derived(shelves.find((s) => s.style === "list" && s.items.length > 0 && s.items.every((i) => i.type === "song")));
@@ -123,7 +104,7 @@
   }
 </script>
 
-<section class="home">
+<section class="home" bind:this={root}>
   <header class="hello">
     <h1>{hello}</h1>
     <div class="chips" role="toolbar" aria-label={t("Moods")}>
