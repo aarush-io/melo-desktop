@@ -67,6 +67,20 @@
     return () => (stale = true);
   });
 
+  // The controls in the corner fade out a few seconds after the pointer stops, and come back
+  // when it moves or when one of them has the keyboard focus.
+  let awake = $state(true);
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  function wake() {
+    awake = true;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => (awake = false), 3000);
+  }
+  $effect(() => {
+    wake();
+    return () => clearTimeout(hideTimer);
+  });
+
   function leave() {
     if (full) void appWindow.setFullscreen(false);
     else onclose();
@@ -100,9 +114,12 @@
   class="stage"
   class:full
   aria-label={t("Now playing")}
+  onpointermove={wake}
+  onpointerdown={wake}
+  onfocusin={wake}
   style:--tint={tint}
 >
-  <div class="tools">
+  <div class="tools" class:asleep={!awake}>
     <div class="tab-strip scene-switch" role="radiogroup" aria-label={t("Song view")}>
       {#each scenes as s (s.value)}
         <button role="radio" aria-checked={scene === s.value} class:selected={scene === s.value} onclick={() => onscene(s.value)}
@@ -200,6 +217,16 @@
     z-index: 2;
     display: flex;
     gap: var(--space-2);
+  }
+
+  .tools {
+    transition: opacity var(--duration-normal) var(--ease-standard);
+  }
+
+  /* Hidden, but a control with the keyboard focus is always shown. */
+  .tools.asleep:not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .scene-switch {
