@@ -54,7 +54,9 @@
   import { addons } from "./lib/addons.svelte";
   import { ctrl } from "./lib/keys";
   import { layout, PANEL_MAX, PANEL_MIN } from "./lib/layout.svelte";
-  import { demoView } from "./lib/demo";
+  import { demo, demoView } from "./lib/demo";
+  import { applyPack, clearPack } from "./lib/pack-apply";
+  import { findPack } from "./lib/packs";
   import { nav, type Screen } from "./lib/nav.svelte";
   import { pinStore } from "./lib/pins.svelte";
   import { appWindow, ownControls } from "./lib/window.svelte";
@@ -157,6 +159,13 @@
   $effect(() => applyTheme(settings.theme));
   $effect(() => setLanguage(settings.language));
   $effect(() => applyStyle(settings.style, settings.glass_frosted, settings.dot_monochrome));
+  // Until packs can be picked in Settings, the demo address can try one: ?demo&pack=sunset.
+  $effect(() => {
+    void settings.style;
+    const pack = demo ? findPack(new URLSearchParams(location.search).get("pack")) : undefined;
+    if (pack) applyPack(pack);
+    else clearPack();
+  });
   const glass = $derived(settings.style === "liquid_glass");
 
   // Liquid Glass's veil follows the cover playing, so words stay readable over any cover. It
