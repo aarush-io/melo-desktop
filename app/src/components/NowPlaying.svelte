@@ -10,6 +10,7 @@
   import { t } from "../lib/i18n.svelte";
   import { menu } from "../lib/menu.svelte";
   import { playerStore } from "../lib/player.svelte";
+  import { lyricsStore } from "../lib/lyrics.svelte";
   import { appWindow } from "../lib/window.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
@@ -38,6 +39,16 @@
   } = $props();
 
   const track = $derived(playerStore.state.track);
+
+  // A song without words (none found, or instrumental) gives the whole view to the cover:
+  // the lyrics column closes and the cover or scene sits in the middle.
+  $effect(() => lyricsStore.watch());
+  const wordless = $derived(
+    !!track &&
+      !lyricsStore.loading &&
+      !lyricsStore.error &&
+      (!lyricsStore.lyrics || lyricsStore.lyrics.instrumental === true),
+  );
   const full = $derived(appWindow.fullscreen);
 
   // One clock for the scene, kept in step with what the player reports.
@@ -176,7 +187,7 @@
   </div>
 
   {#if track}
-    <div class="body">
+    <div class="body" class:wordless>
       <div class="now">
         <!-- A video's thumbnail is wide: show it whole rather than cropped to a square. -->
         {#if scene === "vinyl"}
@@ -191,9 +202,12 @@
         <div class="names">
           <h1>{track.title}</h1>
           <p class="artist">{track.artist}</p>
+          {#if wordless}
+            <p class="note">{lyricsStore.lyrics?.instrumental ? t("Instrumental") : t("No lyrics for this song")}</p>
+          {/if}
         </div>
       </div>
-      <div class="words">
+      <div class="words" aria-hidden={wordless}>
         <LyricsView size="stage" />
       </div>
     </div>
@@ -394,6 +408,42 @@
     grid-template-rows: minmax(0, 1fr);
     gap: var(--space-7);
     padding: 0 var(--space-7);
+    transition:
+      grid-template-columns var(--spring-gentle-ms) var(--spring-gentle),
+      gap var(--spring-gentle-ms) var(--spring-gentle);
+  }
+
+  /* No words: the lyrics column closes, so the cover ends up in the middle. */
+  .body.wordless {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+    gap: 0;
+  }
+
+  .words {
+    transition: opacity var(--duration-normal) var(--ease-standard);
+  }
+
+  .wordless .words {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .wordless .art {
+    width: min(60%, 50vh);
+  }
+
+  .wordless .art.scene {
+    width: min(70%, 56vh);
+  }
+
+  .wordless .art.wide {
+    width: min(80%, 76vh);
+  }
+
+  .note {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+    color: var(--stage-fg-faint);
   }
 
   .now {
@@ -488,6 +538,24 @@
 
     .artist {
       font-size: var(--text-md);
+    }
+  }
+
+  /* Narrow and without words: the cover big in the middle, as wide. */
+  @container (max-width: 900px) {
+    .body.wordless {
+      grid-template-rows: minmax(0, 1fr) 0;
+    }
+
+    .wordless .now {
+      flex-direction: column;
+      align-self: center;
+      text-align: center;
+      padding-right: 0;
+    }
+
+    .wordless .art {
+      width: min(70%, 46vh);
     }
   }
 
