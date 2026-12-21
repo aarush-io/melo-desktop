@@ -72,6 +72,12 @@
   --shadow-raised: var(--shadow-1), 0 12px 32px rgb(0 0 0 / 20%);
   --scrim: rgb(0 0 0 / 45%);
 
+  /* Things that float above the page (menus, dialogs, toasts): what they are made of, what
+     they blur of the page behind them, and a thin light along their edge. Melo's are solid. */
+  --float-bg: var(--surface-solid);
+  --float-blur: none;
+  --rim: 0 0 0 0 transparent;
+
   /* Controls drawn over album art: they must read on any picture, so they stay the same in
      every theme. */
   --on-art: #ffffff;
@@ -185,38 +191,62 @@
 }
 
 /* Liquid Glass. Surfaces turn see-through over a blurred backdrop of the playing song's
-   cover (drawn by App.svelte). Clear shows the cover sharp and strong through thin bars and
-   cards; Frosted washes it out to a soft glow behind thick, pale ones, for easier reading.
-   The style is on the root element as data-style; a Settings preview card carries the same
-   attributes, so it picks up the same tokens. */
+   cover (drawn by App.svelte), lit from within: thin light along the top edge, rounder
+   corners, floating things that blur what is behind them. Clear shows the cover sharp and
+   strong through thin bars and cards; Frosted washes it out to a soft glow behind thick,
+   pale ones, for easier reading. The style is on the root element as data-style; a Settings
+   preview card carries the same attributes, so it picks up the same tokens.
+
+   A veil in the theme's colour sits between the cover and everything else. Its opacity is
+   --glass-veil-alpha, which glass.ts sets from the cover so words stay readable (see
+   veil.ts); until it has, --glass-veil-floor, the thinnest the style allows, is used. */
+
 /* Before the cover's backdrop is drawn, the window shows the style's base colour, not white. */
 html[data-style="liquid_glass"] {
   background-color: var(--glass-base);
+}
+
+[data-style="liquid_glass"] {
+  /* Concentric corners: each outer radius is its inner radius plus the gap between them. */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-art: 12px;
+  --radius-card: 18px;
+  --float-blur: blur(28px) saturate(1.7);
+  --shadow-menu: 0 18px 48px rgb(0 0 0 / 28%);
+  --shadow-dialog: 0 32px 80px rgb(0 0 0 / 38%);
 }
 
 [data-style="liquid_glass"][data-glass="clear"] {
   --glass-alpha: 36%;
   --glass-blur: 22px;
   --glass-saturate: 1.6;
-  --glass-veil-strength: 0.6;
+  --glass-veil-floor: var(--glass-veil-clear);
 }
 
 [data-style="liquid_glass"][data-glass="frosted"] {
   --glass-alpha: 82%;
   --glass-blur: 110px;
   --glass-saturate: 0.9;
-  --glass-veil-strength: 1.4;
+  --glass-veil-floor: var(--glass-veil-frosted);
 }
 
 [data-theme="light"][data-style="liquid_glass"] {
   --bg: transparent;
   --glass-base: #f7f6f2;
-  /* A brighter veil than the dark themes': dark grey words need a pale ground under them. */
-  --glass-veil: rgb(247 246 242 / 72%);
+  /* A pale veil: dark grey words need a pale ground under them. */
+  --glass-veil: rgb(247 246 242);
+  --glass-veil-clear: 0.432;
+  --glass-veil-frosted: 0.72;
   --surface-1: rgb(255 255 255 / var(--glass-alpha));
   --surface-2: rgb(255 255 255 / calc(var(--glass-alpha) - 18%));
   --surface-3: rgb(226 225 220 / var(--glass-alpha));
   --border: rgb(255 255 255 / 55%);
+  --float-bg: rgb(255 255 255 / 72%);
+  /* The song view is dark glass with white words, so over this pale backdrop it is denser. */
+  --stage-bg: rgb(14 14 16 / 84%);
+  --rim: inset 0 1px 0 rgb(255 255 255 / 90%), inset 0 0 0 1px rgb(255 255 255 / 45%);
   /* Grey text sits on a moving picture here, so it is darker than on solid surfaces. */
   --text-secondary: #2f2f2d;
   --text-muted: #3d3d3a;
@@ -225,11 +255,16 @@ html[data-style="liquid_glass"] {
 [data-theme="dark"][data-style="liquid_glass"] {
   --bg: transparent;
   --glass-base: #0d0d0f;
-  --glass-veil: rgb(13 13 15 / 50%);
+  --glass-veil: rgb(13 13 15);
+  --glass-veil-clear: 0.3;
+  --glass-veil-frosted: 0.5;
   --surface-1: rgb(20 20 22 / var(--glass-alpha));
   --surface-2: rgb(255 255 255 / 8%);
   --surface-3: rgb(255 255 255 / 13%);
   --border: rgb(255 255 255 / 10%);
+  --float-bg: rgb(30 30 34 / 72%);
+  --stage-bg: rgb(14 14 16 / 62%);
+  --rim: inset 0 1px 0 rgb(255 255 255 / 28%), inset 0 0 0 1px rgb(255 255 255 / 8%);
   /* Grey text sits on a moving picture here, so it is lighter than on solid surfaces. */
   --text-secondary: #d2d2d7;
   --text-muted: #b8b8be;
@@ -238,11 +273,16 @@ html[data-style="liquid_glass"] {
 [data-theme="black"][data-style="liquid_glass"] {
   --bg: transparent;
   --glass-base: #000000;
-  --glass-veil: rgb(0 0 0 / 62%);
+  --glass-veil: rgb(0 0 0);
+  --glass-veil-clear: 0.372;
+  --glass-veil-frosted: 0.62;
   --surface-1: rgb(13 13 15 / var(--glass-alpha));
   --surface-2: rgb(255 255 255 / 7%);
   --surface-3: rgb(255 255 255 / 11%);
   --border: rgb(255 255 255 / 8%);
+  --float-bg: rgb(16 16 18 / 74%);
+  --stage-bg: rgb(14 14 16 / 62%);
+  --rim: inset 0 1px 0 rgb(255 255 255 / 24%), inset 0 0 0 1px rgb(255 255 255 / 7%);
   /* Grey text sits on a moving picture here, so it is lighter than on solid surfaces. */
   --text-secondary: #d2d2d7;
   --text-muted: #b8b8be;

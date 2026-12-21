@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t, setLanguage } from "./lib/i18n.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import CommandPalette, { type Command } from "./components/CommandPalette.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import Splitter from "./components/Splitter.svelte";
@@ -31,7 +31,8 @@
   import { playerStore } from "./lib/player.svelte";
   import { searchStore } from "./lib/search.svelte";
   import { applyStyle } from "./lib/style";
-  import { applyTheme } from "./lib/theme";
+  import { clearVeil, updateVeil } from "./lib/glass";
+  import { applyTheme, onThemeChange } from "./lib/theme";
   import {
     defaultSettings,
     type CrashInfo,
@@ -157,6 +158,25 @@
   $effect(() => setLanguage(settings.language));
   $effect(() => applyStyle(settings.style, settings.glass_frosted));
   const glass = $derived(settings.style === "liquid_glass");
+
+  // Liquid Glass's veil follows the cover playing, so words stay readable over any cover. It
+  // is worked out again when the theme, the kind of glass or the song changes.
+  let themeChanges = $state(0);
+  // untracked: this runs inside the effect that applies the theme, which must not depend on it.
+  $effect(() => onThemeChange(() => untrack(() => themeChanges++)));
+  $effect(() => {
+    void themeChanges;
+    void settings.theme;
+    void settings.glass_frosted;
+    if (!glass) {
+      clearVeil();
+      return;
+    }
+    const track = playerStore.state.track;
+    let stale = false;
+    void updateVeil(track?.art ?? null, track !== null, () => stale);
+    return () => (stale = true);
+  });
   const backdrop = $derived.by(() => {
     const t = playerStore.state.track;
     return t ? (artUrl(t.art) ?? t.art_url) : null;
@@ -404,7 +424,7 @@
 
 {#if glass}
   <!-- Liquid Glass: the cover playing, blurred, behind every see-through surface. -->
-  <div class="backdrop" aria-hidden="true">
+  <div class="backdrop" class:idle={!backdrop} aria-hidden="true">
     {#if backdrop}<img src={backdrop} alt="" referrerpolicy="no-referrer" />{/if}
     <span class="veil"></span>
   </div>
@@ -578,11 +598,23 @@
     transition: opacity var(--duration-slow) var(--ease-standard);
   }
 
+  /* With nothing playing there is no cover to show, so the glass is lit by Melo's mint. */
+  .backdrop.idle {
+    background:
+      radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--brand-deep) 70%, transparent), transparent 55%),
+      radial-gradient(circle at 85% 85%, color-mix(in srgb, var(--brand-light) 60%, transparent), transparent 50%),
+      var(--glass-base);
+  }
+
   .veil {
     position: absolute;
     inset: 0;
-    background: var(--glass-veil);
-    opacity: var(--glass-veil-strength, 1);
+    background: color-mix(
+      in srgb,
+      var(--glass-veil) calc(var(--glass-veil-alpha, var(--glass-veil-floor)) * 100%),
+      transparent
+    );
+    transition: background var(--duration-slow) var(--ease-standard);
   }
 
   .shell {
@@ -627,9 +659,12 @@
     box-shadow: var(--shadow-panel);
   }
 
-  /* Solid even with Glass, so the page under it doesn't show through the words. */
+  /* Solid in Melo's style; in Liquid Glass it blurs the page under it, so that doesn't show
+     through the words. */
   .panel-slot.floating > :global(.side-panel) {
-    background: var(--surface-solid);
+    background: var(--float-bg);
+    backdrop-filter: var(--float-blur);
+    box-shadow: var(--rim);
   }
 
   .content {
@@ -654,7 +689,8 @@
 
   .notices > :global(*) {
     pointer-events: auto;
-    box-shadow: var(--shadow-toast);
+    box-shadow: var(--shadow-toast), var(--rim);
+    backdrop-filter: var(--float-blur);
     animation: toast-in var(--duration-normal) var(--ease-emphasized);
   }
 

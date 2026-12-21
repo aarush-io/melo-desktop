@@ -118,7 +118,7 @@
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
-    /* Solid on every theme and surface, so nothing behind shows through. */
+    /* Dark in every theme. Melo's style is solid; Liquid Glass lets the cover's glow through. */
     background:
       radial-gradient(
         ellipse at 28% 40%,
@@ -126,6 +126,8 @@
         var(--stage-bg) 62%
       ),
       var(--stage-bg);
+    /* Liquid Glass blurs the page under this away; Melo's style is solid and has no blur. */
+    backdrop-filter: var(--float-blur);
     color: var(--stage-fg);
     --stage-sung: color-mix(
       in srgb,
