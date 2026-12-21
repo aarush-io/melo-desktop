@@ -102,6 +102,8 @@ pub struct Settings {
     pub style: Style,
     /// Liquid Glass only: thick and milky for easier reading, instead of thin and clear.
     pub glass_frosted: bool,
+    /// Dot only: show album art in black and white, instead of in its own colours.
+    pub dot_monochrome: bool,
     /// Tint the player with a colour taken from the cover art.
     pub colour_from_cover: bool,
     /// Keep loudness even between tracks.
@@ -160,6 +162,7 @@ impl Default for Settings {
             theme: Theme::System,
             style: Style::Melo,
             glass_frosted: false,
+            dot_monochrome: false,
             colour_from_cover: true,
             normalize_volume: true,
             stream_quality: StreamQuality::High,

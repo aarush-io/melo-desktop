@@ -58,5 +58,5 @@ export function applyLastLook(mini: boolean): void {
   const style: Style = mini ? "melo" : (last.style ?? "melo");
   // Not kept: this only puts back what was kept, and the mini-player must not overwrite the
   // main window's choice with its own plain look.
-  applyStyle(style, last.frosted ?? false, false);
+  applyStyle(style, last.frosted ?? false, last.mono ?? false, false);
 }

@@ -26,6 +26,7 @@ interface Remembered {
   theme?: string;
   style?: Style;
   frosted?: boolean;
+  mono?: boolean;
 }
 
 function remembered(): Remembered {
@@ -54,10 +55,12 @@ export function lastLook(): Remembered {
  * Sets `data-style` (and for Liquid Glass `data-glass`) on the root element, and keeps the
  * choice for the next start unless `keep` is false.
  */
-export function applyStyle(style: Style, frosted: boolean, keep = true): void {
+export function applyStyle(style: Style, frosted: boolean, mono = false, keep = true): void {
   const root = document.documentElement;
   root.dataset.style = style;
   if (style === "liquid_glass") root.dataset.glass = frosted ? "frosted" : "clear";
   else delete root.dataset.glass;
-  if (keep) remember({ style, frosted });
+  if (style === "dot" && mono) root.dataset.mono = "true";
+  else delete root.dataset.mono;
+  if (keep) remember({ style, frosted, mono });
 }

@@ -117,16 +117,13 @@
   --tip-radius: var(--radius-sm);
   --tip-font: var(--font-sans);
   --tip-case: none;
-  --scroll-w: 10px;
+  --scroll-width: thin;
   --scroll-thumb: color-mix(in srgb, var(--text-muted) 50%, transparent);
-  --scroll-thumb-hover: color-mix(in srgb, var(--text-muted) 80%, transparent);
-  --scroll-radius: 999px;
   --input-bg: var(--surface-2);
   --input-radius: var(--radius-sm);
   --input-font: var(--font-sans);
   --input-focus: var(--accent);
   --input-glow: 0 0 0 3px color-mix(in srgb, var(--input-focus) 28%, transparent);
-  --scroll-gap: 2px;
   --button-press: scale(0.97);
 
   /* Shadows of things that float above the page, and the dimmer behind a dialog. */
@@ -437,22 +434,25 @@ html[data-style="liquid_glass"] {
   --tip-radius: 6px;
   --tip-font: var(--font-mono);
   --tip-case: uppercase;
-  --scroll-w: 6px;
+  --scroll-width: thin;
   --scroll-thumb: var(--text-muted);
-  --scroll-thumb-hover: var(--accent);
-  --scroll-radius: 0px;
   --input-bg: transparent;
   --input-radius: 10px;
   --input-font: var(--font-mono);
   --input-focus: var(--accent);
   --button-press: translateY(1px);
 
-  --cover-filter: grayscale(1) contrast(1.05);
+  --cover-filter: none;
   --cover-filter-hover: none;
 
   --stage-tint-mix: 0%;
   --stage-sung-tint: 0%;
   --stage-sung-base: var(--accent);
+}
+
+/* The Monochrome switch in Settings: covers in black and white until pointed at. */
+[data-style="dot"][data-mono="true"] {
+  --cover-filter: grayscale(1) contrast(1.05);
 }
 
 [data-theme="light"][data-style="dot"] {
