@@ -3,6 +3,7 @@
 // it (YouTube Music pages, or a Spotify playlist).
 
 import { spotify } from "./spotify.svelte";
+import { settingsDialog } from "./settings-dialog.svelte";
 import { youtube } from "./youtube.svelte";
 import type { YouTubeBrowse } from "./types";
 
@@ -43,6 +44,11 @@ class Nav {
 
   /** Opens a screen from the sidebar, closing any pages open on the one before. */
   go(screen: Screen) {
+    // Settings pops out over the screen showing, so it is not a place to go back to.
+    if (screen === "settings") {
+      settingsDialog.show();
+      return;
+    }
     youtube.closePages();
     spotify.close();
     this.screen = screen;

@@ -370,11 +370,50 @@ input[type="email"],
 input[type="password"],
 input[type="search"],
 input[type="url"],
-input[type="number"] {
-  background: var(--surface-2);
+input[type="number"],
+textarea {
+  background: var(--input-bg);
   border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: var(--space-1) var(--space-2);
+  border-radius: var(--input-radius);
+  padding: var(--space-1) var(--space-3);
+  font-family: var(--input-font);
+  box-shadow: var(--rim);
+  caret-color: var(--accent);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+input[type="text"]:hover,
+input[type="email"]:hover,
+input[type="password"]:hover,
+input[type="search"]:hover,
+input[type="url"]:hover,
+input[type="number"]:hover,
+textarea:hover {
+  border-color: var(--text-muted);
+}
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="search"]:focus,
+input[type="url"]:focus,
+input[type="number"]:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--input-focus);
+  box-shadow: var(--input-glow);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 /* The open list of a dropdown is drawn by the system: give it solid colours of the
@@ -578,11 +617,68 @@ input[type="checkbox"]:disabled {
   font-size: var(--text-xs);
 }
 
-/* Thin scrollbars that take their colour from the theme, so they don't show as bright
-   bars over Glass. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+/* Scrollbars: slim, with the theme's colours so they don't show as bright bars over Glass,
+   and a shape each style can change. */
+::-webkit-scrollbar {
+  width: var(--scroll-w);
+  height: var(--scroll-w);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: var(--scroll-gap) solid transparent;
+  border-radius: var(--scroll-radius);
+  background: var(--scroll-thumb);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
+/* The tip that shows after pointing at something for a moment (lib/tooltip.ts). */
+.tooltip {
+  position: fixed;
+  z-index: 300;
+  max-width: 280px;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--tip-radius);
+  background: var(--tip-bg);
+  backdrop-filter: var(--float-blur);
+  box-shadow: var(--shadow-menu), var(--rim);
+  color: var(--tip-fg);
+  font-family: var(--tip-font);
+  font-size: var(--text-xs);
+  letter-spacing: var(--button-tracking);
+  text-transform: var(--tip-case);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.tooltip.on {
+  opacity: 1;
+  transform: none;
 }
 
 /* A cover pointed at, or inside something that is, takes the style's hover filter. */

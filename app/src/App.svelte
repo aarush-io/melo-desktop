@@ -44,7 +44,7 @@
   import Library from "./screens/Library.svelte";
   import Home from "./screens/Home.svelte";
   import Search from "./screens/Search.svelte";
-  import SettingsScreen from "./screens/Settings.svelte";
+  import SettingsDialog from "./components/SettingsDialog.svelte";
   import YouTubePage from "./screens/YouTubePage.svelte";
   import TogetherScreen from "./screens/Together.svelte";
   import { together } from "./lib/together.svelte";
@@ -446,6 +446,8 @@
     }}
   />
 
+  <SettingsDialog {settings} onchange={updateSettings} onexportlogs={sendLogs} />
+
   <TitleBar {searchFocus} onpalette={() => (palette = true)} />
 
   <main class="content" bind:this={content} inert={stage}>
@@ -454,9 +456,7 @@
       <YouTubePage browse={openPage} {backLabel} />
     {/if}
     <div class="screen" hidden={openPage !== null}>
-      {#if screen === "settings"}
-        <SettingsScreen {settings} onchange={updateSettings} onexportlogs={sendLogs} />
-      {:else if screen === "together"}
+      {#if screen === "together"}
         <TogetherScreen />
       {:else if screen === "library"}
         <Library />

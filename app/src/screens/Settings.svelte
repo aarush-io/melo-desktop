@@ -1,5 +1,6 @@
 <script lang="ts">
   import Select from "../components/Select.svelte";
+  import type { SettingsGroup } from "../lib/settings-dialog.svelte";
   import StylePreview from "../components/StylePreview.svelte";
   import { t, languages } from "../lib/i18n.svelte";
   import { styles } from "../lib/style";
@@ -50,8 +51,11 @@
     settings,
     onchange,
     onexportlogs,
+    group = "appearance",
   }: {
     settings: Settings;
+    /** Which group of settings to show. */
+    group?: SettingsGroup;
     onchange: (next: Settings) => void;
     /** Saves the logs for a bug report. */
     onexportlogs: () => void;
@@ -358,10 +362,9 @@
   {/each}
 {/snippet}
 
-<section class="settings screen-stack">
-  <header class="screen-head"><h1>{t("Settings")}</h1></header>
-
-  <div>
+<!-- A group with one section already has its name as the dialog's title. -->
+<section class="settings screen-stack" class:solo={["appearance", "shortcuts", "about"].includes(group)}>
+  <div hidden={group !== "appearance"}>
     <h2 class="section-title">{t("Appearance")}</h2>
     <div class="card-group">
       <div class="card-row">
@@ -431,7 +434,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("YouTube Music")}</h2>
     <div class="card-group">
       {#if youtube.session.signed_in}
@@ -484,7 +487,7 @@
     {#if accountError}<p class="error-box below" role="alert">{accountError}</p>{/if}
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("Spotify")}</h2>
     <div class="card-group">
       {#if spotify.session.signed_in}
@@ -510,7 +513,7 @@
     {#if spotifyError}<p class="error-box below" role="alert">{spotifyError}</p>{/if}
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("Add-ons")}</h2>
     <AddonSettings />
     <div class="card-group below">
@@ -537,7 +540,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "playback"}>
     <h2 class="section-title">{t("Playback")}</h2>
     <div class="card-group">
       <div class="card-row">
@@ -555,7 +558,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "playback"}>
     <h2 class="section-title">{t("Sound")}</h2>
     <div class="card-group">
       <label class="card-row">
@@ -597,7 +600,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("Scrobbling")}</h2>
     <div class="card-group">
       <ScrobbleAccounts />
@@ -605,7 +608,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("Melo Together")}</h2>
     <div class="card-group">
       <label class="card-row">
@@ -635,7 +638,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "shortcuts"}>
     <h2 class="section-title">{t("Keyboard shortcuts")}</h2>
     <div class="card-group">
       {#each inAppKeys as k (k.keys)}
@@ -676,7 +679,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "storage"}>
     <h2 class="section-title">{t("Backup")}</h2>
     <div class="card-group">
       <div class="card-row">
@@ -698,14 +701,14 @@
     {#if backupError}<p class="error-box below" role="alert">{backupError}</p>{/if}
   </div>
 
-  <div>
+  <div hidden={group !== "storage"}>
     <h2 class="section-title">{t("Sharing and updates")}</h2>
     <div class="card-group">
       {@render toggleRows(privacyToggles)}
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "about"}>
     <h2 class="section-title">{t("About")}</h2>
     <div class="card-group">
       {#if info}
@@ -841,6 +844,10 @@
 
   .trouble {
     color: var(--danger);
+  }
+
+  .solo .section-title {
+    display: none;
   }
 
   .settings {
