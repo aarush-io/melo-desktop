@@ -102,7 +102,7 @@ button.secondary:disabled {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid var(--surface-3);
+  border: 2px solid var(--surface-3); /* token-ok: the ring of a small spinner */
   border-top-color: var(--accent);
   animation: spin 0.8s linear infinite;
 }
@@ -157,8 +157,8 @@ button.secondary:disabled {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  text-transform: var(--label-case);
+  letter-spacing: var(--label-tracking);
   margin: var(--space-5) 0 var(--space-2);
 }
 
@@ -187,8 +187,8 @@ button.secondary:disabled {
 .kind-label {
   color: var(--text-muted);
   font-size: var(--text-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  text-transform: var(--label-case);
+  letter-spacing: var(--label-tracking);
 }
 
 .detail-by {
@@ -239,7 +239,7 @@ button.secondary:disabled {
 /* Grouped rows, as on the Settings screen. */
 .card-group {
   background: var(--surface-1);
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   margin: 0;
@@ -251,7 +251,7 @@ button.secondary:disabled {
   justify-content: space-between;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-width) solid var(--border);
 }
 
 .card-row:last-child {
@@ -319,7 +319,7 @@ input[type="search"],
 input[type="url"],
 input[type="number"] {
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
 }
@@ -369,7 +369,7 @@ input[type="checkbox"] {
   flex-direction: column;
   min-height: 0;
   background: var(--surface-1);
-  border-left: 1px solid var(--border);
+  border-left: var(--border-width) solid var(--border);
 }
 
 .side-panel > header {
@@ -409,10 +409,10 @@ input[type="checkbox"] {
   z-index: 20;
   min-width: 200px;
   padding: var(--space-1);
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-1);
-  box-shadow: var(--shadow-1), 0 12px 32px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-raised);
 }
 
 .menu button {
@@ -441,7 +441,7 @@ input[type="checkbox"] {
 .menu hr {
   margin: var(--space-1) 0;
   border: none;
-  border-top: 1px solid var(--border);
+  border-top: var(--border-width) solid var(--border);
 }
 
 .menu .menu-label {

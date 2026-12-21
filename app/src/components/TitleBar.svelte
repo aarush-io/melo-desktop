@@ -135,7 +135,7 @@
     align-items: stretch;
     height: var(--titlebar-height);
     background: var(--surface-1);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--border-width) solid var(--border);
     user-select: none;
   }
 
@@ -146,7 +146,7 @@
     flex: none;
     width: var(--sidebar-now);
     padding-left: var(--space-5);
-    border-right: 1px solid var(--border);
+    border-right: var(--border-width) solid var(--border);
   }
 
   /* Room for the traffic lights. */
@@ -246,7 +246,7 @@
   }
 
   .window .close:hover {
-    background: #c42b1c;
-    color: #fff;
+    background: var(--close-hover);
+    color: var(--on-close);
   }
 </style>

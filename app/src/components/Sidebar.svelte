@@ -76,7 +76,7 @@
     min-height: 0;
     padding: var(--space-4) var(--space-3);
     background: var(--surface-1);
-    border-right: 1px solid var(--border);
+    border-right: var(--border-width) solid var(--border);
   }
 
   .grow {

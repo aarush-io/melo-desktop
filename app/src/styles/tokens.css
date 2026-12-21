@@ -1,9 +1,9 @@
 /*
  * Melo Desktop design tokens.
  *
- * Every colour, size and timing the UI uses comes from here, so themes and
- * later the colour-from-cover tint only change these variables. Components
- * never hard-code a colour.
+ * Every colour, size, shadow, outline and timing the UI uses comes from here, so themes
+ * and the colour-from-cover tint only change these variables. Components never write
+ * one of them out: `npm run check` fails if they do.
  */
 
 :root {
@@ -50,6 +50,57 @@
   /* Artwork corners, and the larger corners of discovery cards and dial tiles. */
   --radius-art: 8px;
   --radius-card: 12px;
+  /* Thin bars (progress, scroll thumbs) and hairline marks. */
+  --radius-bar: 3px;
+  --radius-line: 1px;
+
+  /* Outlines. Styles that draw thick outlines change these; Melo keeps hairlines. */
+  --border-width: 1px;
+
+  /* Small headings and labels above sections. */
+  --label-case: uppercase;
+  --label-tracking: 0.06em;
+  /* Big titles and numbers; a style with its own display face sets this. */
+  --font-display: var(--font-sans);
+
+  /* Shadows of things that float above the page, and the dimmer behind a dialog. */
+  --shadow-menu: 0 12px 32px rgb(0 0 0 / 35%);
+  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 45%);
+  --shadow-art: 0 24px 64px rgb(0 0 0 / 45%);
+  --shadow-panel: -12px 0 32px rgb(0 0 0 / 30%);
+  --shadow-toast: 0 8px 24px rgb(0 0 0 / 20%);
+  --shadow-raised: var(--shadow-1), 0 12px 32px rgb(0 0 0 / 20%);
+  --scrim: rgb(0 0 0 / 45%);
+
+  /* Controls drawn over album art: they must read on any picture, so they stay the same in
+     every theme. */
+  --on-art: #ffffff;
+  --art-scrim: rgb(0 0 0 / 45%);
+  --art-scrim-strong: rgb(0 0 0 / 55%);
+  --art-fade: linear-gradient(transparent, rgb(0 0 0 / 78%));
+  --art-button-bg: #ffffff;
+  --art-button-fg: #000000;
+  /* Dark text on the pale brand mint. */
+  --on-brand: #171717;
+  /* The window's close button on hover. */
+  --close-hover: #c42b1c;
+  --on-close: #ffffff;
+
+  /* The full-screen song view (Now Playing and its lyrics). In Melo's style it is always
+     dark, whatever the theme; other styles give it their own palette. */
+  --stage-bg: #101012;
+  --stage-fg: #fafafa;
+  --stage-fg-strong: #ffffff;
+  --stage-fg-soft: rgb(255 255 255 / 70%);
+  --stage-fg-dim: rgb(255 255 255 / 60%);
+  --stage-fg-faint: rgb(255 255 255 / 55%);
+  --stage-line-idle: rgb(255 255 255 / 38%);
+  --stage-line-soon: rgb(255 255 255 / 82%);
+  --stage-line-hover: rgb(255 255 255 / 90%);
+  --stage-chip: rgb(255 255 255 / 10%);
+  --stage-chip-hover: rgb(255 255 255 / 20%);
+  --stage-tint-fallback: #2a2a2e;
+  --stage-sung-base: #8fe3bc;
 
   /* Motion */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);

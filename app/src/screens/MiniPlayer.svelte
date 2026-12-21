@@ -92,7 +92,7 @@
     height: 100vh;
     padding: var(--space-3);
     background: var(--surface-1);
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     box-sizing: border-box;
   }
 

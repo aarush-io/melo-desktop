@@ -235,7 +235,7 @@
 
   .chips button {
     padding: var(--space-1) var(--space-4);
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--surface-2);
     color: var(--text-primary);

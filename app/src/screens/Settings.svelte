@@ -796,7 +796,7 @@
   .beta-tag {
     margin-left: 8px;
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--on-accent);
     font-size: 0.75rem;

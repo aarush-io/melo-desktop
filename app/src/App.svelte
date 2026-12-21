@@ -52,6 +52,7 @@
   import { addons } from "./lib/addons.svelte";
   import { ctrl } from "./lib/keys";
   import { layout, PANEL_MAX, PANEL_MIN } from "./lib/layout.svelte";
+  import { demoView } from "./lib/demo";
   import { nav, type Screen } from "./lib/nav.svelte";
   import { pinStore } from "./lib/pins.svelte";
   import { appWindow, ownControls } from "./lib/window.svelte";
@@ -181,6 +182,15 @@
   // Nothing playing means no cover to follow.
   $effect(() => {
     if (!playerStore.state.track) setAccent(null);
+  });
+
+  // Demo mode can open a screen straight away, for the style gallery.
+  onMount(() => {
+    const view = demoView();
+    if (!view) return;
+    if (view === "now") stage = true;
+    else if (view === "lyrics" || view === "queue") panel = view;
+    else if (["home", "search", "library", "together", "settings"].includes(view)) nav.go(view as Screen);
   });
 
   onMount(() => {
@@ -615,7 +625,7 @@
     bottom: var(--player-height);
     z-index: 25;
     width: var(--panel-now);
-    box-shadow: -12px 0 32px rgb(0 0 0 / 30%);
+    box-shadow: var(--shadow-panel);
   }
 
   /* Solid even with Glass, so the page under it doesn't show through the words. */
@@ -645,7 +655,7 @@
 
   .notices > :global(*) {
     pointer-events: auto;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
+    box-shadow: var(--shadow-toast);
     animation: toast-in var(--duration-normal) var(--ease-emphasized);
   }
 

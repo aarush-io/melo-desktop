@@ -120,8 +120,8 @@
   .strapline {
     color: var(--text-muted);
     font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    text-transform: var(--label-case);
+    letter-spacing: var(--label-tracking);
   }
 
   h2 {
@@ -135,7 +135,7 @@
   .badge {
     flex: none;
     padding: 2px var(--space-2);
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     border-radius: var(--radius-pill);
     color: var(--text-secondary);
     font-size: var(--text-xs);
@@ -162,7 +162,7 @@
     width: 32px;
     height: 32px;
     padding: 0;
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     border-radius: 50%;
     background: transparent;
     color: var(--text-primary);

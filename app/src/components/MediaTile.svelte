@@ -100,7 +100,7 @@
     width: 16px;
     height: 16px;
     margin-left: var(--space-1);
-    border-radius: 3px;
+    border-radius: var(--radius-bar);
     background: var(--surface-3);
     color: var(--text-secondary);
     font-size: 10px;

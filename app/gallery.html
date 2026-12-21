@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Melo style gallery</title>
+    <!--
+      A page for looking at every style, mode and screen side by side, using the demo data.
+      Open it with `npm run dev` at http://localhost:1420/gallery.html. Not part of the app:
+      the build leaves it out. Options: ?styles=solid,glass,frost  ?modes=light,dark  ?views=home,now
+    -->
+    <style>
+      body { margin: 0; padding: 16px; background: #222; color: #eee; font: 13px system-ui, sans-serif; }
+      h1 { font-size: 15px; margin: 0 0 12px; }
+      h2 { font-size: 13px; margin: 20px 0 8px; opacity: 0.8; }
+      .row { display: flex; flex-wrap: wrap; gap: 12px; }
+      figure { margin: 0; }
+      figcaption { margin-bottom: 4px; opacity: 0.7; }
+      .frame { position: relative; width: 480px; height: 300px; overflow: hidden; border-radius: 6px; outline: 1px solid #444; }
+      iframe { width: 1280px; height: 800px; border: 0; transform: scale(0.375); transform-origin: 0 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Melo style gallery</h1>
+    <div id="out"></div>
+    <script>
+      const q = new URLSearchParams(location.search);
+      const list = (name, all) => (q.get(name) ? q.get(name).split(",") : all);
+      const surfaces = list("styles", ["solid", "glass", "frost"]);
+      const modes = list("modes", ["light", "dark", "black"]);
+      const views = list("views", ["home", "library", "search", "settings", "now", "lyrics", "queue"]);
+      const out = document.getElementById("out");
+      for (const view of views) {
+        const h = document.createElement("h2");
+        h.textContent = view;
+        out.append(h);
+        const row = document.createElement("div");
+        row.className = "row";
+        for (const surface of surfaces) {
+          for (const theme of modes) {
+            const fig = document.createElement("figure");
+            fig.innerHTML = `<figcaption>${surface} / ${theme}</figcaption><div class="frame"><iframe loading="lazy" src="/?demo&theme=${theme}&surface=${surface}&view=${view}"></iframe></div>`;
+            row.append(fig);
+          }
+        }
+        out.append(row);
+      }
+    </script>
+  </body>
+</html>

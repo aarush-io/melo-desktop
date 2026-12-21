@@ -53,10 +53,23 @@ import {
   type AddonRow,
   type AddonView,
 } from "./types";
+import {
+  demo,
+  demoAlbums,
+  demoCover,
+  demoCoverColour,
+  demoFolders,
+  demoLyrics,
+  demoPins,
+  demoPlayerState,
+  demoQueue,
+  demoSettings,
+  demoTracks,
+} from "./demo";
 
 // Outside Tauri (plain `npm run dev` in a browser) the UI still runs, with
 // settings kept in memory, so screens can be built without the Rust side.
-let browserSettings: Settings = { ...defaultSettings };
+let browserSettings: Settings = demoSettings({ ...defaultSettings });
 
 export async function getSettings(): Promise<Settings> {
   if (!isTauri()) return { ...browserSettings };
@@ -84,7 +97,7 @@ export async function getAppInfo(): Promise<AppInfo | null> {
 // Library. Outside Tauri the library is empty.
 
 export async function libraryFolders(): Promise<Folder[]> {
-  return isTauri() ? invoke<Folder[]>("library_folders") : [];
+  return isTauri() ? invoke<Folder[]>("library_folders") : demo ? demoFolders : [];
 }
 
 /** Asks for a folder and starts scanning it. `null` if the user cancelled. */
@@ -101,20 +114,25 @@ export async function rescanLibrary(): Promise<void> {
 }
 
 export async function libraryAlbums(): Promise<Album[]> {
-  return isTauri() ? invoke<Album[]>("library_albums") : [];
+  return isTauri() ? invoke<Album[]>("library_albums") : demo ? demoAlbums : [];
 }
 
 export async function albumTracks(albumId: number): Promise<Track[]> {
-  return isTauri() ? invoke<Track[]>("album_tracks", { albumId }) : [];
+  return isTauri()
+    ? invoke<Track[]>("album_tracks", { albumId })
+    : demo
+      ? demoTracks.filter((t) => t.album_id === albumId)
+      : [];
 }
 
 export async function libraryTracks(): Promise<Track[]> {
-  return isTauri() ? invoke<Track[]>("library_tracks") : [];
+  return isTauri() ? invoke<Track[]>("library_tracks") : demo ? demoTracks : [];
 }
 
 /** The URL of a cover from the cache. */
 export function artUrl(art: string | null | undefined): string | null {
-  if (!art || !isTauri()) return null;
+  if (!isTauri()) return demoCover(art);
+  if (!art) return null;
   return convertFileSrc(art, "melo-art");
 }
 
@@ -135,13 +153,17 @@ export function onLibraryChanged(handler: () => void): Promise<UnlistenFn> {
 export async function playerState(): Promise<PlayerState> {
   return isTauri()
     ? invoke<PlayerState>("player_state")
-    : { ...emptyPlayerState };
+    : demo
+      ? { ...demoPlayerState }
+      : { ...emptyPlayerState };
 }
 
 export async function playerQueue(): Promise<QueueView> {
   return isTauri()
     ? invoke<QueueView>("player_queue")
-    : { tracks: [], index: null };
+    : demo
+      ? demoQueue
+      : { tracks: [], index: null };
 }
 
 function call(cmd: string, args?: Record<string, unknown>): Promise<void> {
@@ -176,12 +198,12 @@ export const player = {
 // Lyrics and covers
 
 export async function lyrics(track: Track): Promise<Lyrics | null> {
-  return isTauri() ? invoke<Lyrics | null>("lyrics", { track }) : null;
+  return isTauri() ? invoke<Lyrics | null>("lyrics", { track }) : demo ? demoLyrics : null;
 }
 
 /** The colour that stands for a cover in the art cache, as `#rrggbb`. */
 export async function coverColour(art: string): Promise<string | null> {
-  return isTauri() ? invoke<string | null>("cover_colour", { art }) : null;
+  return isTauri() ? invoke<string | null>("cover_colour", { art }) : demo ? demoCoverColour(art) : null;
 }
 
 // Crash reports, logs, updates and links
@@ -665,7 +687,7 @@ export function onAddonsChanged(handler: () => void): Promise<UnlistenFn> {
 
 // Pins and the play log. Outside Melo's window (the UI in a browser) pins live in memory.
 
-let memoryPins: Pin[] = [];
+let memoryPins: Pin[] = demo ? [...demoPins] : [];
 
 export async function pins(): Promise<Pin[]> {
   return isTauri() ? invoke<Pin[]>("pins") : [...memoryPins];

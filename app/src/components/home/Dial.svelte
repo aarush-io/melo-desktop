@@ -216,8 +216,8 @@
     display: flex;
     flex-direction: column;
     padding: var(--space-6) var(--space-3) var(--space-3);
-    background: linear-gradient(transparent, rgb(0 0 0 / 78%));
-    color: #fff;
+    background: var(--art-fade);
+    color: var(--on-art);
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-standard);
   }
@@ -265,7 +265,7 @@
     height: 22px;
     border-radius: 50%;
     background: var(--brand-light);
-    color: #171717;
+    color: var(--on-brand);
     pointer-events: none;
   }
 
@@ -285,8 +285,8 @@
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: #fff;
-    color: #000;
+    background: var(--art-button-bg);
+    color: var(--art-button-fg);
     box-shadow: var(--shadow-1);
     cursor: pointer;
     opacity: 0;
@@ -315,7 +315,7 @@
     gap: var(--space-2);
     aspect-ratio: 1;
     padding: var(--space-3);
-    border: 1px dashed var(--border);
+    border: var(--border-width) dashed var(--border);
     border-radius: var(--radius-card);
     background: var(--surface-1);
     color: var(--text-secondary);
@@ -339,7 +339,7 @@
     grid-column: 1 / -1;
     margin: 0;
     padding: var(--space-5);
-    border: 1px dashed var(--border);
+    border: var(--border-width) dashed var(--border);
     border-radius: var(--radius-card);
     color: var(--text-muted);
     text-align: center;

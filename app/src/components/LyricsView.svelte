@@ -199,16 +199,16 @@
      in the cover's colour with a soft glow; the next two lines close to white. */
   .stage li button,
   .stage li.past button {
-    color: rgb(255 255 255 / 38%);
+    color: var(--stage-line-idle);
     opacity: 1;
   }
 
   .stage li.soon button {
-    color: rgb(255 255 255 / 82%);
+    color: var(--stage-line-soon);
   }
 
   .stage li.active button {
-    color: #fff;
+    color: var(--stage-fg-strong);
   }
 
   /* No bar behind a line on hover: the line brightens instead. */
@@ -217,16 +217,16 @@
   }
 
   .stage li:not(.active) button:hover {
-    color: rgb(255 255 255 / 90%);
+    color: var(--stage-line-hover);
   }
 
   .stage .word {
-    color: #fff;
+    color: var(--stage-fg-strong);
   }
 
   .stage .word.sung {
-    color: var(--stage-sung, #8fe3bc);
-    text-shadow: 0 0 18px color-mix(in srgb, var(--stage-sung, #8fe3bc) 70%, transparent);
+    color: var(--stage-sung, var(--stage-sung-base));
+    text-shadow: 0 0 18px color-mix(in srgb, var(--stage-sung, var(--stage-sung-base)) 70%, transparent);
   }
 
   /* Messages sit in the middle of the lyrics area. */
@@ -242,7 +242,7 @@
   .stage .state,
   .stage .credit,
   .stage .plain {
-    color: rgb(255 255 255 / 70%);
+    color: var(--stage-fg-soft);
   }
 
   .waiting {
@@ -250,7 +250,7 @@
     align-items: center;
     gap: 0.35em;
     padding: var(--space-1) var(--space-2);
-    color: #fff;
+    color: var(--stage-fg-strong);
   }
 
   .waiting .dot {

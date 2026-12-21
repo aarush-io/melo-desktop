@@ -116,7 +116,7 @@
     min-height: 0;
     margin-top: var(--space-4);
     padding-top: var(--space-4);
-    border-top: 1px solid var(--border);
+    border-top: var(--border-width) solid var(--border);
   }
 
   h2 {
@@ -125,8 +125,8 @@
     color: var(--text-muted);
     font-size: var(--text-xs);
     font-weight: var(--weight-bold);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: var(--label-tracking);
+    text-transform: var(--label-case);
   }
 
   ul {
@@ -154,7 +154,7 @@
     left: var(--space-2);
     right: var(--space-2);
     height: 2px;
-    border-radius: 1px;
+    border-radius: var(--radius-line);
     background: var(--text-primary);
   }
 

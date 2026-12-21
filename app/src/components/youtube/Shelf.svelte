@@ -165,8 +165,8 @@
   .strapline {
     color: var(--text-muted);
     font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    text-transform: var(--label-case);
+    letter-spacing: var(--label-tracking);
   }
 
   h2 {
@@ -175,7 +175,7 @@
 
   .more {
     padding: var(--space-1) var(--space-3);
-    border: 1px solid var(--border);
+    border: var(--border-width) solid var(--border);
     border-radius: var(--radius-pill);
     background: transparent;
     color: var(--text-secondary);
@@ -203,7 +203,7 @@
   .mood {
     padding: var(--space-3) var(--space-4);
     border: none;
-    border-left: 6px solid var(--mood);
+    border-left: 6px solid var(--mood); /* token-ok: a mood's colour stripe */
     border-radius: var(--radius-md);
     background: var(--surface-2);
     color: var(--text-primary);
