@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Select from "../components/Select.svelte";
+  import type { SettingsGroup } from "../lib/settings-dialog.svelte";
   import StylePreview from "../components/StylePreview.svelte";
   import { t, languages } from "../lib/i18n.svelte";
   import { styles } from "../lib/style";
@@ -49,8 +51,11 @@
     settings,
     onchange,
     onexportlogs,
+    group = "appearance",
   }: {
     settings: Settings;
+    /** Which group of settings to show. */
+    group?: SettingsGroup;
     onchange: (next: Settings) => void;
     /** Saves the logs for a bug report. */
     onexportlogs: () => void;
@@ -101,10 +106,16 @@
     | "offline_mode"
     | "direct_source_stream"
     | "global_hotkeys";
-  type ToggleRow = { key: Toggle; label: string; hint: string };
-  const appearanceToggles: ToggleRow[] = [
-    { key: "colour_from_cover", label: "Colour from the cover", hint: "Tint Melo with the colour of the album art playing" },
-  ];
+  type ToggleRow = { key: Toggle; label: string; hint: string; off?: boolean };
+  // Dot keeps its own single red, so the cover cannot tint it.
+  const appearanceToggles = $derived<ToggleRow[]>([
+    {
+      key: "colour_from_cover",
+      label: "Colour from the cover",
+      hint: "Tint Melo with the colour of the album art playing",
+      off: settings.style === "dot",
+    },
+  ]);
   const playbackToggles: ToggleRow[] = [
     { key: "close_to_tray", label: "Close to tray", hint: "Keep playing when the window is closed" },
     {
@@ -338,11 +349,12 @@
     <label class="card-row">
       <span>
         {t(row.label)}
-        <small>{t(row.hint)}</small>
+        <small>{row.off ? t("Dot keeps its own single red") : t(row.hint)}</small>
       </span>
       <input
         type="checkbox"
         role="switch"
+        disabled={row.off}
         checked={settings[row.key]}
         onchange={(e) => set(row.key, e.currentTarget.checked)}
       />
@@ -350,10 +362,9 @@
   {/each}
 {/snippet}
 
-<section class="settings screen-stack">
-  <header class="screen-head"><h1>{t("Settings")}</h1></header>
-
-  <div>
+<!-- A group with one section already has its name as the dialog's title. -->
+<section class="settings screen-stack" class:solo={["appearance", "shortcuts", "about"].includes(group)}>
+  <div hidden={group !== "appearance"}>
     <h2 class="section-title">{t("Appearance")}</h2>
     <div class="card-group">
       <div class="card-row">
@@ -408,25 +419,22 @@
           </div>
         </div>
       {/if}
-      <label class="card-row">
+      <div class="card-row">
         <span>
           {t("Language")}
           <small>{t("The language of Melo's screens")}</small>
         </span>
-        <select
+        <Select
           value={settings.language ?? ""}
-          onchange={(e) => set("language", e.currentTarget.value || null)}
-        >
-          {#each languages as lang (lang.tag ?? "")}
-            <option value={lang.tag ?? ""}>{lang.tag ? lang.name : t("System")}</option>
-          {/each}
-        </select>
-      </label>
+          options={languages.map((l) => ({ value: l.tag ?? "", label: l.tag ? l.name : t("System") }))}
+          onchange={(v) => set("language", v || null)}
+        />
+      </div>
       {@render toggleRows(appearanceToggles)}
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("YouTube Music")}</h2>
     <div class="card-group">
       {#if youtube.session.signed_in}
@@ -479,7 +487,7 @@
     {#if accountError}<p class="error-box below" role="alert">{accountError}</p>{/if}
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("Spotify")}</h2>
     <div class="card-group">
       {#if spotify.session.signed_in}
@@ -505,7 +513,7 @@
     {#if spotifyError}<p class="error-box below" role="alert">{spotifyError}</p>{/if}
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("Add-ons")}</h2>
     <AddonSettings />
     <div class="card-group below">
@@ -522,6 +530,7 @@
             max="15"
             step="1"
             value={settings.addon_tolerance_secs}
+            style:--fill="{((settings.addon_tolerance_secs - 1) / 14) * 100}%"
             disabled={!settings.direct_source_stream}
             onchange={(e) => set("addon_tolerance_secs", Number(e.currentTarget.value))}
           />
@@ -531,28 +540,25 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "playback"}>
     <h2 class="section-title">{t("Playback")}</h2>
     <div class="card-group">
-      <label class="card-row">
+      <div class="card-row">
         <span>
           {t("Streaming quality")}
           <small>{t(qualityHint)}</small>
         </span>
-        <select
+        <Select
           value={settings.stream_quality}
-          onchange={(e) => set("stream_quality", e.currentTarget.value as StreamQuality)}
-        >
-          {#each qualities as q (q.value)}
-            <option value={q.value}>{t(q.label)}</option>
-          {/each}
-        </select>
-      </label>
+          options={qualities.map((q) => ({ value: q.value, label: t(q.label) }))}
+          onchange={(v) => set("stream_quality", v as StreamQuality)}
+        />
+      </div>
       {@render toggleRows(playbackToggles)}
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "playback"}>
     <h2 class="section-title">{t("Sound")}</h2>
     <div class="card-group">
       <label class="card-row">
@@ -571,6 +577,7 @@
             max="12"
             step="1"
             value={settings.crossfade_secs}
+            style:--fill="{(settings.crossfade_secs / 12) * 100}%"
             aria-valuetext={settings.crossfade_secs === 0 ? t("Off") : t("{count} seconds", { count: settings.crossfade_secs })}
             onchange={(e) => set("crossfade_secs", Number(e.currentTarget.value))}
           />
@@ -593,7 +600,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("Scrobbling")}</h2>
     <div class="card-group">
       <ScrobbleAccounts />
@@ -601,7 +608,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "accounts"}>
     <h2 class="section-title">{t("Melo Together")}</h2>
     <div class="card-group">
       <label class="card-row">
@@ -631,7 +638,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "shortcuts"}>
     <h2 class="section-title">{t("Keyboard shortcuts")}</h2>
     <div class="card-group">
       {#each inAppKeys as k (k.keys)}
@@ -672,7 +679,7 @@
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "storage"}>
     <h2 class="section-title">{t("Backup")}</h2>
     <div class="card-group">
       <div class="card-row">
@@ -694,14 +701,14 @@
     {#if backupError}<p class="error-box below" role="alert">{backupError}</p>{/if}
   </div>
 
-  <div>
+  <div hidden={group !== "storage"}>
     <h2 class="section-title">{t("Sharing and updates")}</h2>
     <div class="card-group">
       {@render toggleRows(privacyToggles)}
     </div>
   </div>
 
-  <div>
+  <div hidden={group !== "about"}>
     <h2 class="section-title">{t("About")}</h2>
     <div class="card-group">
       {#if info}
@@ -839,6 +846,10 @@
     color: var(--danger);
   }
 
+  .solo .section-title {
+    display: none;
+  }
+
   .settings {
     max-width: 720px;
   }
@@ -880,7 +891,6 @@
 
   .slider input {
     width: 180px;
-    accent-color: var(--accent);
   }
 
   .slider .value {
@@ -903,22 +913,25 @@
     font-size: var(--text-sm);
   }
 
+  /* The label on top and the cards under it, so any number of styles fit in a row. */
   .style-row {
-    align-items: flex-start;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
   }
 
   .style-cards {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
 
   .style-card {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    width: 168px;
+    width: 150px;
     padding: var(--space-2);
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-lg);

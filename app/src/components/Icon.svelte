@@ -66,7 +66,7 @@
   aria-hidden="true"
   fill={fill ? "currentColor" : "none"}
   stroke={fill ? "none" : "currentColor"}
-  stroke-width="1.8"
+  style:stroke-width="var(--icon-stroke)"
   stroke-linecap="round"
   stroke-linejoin="round"
 >

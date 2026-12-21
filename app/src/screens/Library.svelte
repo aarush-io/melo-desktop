@@ -301,6 +301,7 @@
     font-size: var(--text-xs);
     font-weight: var(--weight-bold);
     text-transform: var(--label-case);
+    font-family: var(--font-label);
     letter-spacing: 0.04em;
   }
 

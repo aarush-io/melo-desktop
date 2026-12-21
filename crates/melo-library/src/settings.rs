@@ -202,4 +202,13 @@ mod tests {
         assert_eq!(s.style, melo_models::Style::Melo);
         assert!(!s.glass_frosted);
     }
+
+    #[test]
+    fn the_dot_style_is_stored_by_name() {
+        let db = Database::open_in_memory().unwrap();
+        put(&db, "style", "\"dot\"");
+        assert_eq!(db.settings().unwrap().style, melo_models::Style::Dot);
+        let json = serde_json::to_value(db.settings().unwrap()).unwrap();
+        assert_eq!(json["style"], "dot");
+    }
 }

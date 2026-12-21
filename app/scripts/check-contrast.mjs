@@ -41,6 +41,9 @@ function varsFor(theme, surface) {
     if (!styled) {
       if (!themed && root) Object.assign(out, r.vars);
       else if (themed && (s.includes(`[data-theme="${theme}"]`) || (root && theme === "light"))) Object.assign(out, r.vars);
+    } else if (surface === "dot" && s.includes('[data-style="dot"]')) {
+      if (themed && !s.includes(`[data-theme="${theme}"]`)) continue;
+      Object.assign(out, r.vars);
     } else if (glass && s.includes('[data-style="liquid_glass"]')) {
       if (themed && !s.includes(`[data-theme="${theme}"]`)) continue;
       if (s.includes("[data-glass=") && !s.includes(`[data-glass="${variant}"]`)) continue;
@@ -127,6 +130,7 @@ for (const theme of ["light", "dark", "black"]) {
   }
   const surface = over(parseColour(vars["--surface-1"], vars), bg);
   check(failures, "--on-accent on --accent", vars["--on-accent"], parseColour(vars["--accent"], vars), 4.5, vars, theme, "solid", failures);
+  check(failures, "--on-accent on --accent-strong (button hover)", vars["--on-accent"], parseColour(vars["--accent-strong"], vars), 4.5, vars, theme, "solid", failures);
   check(failures, "--accent on --bg", "--accent", bg, 3, vars, theme, "solid", failures);
   check(failures, "--danger on --surface-1", "--danger", surface, 3, vars, theme, "solid", failures);
 
@@ -139,6 +143,29 @@ for (const theme of ["light", "dark", "black"]) {
     }
     // Lines not yet sung are meant to be dim; they only need to be visible.
     check(failures, "--stage-line-idle on --stage-bg", "--stage-line-idle", stage, 3, vars, "any", "stage", failures);
+  }
+
+  // Dot is solid like Melo, with its own colours: the same pairs must hold.
+  {
+    const dv = varsFor(theme, "dot");
+    const dbg = parseColour(dv["--bg"], dv);
+    for (const g of ["--bg", "--surface-1", "--surface-2", "--surface-3"]) {
+      const ground = over(parseColour(dv[g], dv), dbg);
+      for (const t of ["--text-primary", "--text-secondary", "--text-muted"]) {
+        check(failures, `Dot ${t} on ${g}`, t, ground, 4.5, dv, theme, "dot", failures);
+      }
+    }
+    const dsurface = over(parseColour(dv["--surface-1"], dv), dbg);
+    check(failures, "Dot --on-accent on --accent", dv["--on-accent"], parseColour(dv["--accent"], dv), 4.5, dv, theme, "dot", failures);
+    check(failures, "Dot --on-accent on --accent-strong (button hover)", dv["--on-accent"], parseColour(dv["--accent-strong"], dv), 4.5, dv, theme, "dot", failures);
+    check(failures, "Dot --accent on --bg", "--accent", dbg, 3, dv, theme, "dot", failures);
+    check(failures, "Dot --accent on --surface-1", "--accent", dsurface, 3, dv, theme, "dot", failures);
+    check(failures, "Dot --danger on --surface-1", "--danger", dsurface, 3, dv, theme, "dot", failures);
+    const dstage = parseColour(dv["--stage-bg"], dv);
+    for (const t of ["--stage-fg", "--stage-fg-strong", "--stage-fg-soft", "--stage-fg-dim", "--stage-fg-faint", "--stage-line-soon"]) {
+      check(failures, `Dot ${t} on --stage-bg`, t, dstage, 4.5, dv, theme, "dot-stage", failures);
+    }
+    check(failures, "Dot --stage-line-idle on --stage-bg", "--stage-line-idle", dstage, 3, dv, theme, "dot-stage", failures);
   }
 
   for (const surf of ["glass", "frost"]) {

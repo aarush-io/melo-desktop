@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
+  import Select from "../Select.svelte";
   // The listener's add-ons: add one by its address, turn each on or off, pick its quality,
   // and set the order they're asked in.
   import Icon from "../Icon.svelte";
@@ -50,15 +51,12 @@
       </span>
       <span class="controls">
         {#if addon.quality_options.length > 0}
-          <select
-            aria-label={t("Quality from {name}", { name: addon.name })}
+          <Select
+            label={t("Quality from {name}", { name: addon.name })}
             value={addon.picked_quality ?? addon.quality_options[0]!.value}
-            onchange={(e) => act(addonSetQuality(addon.id, e.currentTarget.value))}
-          >
-            {#each addon.quality_options as q (q.value)}
-              <option value={q.value}>{q.label}</option>
-            {/each}
-          </select>
+            options={addon.quality_options.map((q) => ({ value: q.value, label: q.label }))}
+            onchange={(v) => act(addonSetQuality(addon.id, v))}
+          />
         {/if}
         <button
           class="icon-button"

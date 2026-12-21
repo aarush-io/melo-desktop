@@ -78,7 +78,7 @@ export const defaultHotkeys: Hotkeys = {
 };
 
 /** The personality of the interface; the theme is only its brightness. */
-export type Style = "melo" | "liquid_glass";
+export type Style = "melo" | "liquid_glass" | "dot";
 
 export interface AppInfo {
   version: string;

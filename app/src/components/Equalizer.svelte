@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
+  import Select from "./Select.svelte";
   import { decibels, eqBands, eqLimit, eqPresets, presetPreamp } from "../lib/sound";
   import type { Settings } from "../lib/types";
 
@@ -38,16 +39,15 @@
 
 <div class="card-row">
   <span id="eq-preset-label">{t("Preset")}</span>
-  <select
-    aria-labelledby="eq-preset-label"
+  <Select
+    labelledby="eq-preset-label"
     value={settings.eq_preset}
-    onchange={(e) => pick(e.currentTarget.value)}
-  >
-    {#each eqPresets as p (p.id)}
-      <option value={p.id}>{t(p.label)}</option>
-    {/each}
-    {#if settings.eq_preset === "custom"}<option value="custom">{t("Custom")}</option>{/if}
-  </select>
+    options={[
+      ...eqPresets.map((p) => ({ value: p.id, label: t(p.label) })),
+      ...(settings.eq_preset === "custom" ? [{ value: "custom", label: t("Custom") }] : []),
+    ]}
+    onchange={pick}
+  />
 </div>
 <div class="card-row bands">
   <label class="band preamp">
@@ -112,7 +112,6 @@
     width: 24px;
     height: 140px;
     margin: 0;
-    accent-color: var(--accent);
     cursor: pointer;
   }
 

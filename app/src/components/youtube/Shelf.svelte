@@ -166,6 +166,7 @@
     color: var(--text-muted);
     font-size: var(--text-sm);
     text-transform: var(--label-case);
+    font-family: var(--font-label);
     letter-spacing: var(--label-tracking);
   }
 

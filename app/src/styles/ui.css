@@ -6,10 +6,23 @@ button.secondary {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
-  border: none;
+  border: var(--button-border) solid transparent;
   border-radius: var(--radius-pill);
+  font-family: var(--button-font);
+  font-size: var(--button-size);
   font-weight: var(--weight-medium);
+  letter-spacing: var(--button-tracking);
+  text-transform: var(--button-case);
+  box-shadow: var(--rim);
   cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+button.primary:active:not(:disabled),
+button.secondary:active:not(:disabled) {
+  transform: var(--button-press);
 }
 
 button.primary {
@@ -22,12 +35,13 @@ button.primary:hover:not(:disabled) {
 }
 
 button.secondary {
-  background: var(--surface-2);
+  background: var(--button-secondary-bg);
+  border-color: var(--button-secondary-border);
   color: var(--text-primary);
 }
 
 button.secondary:hover:not(:disabled) {
-  background: var(--surface-3);
+  background: var(--button-secondary-bg-hover);
 }
 
 button.primary:disabled,
@@ -37,23 +51,55 @@ button.secondary:disabled {
 }
 
 .tab-strip {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   padding: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
+  border: var(--border-width) solid var(--seg-border);
+  border-radius: var(--seg-radius);
+  background: var(--seg-bg);
   align-self: flex-start;
 }
 
+/* The highlight: one shape that slides under the picked choice (lib/slide.ts measures it). */
+.tab-strip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--ind-w, 0px);
+  height: var(--ind-h, 0px);
+  border-radius: calc(var(--seg-radius) - 3px);
+  background: var(--seg-ind-bg);
+  box-shadow: var(--seg-ind-shadow);
+  /* The strip has a 3px padding and a border; offsets are measured inside the border box. */
+  transform: translate(var(--ind-x, 0px), var(--ind-y, 0px));
+  opacity: var(--ind-on, 1);
+  pointer-events: none;
+}
+
+.tab-strip.glides::before {
+  transition:
+    transform var(--seg-glide),
+    width var(--seg-glide),
+    height var(--seg-glide);
+}
+
 .tab-strip button {
+  position: relative;
   padding: var(--space-1) var(--space-4);
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: calc(var(--seg-radius) - 3px);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--seg-fg);
+  font-family: var(--seg-font);
   font-weight: var(--weight-medium);
+  letter-spacing: var(--seg-tracking);
+  text-transform: var(--seg-case);
+  white-space: nowrap;
   cursor: pointer;
+  transition: color var(--duration-normal) var(--ease-standard);
 }
 
 /* A choice inside a settings row keeps to one line, so longer translations push the
@@ -63,14 +109,15 @@ button.secondary:disabled {
   flex-shrink: 0;
 }
 
-.tab-strip button {
-  white-space: nowrap;
+.tab-strip button.selected,
+.tab-strip button[aria-checked="true"],
+.tab-strip button[aria-selected="true"] {
+  color: var(--seg-fg-on);
 }
 
-.tab-strip button.selected {
-  background: var(--surface-1);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-1), var(--rim);
+/* Until the highlight is measured, the picked choice draws its own. */
+.tab-strip:not(.glides) button.selected {
+  background: var(--seg-ind-bg);
 }
 
 .back-button {
@@ -150,6 +197,7 @@ button.secondary:disabled {
 
 .screen-head h1 {
   flex: 1;
+  font-family: var(--font-display);
   font-size: var(--text-2xl);
 }
 
@@ -158,6 +206,7 @@ button.secondary:disabled {
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
   text-transform: var(--label-case);
+  font-family: var(--font-label);
   letter-spacing: var(--label-tracking);
   margin: var(--space-5) 0 var(--space-2);
 }
@@ -177,6 +226,7 @@ button.secondary:disabled {
 }
 
 .detail-info h1 {
+  font-family: var(--font-display);
   font-size: var(--text-2xl);
 }
 
@@ -188,6 +238,7 @@ button.secondary:disabled {
   color: var(--text-muted);
   font-size: var(--text-sm);
   text-transform: var(--label-case);
+  font-family: var(--font-label);
   letter-spacing: var(--label-tracking);
 }
 
@@ -229,6 +280,7 @@ button.secondary:disabled {
 
 .empty-state h2 {
   color: var(--text-primary);
+  font-family: var(--font-display);
   font-size: var(--text-xl);
 }
 
@@ -318,17 +370,131 @@ input[type="email"],
 input[type="password"],
 input[type="search"],
 input[type="url"],
-input[type="number"] {
-  background: var(--surface-2);
+input[type="number"],
+textarea {
+  background: var(--input-bg);
   border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: var(--space-1) var(--space-2);
+  border-radius: var(--input-radius);
+  padding: var(--space-1) var(--space-3);
+  font-family: var(--input-font);
+  box-shadow: var(--rim);
+  caret-color: var(--accent);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+input[type="text"]:hover,
+input[type="email"]:hover,
+input[type="password"]:hover,
+input[type="search"]:hover,
+input[type="url"]:hover,
+input[type="number"]:hover,
+textarea:hover {
+  border-color: var(--text-muted);
+}
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="search"]:focus,
+input[type="url"]:focus,
+input[type="number"]:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--input-focus);
+  box-shadow: var(--input-glow);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* The open list of a dropdown is drawn by the system: give it solid colours of the
+   style, or it comes out white with white words on a dark theme. */
+select {
+  color: var(--text-primary);
+}
+
+select option,
+select optgroup {
+  background-color: var(--surface-solid);
+  color: var(--text-primary);
+}
+
+select option:checked {
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Every checkbox is an on/off switch that slides. */
 input[type="checkbox"] {
-  accent-color: var(--accent);
-  width: 18px;
-  height: 18px;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  margin: 0;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--switch-radius);
+  background: var(--surface-3);
+  box-shadow: var(--rim);
+  cursor: pointer;
+  transition:
+    background var(--duration-normal) var(--ease-standard),
+    border-color var(--duration-normal) var(--ease-standard);
+}
+
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: calc(var(--switch-h) - 10px);
+  height: calc(var(--switch-h) - 10px);
+  border-radius: var(--switch-thumb-radius);
+  background: var(--text-secondary);
+  transform: translateY(-50%);
+  transition:
+    transform var(--duration-normal) var(--switch-ease),
+    background var(--duration-normal) var(--ease-standard),
+    width var(--duration-fast) var(--ease-standard);
+}
+
+input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input[type="checkbox"]:checked::after {
+  background: var(--on-accent);
+  transform: translate(calc(var(--switch-w) - var(--switch-h) + 2px), -50%);
+}
+
+/* Pressing stretches the thumb a little, as on a phone. */
+input[type="checkbox"]:active:not(:disabled)::after {
+  width: calc(var(--switch-h) - 4px);
+}
+
+input[type="checkbox"]:checked:active:not(:disabled)::after {
+  transform: translate(calc(var(--switch-w) - var(--switch-h) - 4px), -50%);
+}
+
+input[type="checkbox"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"]::after {
+    transition: none;
+  }
 }
 
 /* ---------------------------------------------------------------------------------------
@@ -451,9 +617,138 @@ input[type="checkbox"] {
   font-size: var(--text-xs);
 }
 
-/* Thin scrollbars that take their colour from the theme, so they don't show as bright
-   bars over Glass. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+/* Scrollbars: slim, with the theme's colours so they don't show as bright bars over Glass,
+   and a shape each style can change. */
+::-webkit-scrollbar {
+  width: var(--scroll-w);
+  height: var(--scroll-w);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: var(--scroll-gap) solid transparent;
+  border-radius: var(--scroll-radius);
+  background: var(--scroll-thumb);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
+/* The tip that shows after pointing at something for a moment (lib/tooltip.ts). */
+.tooltip {
+  position: fixed;
+  z-index: 300;
+  max-width: 280px;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--tip-radius);
+  background: var(--tip-bg);
+  backdrop-filter: var(--float-blur);
+  box-shadow: var(--shadow-menu), var(--rim);
+  color: var(--tip-fg);
+  font-family: var(--tip-font);
+  font-size: var(--text-xs);
+  letter-spacing: var(--button-tracking);
+  text-transform: var(--tip-case);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.tooltip.on {
+  opacity: 1;
+  transform: none;
+}
+
+/* A cover pointed at, or inside something that is, takes the style's hover filter. */
+.cover:hover img,
+:is(button, a, li, [role="button"]):hover .cover img,
+:is(button, a, li, [role="button"]):focus-visible .cover img {
+  filter: var(--cover-filter-hover);
+}
+
+/* ---------------------------------------------------------------------------------------
+ * Sliders. A row sets --fill (a percentage) to colour the part before the thumb; the
+ * player bar's seek and volume sit on top of this with their own, thinner look.
+ */
+
+input[type="range"] {
+  appearance: none;
+  block-size: max(var(--slider-thumb-h), var(--slider-track));
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  block-size: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    to right,
+    var(--slider-fill) var(--fill, 0%),
+    var(--slider-track-bg) var(--fill, 0%)
+  );
+}
+
+input[type="range"]::-moz-range-track {
+  block-size: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-bg);
+}
+
+input[type="range"]::-moz-range-progress {
+  block-size: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--slider-thumb-w);
+  block-size: var(--slider-thumb-h);
+  margin-block-start: calc((var(--slider-track) - var(--slider-thumb-h)) / 2);
+  border: none;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-bg);
+  box-shadow: var(--slider-thumb-shadow);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+input[type="range"]::-moz-range-thumb {
+  inline-size: var(--slider-thumb-w);
+  block-size: var(--slider-thumb-h);
+  border: none;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-bg);
+  box-shadow: var(--slider-thumb-shadow);
+}
+
+input[type="range"]:active:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

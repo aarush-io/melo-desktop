@@ -17,6 +17,7 @@ export interface StyleInfo {
 export const styles: StyleInfo[] = [
   { id: "melo", label: "Melo", hint: "Calm and clean" },
   { id: "liquid_glass", label: "Liquid Glass", hint: "See-through, lit by the cover" },
+  { id: "dot", label: "Dot", hint: "Dot-matrix, one red" },
 ];
 
 const KEY = "melo.look";

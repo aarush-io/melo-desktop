@@ -28,6 +28,8 @@ pub enum Style {
     Melo,
     /// Liquid Glass: see-through bars and cards over the playing song's cover.
     LiquidGlass,
+    /// Dot: monochrome and technical, dot-matrix touches and one red.
+    Dot,
 }
 
 /// Preferred streaming quality.

@@ -402,26 +402,38 @@
   input[type="range"] {
     flex: 1;
     appearance: none;
-    height: 4px;
+    height: var(--bar-height);
     border-radius: var(--radius-pill);
-    background: linear-gradient(
-      to right,
-      var(--text-secondary) var(--fill),
-      var(--surface-3) var(--fill)
-    );
+    background: linear-gradient(to right, var(--bar-fill) var(--fill), var(--surface-3) var(--fill));
+    /* A style can cut the bar into dots. */
+    -webkit-mask: var(--bar-mask);
+    mask: var(--bar-mask);
     cursor: pointer;
   }
 
+  /* The bar itself is the track here, so the shared track and fill are switched off. */
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: var(--bar-height);
+    background: transparent;
+  }
+
+  input[type="range"]::-moz-range-track,
+  input[type="range"]::-moz-range-progress {
+    background: transparent;
+  }
+
   input[type="range"]:hover:not(:disabled) {
-    background: linear-gradient(to right, var(--accent) var(--fill), var(--surface-3) var(--fill));
+    background: linear-gradient(to right, var(--bar-fill-hover) var(--fill), var(--surface-3) var(--fill));
   }
 
   input[type="range"]::-webkit-slider-thumb {
     appearance: none;
-    width: 12px;
-    height: 12px;
+    width: var(--bar-thumb);
+    height: var(--bar-thumb);
+    margin-top: calc((var(--bar-height) - var(--bar-thumb)) / 2);
     border-radius: 50%;
     background: var(--text-primary);
+    box-shadow: none;
     opacity: 0;
   }
 
@@ -431,8 +443,8 @@
   }
 
   input[type="range"]::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    width: var(--bar-thumb);
+    height: var(--bar-thumb);
     border: none;
     border-radius: 50%;
     background: var(--text-primary);
