@@ -510,7 +510,7 @@
   {/if}
 
   {#if stage}
-    <NowPlaying onclose={() => (stage = false)} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
+    <NowPlaying scene={settings.scene} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => (stage = false)} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
   {/if}
 
     <div class="notices" aria-live="polite">

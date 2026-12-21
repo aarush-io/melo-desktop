@@ -42,6 +42,7 @@
     BetaStatus,
     Settings,
     StreamQuality,
+    Scene,
     Theme,
     UpdateChannel,
     UpdateState,
@@ -70,6 +71,12 @@
     beta = await betaStatus().catch(() => null);
   });
 
+  const scenes: { value: Scene; label: string }[] = [
+    { value: "classic", label: "Classic" },
+    { value: "vinyl", label: "Vinyl" },
+    { value: "cassette", label: "Cassette" },
+    { value: "dot", label: "Dots" },
+  ];
   const themes: { value: Theme; label: string }[] = [
     { value: "system", label: "System" },
     { value: "light", label: "Light" },
@@ -420,6 +427,22 @@
               aria-checked={settings.theme === theme.value}
               class:selected={settings.theme === theme.value}
               onclick={() => set("theme", theme.value)}>{t(theme.label)}</button
+            >
+          {/each}
+        </div>
+      </div>
+      <div class="card-row">
+        <span id="scene-label">
+          {t("Song view")}
+          <small>{t("What the full-screen song shows")}</small>
+        </span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="scene-label">
+          {#each scenes as scene (scene.value)}
+            <button
+              role="radio"
+              aria-checked={settings.scene === scene.value}
+              class:selected={settings.scene === scene.value}
+              onclick={() => set("scene", scene.value)}>{t(scene.label)}</button
             >
           {/each}
         </div>

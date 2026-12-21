@@ -186,6 +186,18 @@
   --stage-chip-hover: rgb(255 255 255 / 20%);
   --stage-tint-fallback: #2a2a2e;
   --stage-sung-base: #8fe3bc;
+  /* The song-view scenes (vinyl, cassette, dot display). A theme pack may restyle these. */
+  --scene-platter: #17171a;
+  --scene-groove: rgb(255 255 255 / 7%);
+  --scene-label-ring: var(--stage-sung-base);
+  --scene-arm: #c9ccd1;
+  --scene-arm-shadow: rgb(0 0 0 / 40%);
+  --scene-reel: #2a2a30;
+  --scene-tape: #4b3728;
+  --scene-window: rgb(255 255 255 / 9%);
+  --scene-dot-on: var(--stage-fg);
+  --scene-dot-off: rgb(255 255 255 / 10%);
+  --scene-glow: var(--tint, var(--stage-tint-fallback));
   /* How much of the cover's colour tints the song view, and its sung words. */
   --stage-tint-mix: 55%;
   --stage-sung-tint: 35%;
