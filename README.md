@@ -102,7 +102,7 @@ CI runs them on Windows, macOS and Linux and checks every crate's licence with `
 ### Looking at the UI
 
 `npm run dev` in `app/` serves the UI in a browser. Add `?demo` to the address
-(`http://localhost:1420/?demo&theme=dark&surface=glass&view=now`) for a made-up library, a song
+(`http://localhost:1420/?demo&theme=dark&style=glass&view=now`) for a made-up library, a song
 playing, a queue and lyrics, so every screen has something to show. `http://localhost:1420/gallery.html`
 shows every style, mode and screen side by side. `npm run check` also fails when a component
 writes a colour, corner, shadow or outline straight into its CSS instead of using a token from

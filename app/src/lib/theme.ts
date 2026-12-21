@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import type { Theme } from "./types";
+import { applyStyle, lastLook, remember } from "./style";
+import type { Style, Theme } from "./types";
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let current: Theme = "system";
@@ -28,6 +29,7 @@ export function onThemeChange(fn: () => void): () => void {
 export function applyTheme(theme: Theme): void {
   current = theme;
   document.documentElement.dataset.theme = resolve(theme);
+  remember({ theme });
   syncTitleBar(theme);
   listeners.forEach((fn) => fn());
 }
@@ -42,3 +44,19 @@ function syncTitleBar(theme: Theme): void {
 }
 
 darkQuery.addEventListener("change", () => applyTheme(current));
+
+/**
+ * Dresses the window in the last run's theme and style before the first paint, so it does not
+ * open in one look and then flip to another once the settings have loaded. The mini-player is
+ * always plain: it has no cover behind it for Liquid Glass to show.
+ */
+export function applyLastLook(mini: boolean): void {
+  const last = lastLook();
+  const theme = (["system", "light", "dark", "black"] as Theme[]).find((t) => t === last.theme) ?? "system";
+  current = theme;
+  document.documentElement.dataset.theme = resolve(theme);
+  const style: Style = mini ? "melo" : (last.style ?? "melo");
+  // Not kept: this only puts back what was kept, and the mini-player must not overwrite the
+  // main window's choice with its own plain look.
+  applyStyle(style, last.frosted ?? false, false);
+}

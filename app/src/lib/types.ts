@@ -45,7 +45,9 @@ export interface Settings {
   /** Play only what is downloaded and send nothing over the network. */
   offline_mode: boolean;
   /** How bars, panels and cards are drawn. Glass and frost show the cover through them. */
-  surface_style: SurfaceStyle;
+  style: Style;
+  /** Liquid Glass only: thick and milky instead of thin and clear. */
+  glass_frosted: boolean;
   /** Play YouTube Music and Spotify songs from an add-on that holds the same recording. */
   direct_source_stream: boolean;
   /** How far an add-on copy's length may differ from the song's, in seconds (1 to 15). */
@@ -75,7 +77,8 @@ export const defaultHotkeys: Hotkeys = {
   mini_player: "CmdOrCtrl+Alt+KeyM",
 };
 
-export type SurfaceStyle = "solid" | "glass" | "frost";
+/** The personality of the interface; the theme is only its brightness. */
+export type Style = "melo" | "liquid_glass";
 
 export interface AppInfo {
   version: string;
@@ -111,7 +114,8 @@ export const defaultSettings: Settings = {
   scrobble_now_playing: true,
   scrobble_primary_artist_only: false,
   offline_mode: false,
-  surface_style: "solid",
+  style: "melo",
+  glass_frosted: false,
   direct_source_stream: false,
   addon_tolerance_secs: 5,
   global_hotkeys: true,

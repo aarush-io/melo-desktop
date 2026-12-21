@@ -3,7 +3,7 @@
 // It gives every screen something to show: covers, a song playing, a queue, lyrics and pins.
 // Nothing here is used inside the real app.
 //
-// Other options on the address: `theme=light|dark|black`, `surface=solid|glass|frost`, and
+// Other options on the address: `theme=light|dark|black`, `style=melo|glass|frost` (glass and frost are the two kinds of Liquid Glass), and
 // `view=` to open a screen (see demoView). `/gallery.html` shows them all side by side.
 
 import { isTauri } from "@tauri-apps/api/core";
@@ -23,12 +23,12 @@ export function demoSettings(base: Settings): Settings {
   if (!demo) return base;
   const q = new URLSearchParams(location.search);
   const theme = q.get("theme");
-  const surface = q.get("surface");
+  const style = q.get("style");
   return {
     ...base,
     theme: theme === "light" || theme === "dark" || theme === "black" ? theme : base.theme,
-    surface_style:
-      surface === "glass" || surface === "frost" || surface === "solid" ? surface : base.surface_style,
+    style: style === "glass" || style === "frost" ? "liquid_glass" : style === "melo" ? "melo" : base.style,
+    glass_frosted: style === "frost" ? true : style === "glass" ? false : base.glass_frosted,
   };
 }
 

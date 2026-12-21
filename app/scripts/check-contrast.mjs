@@ -17,26 +17,23 @@ for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
   rules.push({ selector: m[1].trim().replace(/\s+/g, " "), vars });
 }
 
+// The variables a theme has in a style. "solid" is Melo's own style; "glass" and "frost" are
+// Liquid Glass, clear and frosted.
 function varsFor(theme, surface) {
   const out = {};
+  const glass = surface === "glass" || surface === "frost";
+  const variant = surface === "frost" ? "frosted" : "clear";
   for (const r of rules) {
     const s = r.selector;
+    const styled = s.includes("[data-style=");
     const themed = s.includes("[data-theme=");
-    const surfaced = s.includes("[data-surface=");
-    const hasTheme = s.includes(`[data-theme="${theme}"]`);
-    const hasSurface = s.includes(`[data-surface="${surface}"]`) || s.includes(`data-surface="glass"], [data-surface="frost"]`) && surface !== "solid";
     const root = /(^|,\s*):root\b/.test(s);
-    if (!themed && !surfaced && root) Object.assign(out, r.vars);
-    else if (themed && !surfaced && (hasTheme || (root && theme === "light"))) Object.assign(out, r.vars);
-  }
-  if (surface !== "solid") {
-    for (const r of rules) {
-      const s = r.selector;
-      const themed = s.includes("[data-theme=");
-      if (!s.includes("[data-surface=")) continue;
-      const matchesSurface = s.includes(`[data-surface="${surface}"]`) || s.includes(`[data-surface="glass"], [data-surface="frost"]`);
-      if (!matchesSurface) continue;
+    if (!styled) {
+      if (!themed && root) Object.assign(out, r.vars);
+      else if (themed && (s.includes(`[data-theme="${theme}"]`) || (root && theme === "light"))) Object.assign(out, r.vars);
+    } else if (glass && s.includes('[data-style="liquid_glass"]')) {
       if (themed && !s.includes(`[data-theme="${theme}"]`)) continue;
+      if (s.includes("[data-glass=") && !s.includes(`[data-glass="${variant}"]`)) continue;
       Object.assign(out, r.vars);
     }
   }
