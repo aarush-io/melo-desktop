@@ -20,6 +20,33 @@ pub enum Theme {
     Black,
 }
 
+/// Where lyric lines sit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LyricsAlign {
+    #[default]
+    Left,
+    Center,
+}
+
+/// How lyrics look in one place: the side panel or the song view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LyricsLook {
+    /// Text size, in percent of the usual size (70 to 160).
+    pub size: u8,
+    pub align: LyricsAlign,
+}
+
+impl Default for LyricsLook {
+    fn default() -> Self {
+        Self {
+            size: 100,
+            align: LyricsAlign::Left,
+        }
+    }
+}
+
 /// How much the interface moves.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -189,6 +216,10 @@ pub struct Settings {
     pub font: String,
     /// What sits behind the full-screen song view.
     pub backdrop: Backdrop,
+    /// Lyrics in the side panel.
+    pub lyrics_panel: LyricsLook,
+    /// Lyrics in the song view.
+    pub lyrics_stage: LyricsLook,
     /// Keep loudness even between tracks.
     pub normalize_volume: bool,
     pub stream_quality: StreamQuality,
@@ -256,6 +287,8 @@ impl Default for Settings {
             recent_colours: Vec::new(),
             font: String::new(),
             backdrop: Backdrop::Glow,
+            lyrics_panel: LyricsLook::default(),
+            lyrics_stage: LyricsLook::default(),
             normalize_volume: true,
             stream_quality: StreamQuality::High,
             close_to_tray: false,

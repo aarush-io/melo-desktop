@@ -165,22 +165,26 @@ export const demoPlayerState: PlayerState = {
 
 export const demoQueue: QueueView = { tracks: demoTracks, index: nowIndex };
 
-const lines = [
-  "Open the windows, let the evening in",
-  "Paper lanterns floating on the wind",
-  "Every little light is a place we've been",
-  "Hold the quiet till the song begins",
-  "Slow the room down, let it breathe",
-  "Colours in the dark where we used to meet",
-  "Take the long way home, the long way home",
-  "Nothing here is hurrying, nothing here is gone",
-  "Sing it once more for the lanterns",
-  "Sing it once more for the road",
+// Two verses with an instrumental gap between them, two singers and a background vocal, so
+// the demo shows each way lyrics can be laid out.
+const timed: [number, string][] = [
+  [8_000, "Open the windows, let the evening in"],
+  [12_500, "Paper lanterns floating on the wind (on the wind)"],
+  [17_000, "Every little light is a place we've been"],
+  [21_500, "Hold the quiet till the song begins"],
+  [26_000, ""],
+  [38_000, "v1: Slow the room down, let it breathe"],
+  [42_500, "v2: Colours in the dark where we used to meet"],
+  [47_000, "v1: Take the long way home (the long way home)"],
+  [51_500, "v2: Nothing here is hurrying, nothing here is gone"],
+  [56_000, "Sing it once more for the lanterns"],
+  [60_500, "Sing it once more for the road"],
 ];
+const lines = timed.map(([, text]) => text.replace(/^v\d: /, "")).filter((l) => l !== "");
 
 export const demoLyrics: Lyrics = {
   source: "lrclib",
-  synced: lines.map((text, i) => ({ start_ms: 8_000 + i * 8_000, text })),
+  synced: timed.map(([start_ms, text]) => ({ start_ms, text })),
   plain: lines.join("\n"),
   instrumental: false,
   credit: null,

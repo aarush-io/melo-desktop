@@ -8,6 +8,7 @@ import {
   type BetaStatus,
   type CrashInfo,
   type Lyrics,
+  type LyricsCandidate,
   type MeloLink,
   type Pin,
   type PinItem,
@@ -204,7 +205,51 @@ export const player = {
 // Lyrics and covers
 
 export async function lyrics(track: Track): Promise<Lyrics | null> {
-  return isTauri() ? invoke<Lyrics | null>("lyrics", { track }) : demo ? demoLyrics : null;
+  if (isTauri()) return invoke<Lyrics | null>("lyrics", { track });
+  const chosen = demoChoices.get(demoKey(track));
+  return chosen !== undefined ? chosen : demo ? demoLyrics : null;
+}
+
+/** Every set of lyrics that may be this song's; other names search under those instead. */
+export async function lyricsCandidates(track: Track, title?: string, artist?: string): Promise<LyricsCandidate[]> {
+  if (isTauri()) return invoke<LyricsCandidate[]>("lyrics_candidates", { track, title: title ?? null, artist: artist ?? null });
+  if (!demo) return [];
+  const plain = { ...demoLyrics, synced: [], credit: null };
+  return [
+    { id: "demo:1", title: track.title, artist: track.artist, album: track.album, duration_ms: track.duration_ms, lyrics: demoLyrics },
+    { id: "demo:2", title: `${track.title} (Live)`, artist: track.artist, album: null, duration_ms: track.duration_ms + 21_000, lyrics: demoLyrics },
+    { id: "demo:3", title: track.title, artist: track.artist, album: null, duration_ms: 0, lyrics: plain },
+  ];
+}
+
+const demoChoices = new Map<string, Lyrics | null>();
+const demoOffsets = new Map<string, number>();
+const demoKey = (t: Track) => t.video_id ?? String(t.id);
+
+/** Keeps these lyrics for the song from now on; `null` goes back to finding them. */
+export async function chooseLyrics(track: Track, lyrics: Lyrics | null): Promise<void> {
+  if (isTauri()) return invoke("choose_lyrics", { track, lyrics });
+  demoChoices.set(demoKey(track), lyrics);
+}
+
+/** Lyrics from the text of a file the listener picked (LRC or plain). */
+export async function lyricsFromText(text: string): Promise<Lyrics> {
+  if (isTauri()) return invoke<Lyrics>("lyrics_from_text", { text });
+  const synced = [...text.matchAll(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/gm)].map((m) => ({
+    start_ms: Math.round((Number(m[1]) * 60 + Number(m[2])) * 1000),
+    text: (m[3] ?? "").trim(),
+  }));
+  return { source: "file", synced, plain: text, instrumental: false, credit: "From a file you picked" };
+}
+
+/** How far the listener moved this song's lyrics, in ms; positive shows them later. */
+export async function lyricsOffset(track: Track): Promise<number> {
+  return isTauri() ? invoke<number>("lyrics_offset", { track }) : (demoOffsets.get(demoKey(track)) ?? 0);
+}
+
+export async function setLyricsOffset(track: Track, ms: number): Promise<void> {
+  if (isTauri()) return invoke("set_lyrics_offset", { track, ms });
+  demoOffsets.set(demoKey(track), ms);
 }
 
 /** A cover on the web, fetched by the app so its colours can be read; `null` if it cannot be. */

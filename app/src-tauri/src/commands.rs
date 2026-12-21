@@ -423,6 +423,58 @@ pub async fn lyrics(app: AppHandle, track: Track) -> CommandResult<Option<Lyrics
         .map_err(|_| CommandError::Stopped)
 }
 
+/// Every set of lyrics that may be this song's, to pick from by hand. `title` and `artist`
+/// search under other names; empty or missing, the song's own.
+#[tauri::command]
+pub async fn lyrics_candidates(
+    app: AppHandle,
+    track: Track,
+    title: Option<String>,
+    artist: Option<String>,
+) -> CommandResult<Vec<melo_models::LyricsCandidate>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::lyrics::candidates(&app, &track, title.as_deref(), artist.as_deref())
+            .map_err(CommandError::Message)
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?
+}
+
+/// Keeps these lyrics for the song from now on; `null` goes back to finding them.
+#[tauri::command]
+pub async fn choose_lyrics(
+    app: AppHandle,
+    track: Track,
+    lyrics: Option<Lyrics>,
+) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::lyrics::choose(&app, &track, lyrics.as_ref())
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)
+}
+
+/// Lyrics from the text of a file the listener picked (LRC or plain).
+#[tauri::command]
+pub fn lyrics_from_text(text: String) -> Lyrics {
+    crate::lyrics::from_file_text(&text)
+}
+
+/// How far the listener moved this song's lyrics, in ms; positive shows them later.
+#[tauri::command]
+pub async fn lyrics_offset(app: AppHandle, track: Track) -> CommandResult<i64> {
+    tauri::async_runtime::spawn_blocking(move || crate::lyrics::offset(&app, &track))
+        .await
+        .map_err(|_| CommandError::Stopped)
+}
+
+#[tauri::command]
+pub async fn set_lyrics_offset(app: AppHandle, track: Track, ms: i64) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::lyrics::set_offset(&app, &track, ms))
+        .await
+        .map_err(|_| CommandError::Stopped)
+}
+
 /// The colour that stands for a cover in the art cache, as `#rrggbb`.
 #[tauri::command]
 pub async fn cover_colour(app: AppHandle, art: String) -> CommandResult<Option<String>> {

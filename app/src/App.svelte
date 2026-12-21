@@ -8,6 +8,8 @@
   import TitleBar from "./components/TitleBar.svelte";
   import WindowEdges from "./components/WindowEdges.svelte";
   import LyricsPanel from "./components/LyricsPanel.svelte";
+  import LyricsPicker from "./components/LyricsPicker.svelte";
+  import { lyricsStore, NUDGE_MS } from "./lib/lyrics.svelte";
   import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
   import QueuePanel from "./components/QueuePanel.svelte";
@@ -393,6 +395,13 @@
       go("settings");
       return;
     }
+    // Alt+[ and Alt+] move this song's lyrics earlier and later; Alt+\ marks a line starting.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "BracketLeft" || e.code === "BracketRight" || e.code === "Backslash")) {
+      e.preventDefault();
+      if (e.code === "Backslash") lyricsStore.tap();
+      else lyricsStore.nudge(e.code === "BracketLeft" ? -NUDGE_MS : NUDGE_MS);
+      return;
+    }
     // Alt+Left and Alt+Right go back and forward, Alt+1 to 3 open the main screens.
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
       const screens: Screen[] = ["home", "search", "library"];
@@ -535,6 +544,7 @@
   />
 
   <SettingsDialog {settings} onchange={updateSettings} onexportlogs={sendLogs} />
+  <LyricsPicker />
 
   <TitleBar {searchFocus} onpalette={() => (palette = true)} />
 
@@ -572,6 +582,8 @@
         <QueuePanel onclose={() => (panel = null)} onpick={(p) => (panel = p)} />
       {:else}
         <LyricsPanel
+          look={settings.lyrics_panel}
+          onlook={(look) => updateSettings({ ...settings, lyrics_panel: look })}
           onclose={() => (panel = null)}
           onpick={(p) => (panel = p)}
           onexpand={() => {
@@ -584,7 +596,7 @@
   {/if}
 
   {#if stage}
-    <NowPlaying scene={settings.scene} backdrop={settings.backdrop} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => withTransition(() => (stage = false), "stage")} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
+    <NowPlaying scene={settings.scene} backdrop={settings.backdrop} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => withTransition(() => (stage = false), "stage")} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} lyricsLook={settings.lyrics_stage} onlyricslook={(look) => updateSettings({ ...settings, lyrics_stage: look })} />
   {/if}
 
     {#if sized}

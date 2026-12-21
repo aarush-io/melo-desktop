@@ -2,7 +2,7 @@
 //! which has timings, then YouTube Music's plain text. Answers are kept in the database.
 
 use melo_lyrics::{Lrclib, Query, clean_artist, clean_title, parse_lrc};
-use melo_models::{Lyrics, LyricsSource, Track};
+use melo_models::{Lyrics, LyricsCandidate, LyricsSource, Track};
 use tauri::{AppHandle, Manager};
 use tracing::{debug, warn};
 
@@ -10,6 +10,11 @@ use crate::state::AppState;
 use crate::youtube::YouTubeService;
 
 const CACHE_KIND: &str = "lyrics";
+/// Lyrics the listener picked for a song, kept until they pick again.
+const CHOICE_KIND: &str = "lyrics_choice";
+/// How far the listener moved a song's lyrics, in ms, kept for good.
+const OFFSET_KIND: &str = "lyrics_offset";
+const FOREVER: i64 = i64::MAX;
 /// Found lyrics are kept a month; "none found" is asked again after three days.
 const FOUND_FOR_SECS: i64 = 30 * 24 * 3600;
 const MISSING_FOR_SECS: i64 = 3 * 24 * 3600;
@@ -41,6 +46,15 @@ fn cache_key(track: &Track) -> String {
 
 /// Lyrics for `track`, or `None` when no source has them. Blocks; call off the UI thread.
 pub fn find(app: &AppHandle, track: &Track) -> Option<Lyrics> {
+    let state = app.state::<AppState>();
+    let key = cache_key(track);
+    if let Some(chosen) = state.db.lock().ok().and_then(|db| {
+        db.cached::<Lyrics>(CHOICE_KIND, &key, FOREVER)
+            .ok()
+            .flatten()
+    }) {
+        return Some(chosen);
+    }
     if track.video_id.is_none()
         && !track.path.is_empty()
         && let Some(text) = melo_library::tags::read_lyrics(std::path::Path::new(&track.path))
@@ -50,8 +64,6 @@ pub fn find(app: &AppHandle, track: &Track) -> Option<Lyrics> {
     if let Some(text) = crate::downloads::saved_lyrics(app, track) {
         return Some(from_text(&text, LyricsSource::Lrclib, None));
     }
-    let state = app.state::<AppState>();
-    let key = cache_key(track);
     if let Some(cached) = state.db.lock().ok().and_then(|db| {
         db.cached::<Option<Lyrics>>(CACHE_KIND, &key, FOUND_FOR_SECS)
             .ok()
@@ -78,6 +90,109 @@ pub fn find(app: &AppHandle, track: &Track) -> Option<Lyrics> {
         let _ = db.put_cached(CACHE_KIND, &key, &found);
     }
     found
+}
+
+/// Keeps `lyrics` as the song's lyrics from now on; `None` goes back to finding them.
+pub fn choose(app: &AppHandle, track: &Track, lyrics: Option<&Lyrics>) {
+    let state = app.state::<AppState>();
+    let Ok(db) = state.db.lock() else { return };
+    let key = cache_key(track);
+    match lyrics {
+        Some(l) => {
+            let _ = db.put_cached(CHOICE_KIND, &key, l);
+        }
+        None => {
+            let _ = db.remove_cached(CHOICE_KIND, &key);
+            // Look again rather than show the answer that was wrong.
+            let _ = db.remove_cached(CACHE_KIND, &key);
+        }
+    }
+}
+
+/// How far the listener moved this song's lyrics, in ms: positive shows them later.
+pub fn offset(app: &AppHandle, track: &Track) -> i64 {
+    app.state::<AppState>()
+        .db
+        .lock()
+        .ok()
+        .and_then(|db| {
+            db.cached::<i64>(OFFSET_KIND, &cache_key(track), FOREVER)
+                .ok()
+                .flatten()
+        })
+        .unwrap_or(0)
+}
+
+pub fn set_offset(app: &AppHandle, track: &Track, ms: i64) {
+    let state = app.state::<AppState>();
+    let Ok(db) = state.db.lock() else {
+        return;
+    };
+    let key = cache_key(track);
+    let _ = if ms == 0 {
+        db.remove_cached(OFFSET_KIND, &key)
+    } else {
+        db.put_cached(OFFSET_KIND, &key, &ms.clamp(-60_000, 60_000))
+    };
+}
+
+/// Every set of lyrics that may be this song's: the file or tag of a local song, YouTube
+/// Music's, and LRCLIB's under the given names (the song's own when empty).
+pub fn candidates(
+    app: &AppHandle,
+    track: &Track,
+    title: Option<&str>,
+    artist: Option<&str>,
+) -> Result<Vec<LyricsCandidate>, String> {
+    let mut out = Vec::new();
+    let own = |source: LyricsSource, id: &str, lyrics: Lyrics| LyricsCandidate {
+        id: id.into(),
+        title: track.title.clone(),
+        artist: track.artist.clone(),
+        album: track.album.clone(),
+        duration_ms: track.duration_ms,
+        lyrics: Lyrics { source, ..lyrics },
+    };
+    if track.video_id.is_none()
+        && !track.path.is_empty()
+        && let Some(text) = melo_library::tags::read_lyrics(std::path::Path::new(&track.path))
+    {
+        out.push(own(
+            LyricsSource::File,
+            "file",
+            from_text(&text, LyricsSource::File, None),
+        ));
+    }
+    if let Some(video_id) = &track.video_id
+        && let Ok(Some(yt)) = app.state::<YouTubeService>().yt.lyrics(video_id)
+    {
+        out.push(own(LyricsSource::YouTubeMusic, "youtube", yt));
+    }
+    let title = title
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| clean_title(&track.title));
+    let artist = artist
+        .map(str::trim)
+        .map(str::to_string)
+        .unwrap_or_else(|| clean_artist(&track.artist));
+    let lrclib = &app.state::<LyricsService>().lrclib;
+    match lrclib.search(&title, &artist, track.duration_ms) {
+        Ok(found) => out.extend(found.into_iter().take(30)),
+        Err(e) if out.is_empty() => return Err(e.to_string()),
+        Err(e) => warn!(error = %e, "LRCLIB search failed"),
+    }
+    Ok(out)
+}
+
+/// Lyrics from a file the listener picked: LRC with timings, or plain words.
+pub fn from_file_text(text: &str) -> Lyrics {
+    from_text(
+        text,
+        LyricsSource::File,
+        Some("From a file you picked".into()),
+    )
 }
 
 /// Asks the web sources in turn. Also says whether any of them answered at all.

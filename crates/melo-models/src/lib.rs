@@ -15,7 +15,7 @@ pub mod youtube;
 pub use download::{Download, DownloadState};
 pub use library::{AddonRef, Album, Folder, ScanProgress, Track};
 pub use link::MeloLink;
-pub use lyrics::{LyricLine, LyricWord, Lyrics, LyricsSource};
+pub use lyrics::{LyricLine, LyricWord, Lyrics, LyricsCandidate, LyricsSource};
 pub use player::{PlaybackStatus, PlayerState, QueueView, Repeat, SleepTimer};
 pub use settings::{Hotkeys, Settings, StreamQuality, Style, Theme, UpdateChannel};
 pub use spotify::{SpotifyPlaylist, SpotifySearch, SpotifySession, SpotifySignIn, SpotifySong};
