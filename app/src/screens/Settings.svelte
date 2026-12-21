@@ -527,6 +527,7 @@
             max="15"
             step="1"
             value={settings.addon_tolerance_secs}
+            style:--fill="{((settings.addon_tolerance_secs - 1) / 14) * 100}%"
             disabled={!settings.direct_source_stream}
             onchange={(e) => set("addon_tolerance_secs", Number(e.currentTarget.value))}
           />
@@ -573,6 +574,7 @@
             max="12"
             step="1"
             value={settings.crossfade_secs}
+            style:--fill="{(settings.crossfade_secs / 12) * 100}%"
             aria-valuetext={settings.crossfade_secs === 0 ? t("Off") : t("{count} seconds", { count: settings.crossfade_secs })}
             onchange={(e) => set("crossfade_secs", Number(e.currentTarget.value))}
           />
@@ -882,7 +884,6 @@
 
   .slider input {
     width: 180px;
-    accent-color: var(--accent);
   }
 
   .slider .value {

@@ -112,7 +112,6 @@
     width: 24px;
     height: 140px;
     margin: 0;
-    accent-color: var(--accent);
     cursor: pointer;
   }
 

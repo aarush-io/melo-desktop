@@ -89,6 +89,28 @@
   --switch-radius: 999px;
   --switch-thumb-radius: 999px;
   --switch-ease: cubic-bezier(0.34, 1.4, 0.5, 1);
+  /* Sliders: the track, the thumb, and how the thumb is cut. */
+  --slider-track: 6px;
+  --slider-thumb-w: 18px;
+  --slider-thumb-h: 18px;
+  --slider-thumb-radius: 50%;
+  --slider-thumb-bg: var(--text-primary);
+  --slider-thumb-shadow: var(--shadow-1), var(--rim);
+  --slider-fill: var(--accent);
+  --slider-track-radius: 999px;
+  --slider-track-bg: var(--surface-3);
+  /* Segmented controls: the strip, the sliding highlight and the picked label. */
+  --seg-radius: 999px;
+  --seg-bg: var(--surface-2);
+  --seg-border: transparent;
+  --seg-ind-bg: var(--surface-1);
+  --seg-ind-shadow: var(--shadow-1), var(--rim);
+  --seg-fg: var(--text-secondary);
+  --seg-fg-on: var(--text-primary);
+  --seg-font: var(--font-sans);
+  --seg-case: none;
+  --seg-tracking: 0;
+  --seg-glide: 260ms cubic-bezier(0.34, 1.3, 0.5, 1);
   --button-press: scale(0.97);
 
   /* Shadows of things that float above the page, and the dimmer behind a dialog. */
@@ -375,6 +397,25 @@ html[data-style="liquid_glass"] {
   --switch-radius: 8px;
   --switch-thumb-radius: 4px;
   --switch-ease: cubic-bezier(0.3, 0, 0.3, 1);
+  --slider-track: 2px;
+  --slider-thumb-w: 6px;
+  --slider-thumb-h: 20px;
+  --slider-thumb-radius: 2px;
+  --slider-thumb-bg: var(--accent);
+  --slider-thumb-shadow: none;
+  --slider-track-radius: 0px;
+  --slider-track-bg: var(--text-muted);
+  --seg-radius: 10px;
+  --seg-bg: transparent;
+  --seg-border: var(--border);
+  --seg-ind-bg: var(--text-primary);
+  --seg-ind-shadow: none;
+  --seg-fg: var(--text-secondary);
+  --seg-fg-on: var(--bg);
+  --seg-font: var(--font-mono);
+  --seg-case: uppercase;
+  --seg-tracking: 0.1em;
+  --seg-glide: 140ms cubic-bezier(0.3, 0, 0.3, 1);
   --button-press: translateY(1px);
 
   --cover-filter: grayscale(1) contrast(1.05);

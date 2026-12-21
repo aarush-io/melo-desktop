@@ -51,23 +51,55 @@ button.secondary:disabled {
 }
 
 .tab-strip {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   padding: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
+  border: var(--border-width) solid var(--seg-border);
+  border-radius: var(--seg-radius);
+  background: var(--seg-bg);
   align-self: flex-start;
 }
 
+/* The highlight: one shape that slides under the picked choice (lib/slide.ts measures it). */
+.tab-strip::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--ind-w, 0px);
+  height: var(--ind-h, 0px);
+  border-radius: calc(var(--seg-radius) - 3px);
+  background: var(--seg-ind-bg);
+  box-shadow: var(--seg-ind-shadow);
+  /* The strip has a 3px padding and a border; offsets are measured inside the border box. */
+  transform: translate(var(--ind-x, 0px), var(--ind-y, 0px));
+  opacity: var(--ind-on, 1);
+  pointer-events: none;
+}
+
+.tab-strip.glides::before {
+  transition:
+    transform var(--seg-glide),
+    width var(--seg-glide),
+    height var(--seg-glide);
+}
+
 .tab-strip button {
+  position: relative;
   padding: var(--space-1) var(--space-4);
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: calc(var(--seg-radius) - 3px);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--seg-fg);
+  font-family: var(--seg-font);
   font-weight: var(--weight-medium);
+  letter-spacing: var(--seg-tracking);
+  text-transform: var(--seg-case);
+  white-space: nowrap;
   cursor: pointer;
+  transition: color var(--duration-normal) var(--ease-standard);
 }
 
 /* A choice inside a settings row keeps to one line, so longer translations push the
@@ -77,14 +109,15 @@ button.secondary:disabled {
   flex-shrink: 0;
 }
 
-.tab-strip button {
-  white-space: nowrap;
+.tab-strip button.selected,
+.tab-strip button[aria-checked="true"],
+.tab-strip button[aria-selected="true"] {
+  color: var(--seg-fg-on);
 }
 
-.tab-strip button.selected {
-  background: var(--surface-1);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-1), var(--rim);
+/* Until the highlight is measured, the picked choice draws its own. */
+.tab-strip:not(.glides) button.selected {
+  background: var(--seg-ind-bg);
 }
 
 .back-button {
@@ -557,4 +590,69 @@ input[type="checkbox"]:disabled {
 :is(button, a, li, [role="button"]):hover .cover img,
 :is(button, a, li, [role="button"]):focus-visible .cover img {
   filter: var(--cover-filter-hover);
+}
+
+/* ---------------------------------------------------------------------------------------
+ * Sliders. A row sets --fill (a percentage) to colour the part before the thumb; the
+ * player bar's seek and volume sit on top of this with their own, thinner look.
+ */
+
+input[type="range"] {
+  appearance: none;
+  block-size: max(var(--slider-thumb-h), var(--slider-track));
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  block-size: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    to right,
+    var(--slider-fill) var(--fill, 0%),
+    var(--slider-track-bg) var(--fill, 0%)
+  );
+}
+
+input[type="range"]::-moz-range-track {
+  block-size: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-bg);
+}
+
+input[type="range"]::-moz-range-progress {
+  block-size: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--slider-thumb-w);
+  block-size: var(--slider-thumb-h);
+  margin-block-start: calc((var(--slider-track) - var(--slider-thumb-h)) / 2);
+  border: none;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-bg);
+  box-shadow: var(--slider-thumb-shadow);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+input[type="range"]::-moz-range-thumb {
+  inline-size: var(--slider-thumb-w);
+  block-size: var(--slider-thumb-h);
+  border: none;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-bg);
+  box-shadow: var(--slider-thumb-shadow);
+}
+
+input[type="range"]:active:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

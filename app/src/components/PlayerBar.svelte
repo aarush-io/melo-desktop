@@ -411,6 +411,17 @@
     cursor: pointer;
   }
 
+  /* The bar itself is the track here, so the shared track and fill are switched off. */
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: var(--bar-height);
+    background: transparent;
+  }
+
+  input[type="range"]::-moz-range-track,
+  input[type="range"]::-moz-range-progress {
+    background: transparent;
+  }
+
   input[type="range"]:hover:not(:disabled) {
     background: linear-gradient(to right, var(--bar-fill-hover) var(--fill), var(--surface-3) var(--fill));
   }
@@ -419,8 +430,10 @@
     appearance: none;
     width: var(--bar-thumb);
     height: var(--bar-thumb);
+    margin-top: calc((var(--bar-height) - var(--bar-thumb)) / 2);
     border-radius: 50%;
     background: var(--text-primary);
+    box-shadow: none;
     opacity: 0;
   }
 
