@@ -127,7 +127,8 @@ pub fn packs_remove(app: AppHandle, id: String) -> CommandResult<()> {
 /// Where the store's catalog lives: a file in Melo's own repository, rebuilt from the pack
 /// folders in `themes/` (app/scripts/build-registry.mjs). A theme reaches the store by a
 /// pull request that changes it.
-const REGISTRY_URL: &str = "https://raw.githubusercontent.com/aarush-io/melo-desktop/main/themes/registry.json";
+const REGISTRY_URL: &str =
+    "https://raw.githubusercontent.com/aarush-io/melo-desktop/main/themes/registry.json";
 
 /// The catalog can be no bigger than this.
 const MAX_REGISTRY: u64 = 2 * 1024 * 1024;
@@ -144,7 +145,11 @@ pub struct Catalog {
 /// offline. Nothing in it is trusted here: the web side validates each pack before showing it.
 #[tauri::command]
 pub async fn store_fetch(app: AppHandle) -> CommandResult<Catalog> {
-    let cache = app.state::<AppState>().paths.data_dir.join("store-cache.json");
+    let cache = app
+        .state::<AppState>()
+        .paths
+        .data_dir
+        .join("store-cache.json");
     let path = cache.clone();
     let fetched = tauri::async_runtime::spawn_blocking(move || {
         let bytes = melo_net::Http::new()
@@ -160,13 +165,19 @@ pub async fn store_fetch(app: AppHandle) -> CommandResult<Catalog> {
     .await
     .map_err(|e| CommandError::Message(e.to_string()))?;
     match fetched {
-        Ok(registry) => Ok(Catalog { registry, cached: false }),
+        Ok(registry) => Ok(Catalog {
+            registry,
+            cached: false,
+        }),
         Err(reason) => {
             let kept = fs::read(&cache)
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
             match kept {
-                Some(registry) => Ok(Catalog { registry, cached: true }),
+                Some(registry) => Ok(Catalog {
+                    registry,
+                    cached: true,
+                }),
                 None => Err(CommandError::Message(reason)),
             }
         }
