@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "node scripts/check-locales.mjs && node scripts/check-tokens.mjs && node scripts/check-contrast.mjs && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check": "node scripts/check-locales.mjs && node scripts/check-tokens.mjs && node scripts/check-contrast.mjs && node scripts/build-registry.mjs --check && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "tauri": "tauri"
   },
   "dependencies": {

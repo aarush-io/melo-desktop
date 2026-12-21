@@ -754,3 +754,19 @@ export async function packsSave(id: string, manifest: unknown, tokens: unknown):
 export async function packsRemove(id: string): Promise<void> {
   if (isTauri()) await invoke("packs_remove", { id });
 }
+
+export interface RawCatalog {
+  registry: unknown;
+  /** True when the network failed and this is the copy kept from the last time it worked. */
+  cached: boolean;
+}
+
+// In the browser build there is no app to fetch with; the catalog file from this checkout
+// stands in, so the store can be tried with `npm run dev`.
+const localCatalog = import.meta.glob("../../../themes/registry.json", { eager: true, import: "default" });
+
+/** The theme store's catalog, from Melo's repository (or the last copy, when offline). */
+export async function storeFetch(): Promise<RawCatalog> {
+  if (isTauri()) return invoke<RawCatalog>("store_fetch");
+  return { registry: Object.values(localCatalog)[0] ?? { packs: [] }, cached: false };
+}

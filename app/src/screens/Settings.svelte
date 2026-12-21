@@ -124,6 +124,20 @@
     await tick();
     packNoteEl?.scrollIntoView({ block: "nearest" });
   }
+  let storeBusy = $state("");
+  $effect(() => {
+    if (group === "themes" && packStore.catalogState === "idle") void packStore.browse();
+  });
+  async function getFromStore(id: string) {
+    storeBusy = id;
+    const result = await packStore.installFromStore(id);
+    storeBusy = "";
+    packNote = result.ok
+      ? { ok: true, lines: [t("Installed {name}").replace("{name}", result.name ?? "")] }
+      : { ok: false, lines: result.errors.slice(0, 5) };
+    await tick();
+    packNoteEl?.scrollIntoView({ block: "nearest" });
+  }
   async function removePack(id: string) {
     if (settings.pack === id) onchange({ ...settings, pack: "" });
     await packStore.remove(id);
@@ -393,7 +407,7 @@
 {/snippet}
 
 <!-- A group with one section already has its name as the dialog's title. -->
-<section class="settings screen-stack" class:solo={["appearance", "shortcuts", "about"].includes(group)}>
+<section class="settings screen-stack" class:solo={["appearance", "themes", "shortcuts", "about"].includes(group)}>
   <div hidden={group !== "appearance"}>
     <h2 class="section-title">{t("Appearance")}</h2>
     <div class="card-group">
@@ -448,14 +462,7 @@
             </div>
           {/each}
         </div>
-        <div class="pack-install">
-          <button class="secondary" onclick={installPack}>{t("Install a theme from a folder")}</button>
-          {#if packNote}
-            <ul class="pack-note" class:bad={!packNote.ok} role="status" bind:this={packNoteEl}>
-              {#each packNote.lines as line}<li>{line}</li>{/each}
-            </ul>
-          {/if}
-        </div>
+        <p class="store-note">{t("Find more themes, or install your own, in Themes.")}</p>
       </div>
       {#if !pack && settings.style === "liquid_glass"}
         <div class="card-row">
@@ -487,6 +494,67 @@
         />
       </div>
       {@render toggleRows(appearanceToggles)}
+    </div>
+  </div>
+
+  <div hidden={group !== "themes"}>
+    <h2 class="section-title">{t("Themes")}</h2>
+    <div class="card-group">
+      <div class="card-row style-row">
+        <span>
+          {t("More themes")}
+          <small>{t("Made by people for Melo. A theme only changes how Melo looks.")}</small>
+        </span>
+        <div class="pack-install">
+          <div class="pack-buttons">
+            <button class="secondary" onclick={installPack}>{t("Install a theme from a folder")}</button>
+          </div>
+          {#if true}
+            <div class="store" aria-busy={packStore.catalogState === "loading"}>
+              {#if packStore.catalogState === "loading"}
+                <p class="store-note">{t("Loading themes")}</p>
+              {:else if packStore.catalogState === "failed"}
+                <p class="store-note bad">{t("Could not reach the theme store, and there is no saved copy yet.")}</p>
+              {:else}
+                {#if packStore.catalogCached}
+                  <p class="store-note">{t("You are offline. This is the list from the last time.")}</p>
+                {/if}
+                {#if packStore.catalogState === "ready" && packStore.offers.length === 0}
+                  <p class="store-note">{t("There are no more themes in the store.")}</p>
+                {/if}
+                <div class="style-cards">
+                  {#each packStore.offers as offer (offer.pack.manifest.id)}
+                    <div class="pack-slot">
+                      <div class="style-card store-card">
+                        <StylePreview style={offer.pack.manifest.base} pack={offer.pack.manifest.id} />
+                        <span class="style-name">{offer.pack.manifest.name}</span>
+                        <small>{offer.pack.manifest.author.name}</small>
+                        <small>{offer.pack.manifest.description}</small>
+                      </div>
+                      {#if offer.status === "installed"}
+                        <span class="store-state">{t("Installed")}</span>
+                      {:else}
+                        <button
+                          class="secondary"
+                          disabled={storeBusy === offer.pack.manifest.id}
+                          onclick={() => getFromStore(offer.pack.manifest.id)}
+                        >
+                          {offer.status === "update" ? t("Update") : t("Install")}
+                        </button>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/if}
+          {#if packNote}
+            <ul class="pack-note" class:bad={!packNote.ok} role="status" bind:this={packNoteEl}>
+              {#each packNote.lines as line}<li>{line}</li>{/each}
+            </ul>
+          {/if}
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1040,6 +1108,38 @@
     flex-direction: column;
     align-items: flex-start;
     gap: var(--space-2);
+  }
+
+  .pack-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .store {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .store-note {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .store-note.bad {
+    color: var(--danger);
+  }
+
+  .store-card {
+    cursor: default;
+    text-align: left;
+  }
+
+  .store-state {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
   }
 
   .pack-note {

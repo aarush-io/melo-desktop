@@ -238,12 +238,14 @@ for (const theme of ["light", "dark", "black"]) {
   }
 }
 
-// Theme packs (app/packs/*): each must be a valid pack, and its colours, laid over the style
+// Theme packs (app/packs/*, which ship with Melo, and themes/*, which the store offers): each must be a valid pack, and its colours, laid over the style
 // it starts from, must pass the same pairs the built-in styles do.
-const packsDir = fileURLToPath(new URL("../packs/", import.meta.url));
-const packDirs = existsSync(packsDir) ? readdirSync(packsDir, { withFileTypes: true }).filter((d) => d.isDirectory()) : [];
+const packRoots = [fileURLToPath(new URL("../packs/", import.meta.url)), fileURLToPath(new URL("../../themes/", import.meta.url))];
+const packDirs = packRoots.flatMap((root) =>
+  existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => ({ name: d.name, root })) : [],
+);
 for (const dir of packDirs) {
-  const read = (f) => JSON.parse(readFileSync(packsDir + dir.name + "/" + f, "utf8"));
+  const read = (f) => JSON.parse(readFileSync(dir.root + dir.name + "/" + f, "utf8"));
   const result = packLib.validatePack(read("manifest.json"), read("tokens.json"));
   if (!result.ok) {
     for (const e of result.errors) failures.push(`pack ${dir.name}: ${e}`);

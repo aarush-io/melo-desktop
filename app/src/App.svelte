@@ -160,7 +160,7 @@
   $effect(() => setLanguage(settings.language));
   // Installed packs are read once; every pack's tokens are written so any can be previewed.
   onMount(() => void packStore.load());
-  $effect(() => syncPacks(packStore.all));
+  $effect(() => syncPacks(packStore.previewable));
   // The look is a pack's base style with the pack on top, or the chosen style alone. (The demo
   // address can try a pack too: ?demo&pack=sunset.)
   const activePack = $derived(
