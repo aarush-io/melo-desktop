@@ -150,6 +150,7 @@ button.secondary:disabled {
 
 .screen-head h1 {
   flex: 1;
+  font-family: var(--font-display);
   font-size: var(--text-2xl);
 }
 
@@ -158,6 +159,7 @@ button.secondary:disabled {
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
   text-transform: var(--label-case);
+  font-family: var(--font-label);
   letter-spacing: var(--label-tracking);
   margin: var(--space-5) 0 var(--space-2);
 }
@@ -177,6 +179,7 @@ button.secondary:disabled {
 }
 
 .detail-info h1 {
+  font-family: var(--font-display);
   font-size: var(--text-2xl);
 }
 
@@ -188,6 +191,7 @@ button.secondary:disabled {
   color: var(--text-muted);
   font-size: var(--text-sm);
   text-transform: var(--label-case);
+  font-family: var(--font-label);
   letter-spacing: var(--label-tracking);
 }
 
@@ -229,6 +233,7 @@ button.secondary:disabled {
 
 .empty-state h2 {
   color: var(--text-primary);
+  font-family: var(--font-display);
   font-size: var(--text-xl);
 }
 
@@ -456,4 +461,11 @@ input[type="checkbox"] {
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+}
+
+/* A cover pointed at, or inside something that is, takes the style's hover filter. */
+.cover:hover img,
+:is(button, a, li, [role="button"]):hover .cover img,
+:is(button, a, li, [role="button"]):focus-visible .cover img {
+  filter: var(--cover-filter-hover);
 }

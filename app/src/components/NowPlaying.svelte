@@ -122,7 +122,7 @@
     background:
       radial-gradient(
         ellipse at 28% 40%,
-        color-mix(in srgb, var(--tint, var(--stage-tint-fallback)) 55%, var(--stage-bg)) 0%,
+        color-mix(in srgb, var(--tint, var(--stage-tint-fallback)) var(--stage-tint-mix), var(--stage-bg)) 0%,
         var(--stage-bg) 62%
       ),
       var(--stage-bg);
@@ -131,7 +131,7 @@
     color: var(--stage-fg);
     --stage-sung: color-mix(
       in srgb,
-      var(--tint, var(--stage-tint-fallback)) 35%,
+      var(--tint, var(--stage-tint-fallback)) var(--stage-sung-tint),
       var(--stage-sung-base)
     );
     animation: rise var(--duration-normal) var(--ease-emphasized);
@@ -222,6 +222,7 @@
 
   h1 {
     margin: 0;
+    font-family: var(--font-display);
     font-size: var(--text-2xl);
     font-weight: var(--weight-bold);
     line-height: 1.15;

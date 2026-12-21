@@ -101,10 +101,16 @@
     | "offline_mode"
     | "direct_source_stream"
     | "global_hotkeys";
-  type ToggleRow = { key: Toggle; label: string; hint: string };
-  const appearanceToggles: ToggleRow[] = [
-    { key: "colour_from_cover", label: "Colour from the cover", hint: "Tint Melo with the colour of the album art playing" },
-  ];
+  type ToggleRow = { key: Toggle; label: string; hint: string; off?: boolean };
+  // Dot keeps its own single red, so the cover cannot tint it.
+  const appearanceToggles = $derived<ToggleRow[]>([
+    {
+      key: "colour_from_cover",
+      label: "Colour from the cover",
+      hint: "Tint Melo with the colour of the album art playing",
+      off: settings.style === "dot",
+    },
+  ]);
   const playbackToggles: ToggleRow[] = [
     { key: "close_to_tray", label: "Close to tray", hint: "Keep playing when the window is closed" },
     {
@@ -338,11 +344,12 @@
     <label class="card-row">
       <span>
         {t(row.label)}
-        <small>{t(row.hint)}</small>
+        <small>{row.off ? t("Dot keeps its own single red") : t(row.hint)}</small>
       </span>
       <input
         type="checkbox"
         role="switch"
+        disabled={row.off}
         checked={settings[row.key]}
         onchange={(e) => set(row.key, e.currentTarget.checked)}
       />
@@ -903,22 +910,25 @@
     font-size: var(--text-sm);
   }
 
+  /* The label on top and the cards under it, so any number of styles fit in a row. */
   .style-row {
-    align-items: flex-start;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
   }
 
   .style-cards {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
 
   .style-card {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    width: 168px;
+    width: 150px;
     padding: var(--space-2);
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-lg);

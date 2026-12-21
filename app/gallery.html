@@ -6,7 +6,7 @@
     <!--
       A page for looking at every style, mode and screen side by side, using the demo data.
       Open it with `npm run dev` at http://localhost:1420/gallery.html. Not part of the app:
-      the build leaves it out. Options: ?styles=melo,glass,frost  ?modes=light,dark  ?views=home,now
+      the build leaves it out. Options: ?styles=melo,glass,frost,dot  ?modes=light,dark  ?views=home,now
     -->
     <style>
       body { margin: 0; padding: 16px; background: #222; color: #eee; font: 13px system-ui, sans-serif; }
@@ -25,7 +25,7 @@
     <script>
       const q = new URLSearchParams(location.search);
       const list = (name, all) => (q.get(name) ? q.get(name).split(",") : all);
-      const surfaces = list("styles", ["melo", "glass", "frost"]);
+      const surfaces = list("styles", ["melo", "glass", "frost", "dot"]);
       const modes = list("modes", ["light", "dark", "black"]);
       const views = list("views", ["home", "library", "search", "settings", "now", "lyrics", "queue"]);
       const out = document.getElementById("out");

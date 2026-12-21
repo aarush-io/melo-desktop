@@ -60,8 +60,20 @@
   /* Small headings and labels above sections. */
   --label-case: uppercase;
   --label-tracking: 0.06em;
+  --font-label: var(--font-sans);
   /* Big titles and numbers; a style with its own display face sets this. */
   --font-display: var(--font-sans);
+  /* Line icons: how thick the stroke is. */
+  --icon-stroke: 1.8;
+  /* Seek and volume bars: how tall, and a mask that cuts them into shapes (dots). */
+  --bar-height: 4px;
+  --bar-mask: none;
+  --bar-thumb: 12px;
+  --bar-fill: var(--text-secondary);
+  --bar-fill-hover: var(--accent);
+  /* A filter on album covers, and on one that is pointed at. */
+  --cover-filter: none;
+  --cover-filter-hover: none;
 
   /* Shadows of things that float above the page, and the dimmer behind a dialog. */
   --shadow-menu: 0 12px 32px rgb(0 0 0 / 35%);
@@ -107,6 +119,9 @@
   --stage-chip-hover: rgb(255 255 255 / 20%);
   --stage-tint-fallback: #2a2a2e;
   --stage-sung-base: #8fe3bc;
+  /* How much of the cover's colour tints the song view, and its sung words. */
+  --stage-tint-mix: 55%;
+  --stage-sung-tint: 35%;
 
   /* Motion */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -286,4 +301,123 @@ html[data-style="liquid_glass"] {
   /* Grey text sits on a moving picture here, so it is lighter than on solid surfaces. */
   --text-secondary: #d2d2d7;
   --text-muted: #b8b8be;
+}
+
+/* Dot. Monochrome and technical, with one red: dot-matrix touches, mono labels, big soft
+   corners, hairlines instead of shadows, thin line icons, covers in black and white until
+   you point at them. Inspired by that look; it uses no one's name, logo or typeface. The red
+   is the playing state and the one main action; the cover's colour does not tint it. */
+[data-style="dot"] {
+  --font-label: var(--font-mono);
+  --font-display: var(--font-mono);
+  --label-tracking: 0.14em;
+  --icon-stroke: 1.4;
+
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 28px;
+  --radius-art: 16px;
+  --radius-card: 24px;
+
+  /* No shadows: things are told apart by a hairline. */
+  --shadow-1: 0 0 0 0 transparent;
+  --shadow-menu: 0 0 0 0 transparent;
+  --shadow-dialog: 0 0 0 0 transparent;
+  --shadow-art: 0 0 0 0 transparent;
+  --shadow-panel: 0 0 0 0 transparent;
+  --shadow-toast: 0 0 0 0 transparent;
+  --shadow-raised: 0 0 0 0 transparent;
+
+  /* Short and mechanical. */
+  --ease-standard: cubic-bezier(0.3, 0, 0.3, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0.3, 1);
+  --duration-fast: 80ms;
+  --duration-normal: 140ms;
+  --duration-slow: 240ms;
+
+  /* The wordmark and the small marks use the text colour, not Melo's mint. */
+  --brand-light: var(--text-primary);
+  --brand-deep: var(--text-primary);
+  --on-brand: var(--bg);
+
+  /* Seek and volume are rows of dots: the filled ones are red. */
+  --bar-height: 10px;
+  --bar-thumb: 0px;
+  --bar-fill: var(--accent);
+  --bar-mask: radial-gradient(circle at 50% 50%, #000 34%, transparent 38%) 0 50% / 10px 10px repeat-x;
+
+  --cover-filter: grayscale(1) contrast(1.05);
+  --cover-filter-hover: none;
+
+  --stage-tint-mix: 0%;
+  --stage-sung-tint: 0%;
+  --stage-sung-base: var(--accent);
+}
+
+[data-theme="light"][data-style="dot"] {
+  --bg: #ecece8;
+  --surface-1: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-2: #f4f4f1;
+  --surface-3: #e2e2dd;
+  --border: #d2d2cc;
+  --text-primary: #111111;
+  --text-secondary: #4f4f4a;
+  --text-muted: #5c5c56;
+  --accent: #d71921;
+  --accent-strong: #b5121a;
+  --on-accent: #ffffff;
+  --stage-bg: #ecece8;
+  --stage-fg: #111111;
+  --stage-fg-strong: #000000;
+  --stage-fg-soft: rgb(17 17 17 / 78%);
+  --stage-fg-dim: rgb(17 17 17 / 70%);
+  --stage-fg-faint: rgb(17 17 17 / 66%);
+  --stage-line-idle: rgb(17 17 17 / 52%);
+  --stage-line-soon: rgb(17 17 17 / 86%);
+  --stage-line-hover: rgb(17 17 17 / 92%);
+  --stage-chip: rgb(17 17 17 / 8%);
+  --stage-chip-hover: rgb(17 17 17 / 14%);
+}
+
+[data-theme="dark"][data-style="dot"] {
+  --bg: #000000;
+  --surface-1: #111112;
+  --surface-solid: #111112;
+  --surface-2: #1b1b1d;
+  --surface-3: #28282a;
+  --border: #2c2c2e;
+  --text-primary: #ffffff;
+  --text-secondary: #b8b8bc;
+  --text-muted: #909095;
+  --accent: #d71921;
+  --accent-strong: #ff3b43;
+  --on-accent: #ffffff;
+  --stage-bg: #000000;
+}
+
+[data-theme="black"][data-style="dot"] {
+  --bg: #000000;
+  --surface-1: #0a0a0a;
+  --surface-solid: #0a0a0a;
+  --surface-2: #151515;
+  --surface-3: #212121;
+  --border: #262626;
+  --text-primary: #ffffff;
+  --text-secondary: #b8b8bc;
+  --text-muted: #909095;
+  --accent: #d71921;
+  --accent-strong: #ff3b43;
+  --on-accent: #ffffff;
+  --stage-bg: #000000;
+}
+
+/* Reduced motion wins over every style's own timings, so it comes last. */
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-style] {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --duration-slow: 0ms;
+  }
 }

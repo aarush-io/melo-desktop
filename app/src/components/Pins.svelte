@@ -127,6 +127,7 @@
     font-weight: var(--weight-bold);
     letter-spacing: var(--label-tracking);
     text-transform: var(--label-case);
+    font-family: var(--font-label);
   }
 
   ul {

@@ -246,6 +246,7 @@
 
   h1 {
     margin: 0;
+    font-family: var(--font-display);
     font-size: 2.5rem;
     font-weight: var(--weight-bold);
     letter-spacing: -0.02em;

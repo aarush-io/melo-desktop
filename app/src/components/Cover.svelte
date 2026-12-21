@@ -90,5 +90,8 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    /* A style can show covers in black and white until they are pointed at. */
+    filter: var(--cover-filter);
+    transition: filter var(--duration-normal) var(--ease-standard);
   }
 </style>
