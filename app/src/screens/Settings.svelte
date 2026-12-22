@@ -8,6 +8,8 @@
   import { SCALES, uiScale } from "../lib/ui-scale.svelte";
   import ColourPicker from "../components/ColourPicker.svelte";
   import LyricColours from "../components/LyricColours.svelte";
+  import { getMiniStyle, setMiniStyle } from "../lib/api";
+  import { MINI_STYLES, type MiniStyle } from "../lib/mini";
   import { accentSource, MELO_DEFAULT, MELO_SWATCHES, pageColour, remember, setAccent } from "../lib/accent";
   import { parseCssColour, toHex } from "../lib/colour";
   import { trackPalette } from "../lib/palette";
@@ -189,6 +191,16 @@
   }
   function commitAccent(hex: string) {
     onchange({ ...settings, accent_custom: hex, recent_colours: remember(settings.recent_colours, hex) });
+  }
+
+  let miniStyle = $state<MiniStyle>("bar");
+  onMount(() => {
+    void getMiniStyle().then((m) => (miniStyle = m)).catch(() => {});
+  });
+  function pickMini(next: MiniStyle) {
+    const before = miniStyle;
+    miniStyle = next;
+    setMiniStyle(next).catch(() => (miniStyle = before));
   }
 
   // Font: the previews need every pair, which load from the app itself.
@@ -695,6 +707,22 @@
           />
         </div>
       {/if}
+      <div class="card-row">
+        <span id="mini-label">
+          {t("Mini-player style")}
+          <small>{t("The small window that stays on top. Its own button changes this too")}</small>
+        </span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="mini-label">
+          {#each MINI_STYLES as m (m.id)}
+            <button
+              role="radio"
+              aria-checked={miniStyle === m.id}
+              class:selected={miniStyle === m.id}
+              onclick={() => pickMini(m.id)}>{t(m.label)}</button
+            >
+          {/each}
+        </div>
+      </div>
       <div class="card-row style-row">
         <span>
           {t("Lyric colours")}

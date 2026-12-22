@@ -1565,6 +1565,24 @@ pub async fn mini_player(app: AppHandle, open: bool) {
     }
 }
 
+/// The mini-player's style.
+#[tauri::command]
+pub fn mini_style(app: AppHandle) -> crate::mini::MiniStyle {
+    crate::mini::style(&app)
+}
+
+/// Keeps the mini-player's style and, when it is open, fits its window to it.
+#[tauri::command]
+pub fn set_mini_style(app: AppHandle, style: crate::mini::MiniStyle) -> CommandResult<()> {
+    app.state::<AppState>()
+        .db
+        .lock()
+        .map_err(|_| CommandError::Poisoned)?
+        .put_cached("app", crate::mini::STYLE_KEY, &style)?;
+    crate::mini::fit(&app, style);
+    Ok(())
+}
+
 /// Hotkeys that could not be taken, by action, with the reason.
 #[tauri::command]
 pub fn hotkey_problems(app: AppHandle) -> std::collections::BTreeMap<String, String> {
