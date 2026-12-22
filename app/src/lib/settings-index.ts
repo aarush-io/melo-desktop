@@ -51,6 +51,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { group: "storage", label: "Restore", words: "backup import android" },
   { group: "storage", label: "Discord presence", words: "rich presence status activity" },
   { group: "storage", label: "Live listener count", words: "privacy telemetry stats" },
+  { group: "storage", label: "Lyrics from NetEase Cloud Music", words: "lyrics source timed synced privacy" },
   { group: "storage", label: "Look for updates", words: "auto update check version" },
   { group: "about", label: "Version", words: "about build number" },
   { group: "about", label: "Join the private beta", words: "beta test code discord" },

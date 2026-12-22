@@ -10,6 +10,9 @@ pub enum LyricsSource {
     YouTubeMusic,
     /// An `.lrc` file next to a local song, or lyrics in its tags.
     File,
+    /// NetEase Cloud Music.
+    #[serde(rename = "netease")]
+    NetEase,
 }
 
 /// One word of a line, for word-by-word highlighting.
@@ -46,6 +49,20 @@ pub struct Lyrics {
     /// Credit line from the source, such as "Source: Musixmatch".
     #[serde(default)]
     pub credit: Option<String>,
+}
+
+/// One set of lyrics found for a song, offered when the automatic choice is wrong.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricsCandidate {
+    /// Stable within one search, for the list.
+    pub id: String,
+    /// The song these lyrics were written down for, as the source names it.
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    /// 0 when the source doesn't say.
+    pub duration_ms: u64,
+    pub lyrics: Lyrics,
 }
 
 impl Lyrics {

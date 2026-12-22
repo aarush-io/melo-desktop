@@ -6,7 +6,7 @@
   import { trackColour, trackPalette } from "../lib/palette";
   import { oklchToHex, parseHex, rgbToOklch } from "../lib/colour";
   import { createClock } from "../lib/clock";
-  import type { Backdrop, Scene } from "../lib/types";
+  import type { Backdrop, LyricsLook, Scene } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
   import { menu } from "../lib/menu.svelte";
   import { playerStore } from "../lib/player.svelte";
@@ -16,6 +16,7 @@
   import { songFallback } from "../lib/cover-fallback";
   import Icon from "./Icon.svelte";
   import LyricsView from "./LyricsView.svelte";
+  import LyricsOptions from "./LyricsOptions.svelte";
   import Cassette from "./scenes/Cassette.svelte";
   import DotDisplay from "./scenes/DotDisplay.svelte";
   import Vinyl from "./scenes/Vinyl.svelte";
@@ -27,6 +28,8 @@
     onclose,
     onqueue,
     onlyrics,
+    lyricsLook,
+    onlyricslook,
   }: {
     scene: Scene;
     /** What sits behind it. */
@@ -37,6 +40,9 @@
     onqueue: () => void;
     /** Moves the lyrics to the side panel. */
     onlyrics: () => void;
+    /** How the lyrics look here, and its change. */
+    lyricsLook: LyricsLook;
+    onlyricslook: (look: LyricsLook) => void;
   } = $props();
 
   const track = $derived(playerStore.state.track);
@@ -127,7 +133,8 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
+    // A menu or window open above the view closes first, and marks the key as used.
+    if (e.key === "Escape" && !e.defaultPrevented) {
       e.preventDefault();
       leave();
     }
@@ -153,6 +160,7 @@
 <section
   class="stage"
   class:full
+  class:covered={lyricsStore.picking}
   aria-label={t("Now playing")}
   onpointermove={wake}
   onpointerdown={wake}
@@ -176,6 +184,7 @@
         >
       {/each}
     </div>
+    <LyricsOptions look={lyricsLook} onlook={onlyricslook} stage />
     <button
       class="round"
       title={full ? t("Leave full screen (Esc)") : t("Full screen")}
@@ -209,7 +218,7 @@
         </div>
       </div>
       <div class="words" aria-hidden={wordless}>
-        <LyricsView size="stage" />
+        <LyricsView size="stage" look={lyricsLook} onlook={onlyricslook} />
       </div>
     </div>
   {:else}
@@ -250,6 +259,14 @@
   /* Backdrops other than the glow paint on their own layer, under everything else. */
   .stage:not([data-backdrop="glow"]) {
     background: var(--stage-bg);
+  }
+
+  /* Under the lyrics picker it is dimmed anyway, so it goes solid instead of blurred:
+     two blurred layers stacked under a full-screen one made WebView2 leave both out of
+     the picture. */
+  .stage.covered {
+    backdrop-filter: none;
+    background-color: var(--surface-solid);
   }
 
   .backdrop {
@@ -374,8 +391,8 @@
     transition: opacity var(--duration-normal) var(--ease-standard);
   }
 
-  /* Hidden, but a control with the keyboard focus is always shown. */
-  .tools.asleep:not(:focus-within) {
+  /* Hidden, but a control with the keyboard focus, or a menu open from them, is shown. */
+  .tools.asleep:not(:focus-within, :has([aria-expanded="true"])) {
     opacity: 0;
     pointer-events: none;
   }

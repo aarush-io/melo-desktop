@@ -1,6 +1,6 @@
 //! LRCLIB (lrclib.net), a free, open lyrics database with synced lyrics.
 
-use melo_models::{Lyrics, LyricsSource};
+use melo_models::{Lyrics, LyricsCandidate, LyricsSource};
 use melo_net::Http;
 use serde::Deserialize;
 use tracing::debug;
@@ -24,6 +24,14 @@ pub struct Query<'a> {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Record {
+    #[serde(default)]
+    id: Option<u64>,
+    #[serde(default)]
+    track_name: Option<String>,
+    #[serde(default)]
+    artist_name: Option<String>,
+    #[serde(default)]
+    album_name: Option<String>,
     #[serde(default)]
     duration: Option<f64>,
     #[serde(default)]
@@ -84,6 +92,66 @@ impl Lrclib {
     }
 }
 
+impl Lrclib {
+    /// Every set of lyrics LRCLIB has under these names, the ones closest to the song's
+    /// length first, timed before plain. For picking by hand when the automatic choice is
+    /// wrong.
+    pub fn search(
+        &self,
+        title: &str,
+        artist: &str,
+        duration_ms: u64,
+    ) -> melo_net::Result<Vec<LyricsCandidate>> {
+        let mut params = vec![("track_name", title.to_string())];
+        if !artist.trim().is_empty() {
+            params.push(("artist_name", artist.to_string()));
+        }
+        let url = format!("{BASE}/search?{}", encode(&params));
+        let results = self
+            .http
+            .get_json::<Vec<Record>>(&url, &[])?
+            .unwrap_or_default();
+        Ok(rank(results, duration_ms)
+            .into_iter()
+            .filter_map(candidate)
+            .collect())
+    }
+}
+
+/// Results in the order a person would want them: close in length, then timed, then plain.
+fn rank(mut results: Vec<Record>, duration_ms: u64) -> Vec<Record> {
+    let target = duration_ms as f64 / 1000.0;
+    results.sort_by_key(|r| {
+        let off = match (duration_ms, r.duration) {
+            (0, _) | (_, None) => 0,
+            (_, Some(d)) => ((d - target).abs()).round() as u64,
+        };
+        (
+            off > DURATION_SLACK_S as u64,
+            r.synced_lyrics.as_deref().is_none_or(str::is_empty),
+            off,
+        )
+    });
+    results
+}
+
+fn candidate(r: Record) -> Option<LyricsCandidate> {
+    let id = r.id.map(|id| format!("lrclib:{id}")).unwrap_or_default();
+    let title = r.track_name.clone().unwrap_or_default();
+    let artist = r.artist_name.clone().unwrap_or_default();
+    let album = r.album_name.clone().filter(|a| !a.is_empty());
+    let duration_ms = r.duration.map(|d| (d * 1000.0).round() as u64).unwrap_or(0);
+    let lyrics = to_lyrics(r)?;
+    Some(LyricsCandidate {
+        id,
+        title,
+        artist,
+        album,
+        duration_ms,
+        lyrics,
+    })
+}
+
 /// The best search result: synced and close in length first, then anything close in length.
 fn pick(results: Vec<Record>, duration_ms: u64) -> Option<Record> {
     let target = duration_ms as f64 / 1000.0;
@@ -130,7 +198,7 @@ fn encode(params: &[(&str, String)]) -> String {
         .join("&")
 }
 
-fn percent(s: &str) -> String {
+pub(crate) fn percent(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
@@ -149,6 +217,10 @@ mod tests {
 
     fn record(duration: f64, synced: bool) -> Record {
         Record {
+            id: None,
+            track_name: None,
+            artist_name: None,
+            album_name: None,
             duration: Some(duration),
             instrumental: false,
             plain_lyrics: Some("words".into()),
@@ -187,6 +259,20 @@ mod tests {
         assert_eq!(lyrics.synced.len(), 2);
         assert_eq!(lyrics.synced[1].start_ms, 2_500);
         assert_eq!(lyrics.plain.as_deref(), Some("Hello\nWorld"));
+    }
+
+    #[test]
+    fn ranks_close_lengths_first_then_timed() {
+        let ranked = rank(
+            vec![
+                record(300.0, true),
+                record(200.0, false),
+                record(202.0, true),
+            ],
+            200_000,
+        );
+        let order: Vec<_> = ranked.iter().map(|r| r.duration.unwrap()).collect();
+        assert_eq!(order, vec![202.0, 200.0, 300.0]);
     }
 
     #[test]

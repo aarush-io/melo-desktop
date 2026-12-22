@@ -6,6 +6,14 @@ export type StreamQuality = "low" | "normal" | "high";
 export type UpdateChannel = "stable" | "beta";
 export type AccentSource = "style" | "cover" | "system" | "custom";
 export type Backdrop = "glow" | "aurora" | "mesh" | "grain" | "plain";
+export type LyricsAlign = "left" | "center";
+
+/** How lyrics look in one place: the side panel or the song view. */
+export interface LyricsLook {
+  /** Percent of the usual size, 70 to 160. */
+  size: number;
+  align: LyricsAlign;
+}
 
 export interface Settings {
   theme: Theme;
@@ -19,6 +27,9 @@ export interface Settings {
   /** The id of the app font pair, or "" for Melo's own. */
   font: string;
   backdrop: Backdrop;
+  lyrics_panel: LyricsLook;
+  lyrics_stage: LyricsLook;
+  lyrics_netease: boolean;
   normalize_volume: boolean;
   stream_quality: StreamQuality;
   close_to_tray: boolean;
@@ -120,6 +131,9 @@ export const defaultSettings: Settings = {
   recent_colours: [],
   font: "",
   backdrop: "glow",
+  lyrics_panel: { size: 100, align: "left" },
+  lyrics_stage: { size: 100, align: "left" },
+  lyrics_netease: true,
   normalize_volume: true,
   stream_quality: "high",
   close_to_tray: false,
@@ -279,7 +293,7 @@ export const emptyPlayerState: PlayerState = {
   sleep_timer: null,
 };
 
-export type LyricsSource = "lrclib" | "you_tube_music" | "file";
+export type LyricsSource = "lrclib" | "you_tube_music" | "file" | "netease";
 
 export interface LyricWord {
   start_ms: number;
@@ -298,6 +312,18 @@ export interface Lyrics {
   plain: string | null;
   instrumental: boolean;
   credit: string | null;
+}
+
+/** One set of lyrics found for a song, offered when the automatic choice is wrong. */
+export interface LyricsCandidate {
+  id: string;
+  /** The song these lyrics were written down for, as the source names it. */
+  title: string;
+  artist: string;
+  album: string | null;
+  /** 0 when the source doesn't say. */
+  duration_ms: number;
+  lyrics: Lyrics;
 }
 
 export type MeloLink =
