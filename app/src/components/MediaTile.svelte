@@ -2,6 +2,7 @@
   import { t } from "../lib/i18n.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
+  import type { CoverFallback } from "../lib/cover-fallback";
   import { menu as contextMenu, type MenuEntry } from "../lib/menu.svelte";
 
   /**
@@ -13,6 +14,7 @@
     subtitle = null,
     art = null,
     url = null,
+    fallback,
     round = false,
     explicit = false,
     onopen,
@@ -25,6 +27,8 @@
     art?: string | null;
     /** A cover on the web. */
     url?: string | null;
+    /** Where to find a picture when the cover is missing or dead. */
+    fallback?: CoverFallback;
     round?: boolean;
     explicit?: boolean;
     onopen: () => void;
@@ -37,7 +41,7 @@
 
 <div class="tile" role="group" oncontextmenu={menu ? (e) => contextMenu.show(e, menu()) : undefined}>
   <button class="open" onclick={onopen} {title}>
-    <Cover {art} {url} size="fill" {round} label={title} />
+    <Cover {art} {url} {fallback} size="fill" {round} label={title} />
     <span class="title">
       {title}
       {#if explicit}<span class="explicit" title={t("Explicit")}>{t("E")}</span>{/if}

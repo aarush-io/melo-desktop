@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
+  import Cover from "../Cover.svelte";
   import { youtube } from "../../lib/youtube.svelte";
   import type { YouTubeCard } from "../../lib/types";
 
@@ -14,28 +15,19 @@
     profile: "Profile",
     category: "Mood",
   };
-  let failed = $state(false);
-  $effect.pre(() => {
-    void card.thumbnail;
-    failed = false;
-  });
   const round = $derived(card.kind === "artist" || card.kind === "profile");
 </script>
 
 <div class="row">
   <button class="main" onclick={() => youtube.open(card.browse)}>
     <span class="thumb" class:round>
-      {#if card.thumbnail && !failed}
-        <img
-          src={card.thumbnail}
-          alt=""
-          loading="lazy"
-          referrerpolicy="no-referrer"
-          onerror={() => (failed = true)}
-        />
-      {:else}
-        <Icon name={round ? "user" : "note"} size={18} />
-      {/if}
+      <Cover
+        art={null}
+        url={card.thumbnail}
+        fallback={card.kind === "category" ? undefined : { browse: card.browse }}
+        size={44}
+        {round}
+      />
     </span>
     <span class="meta">
       <span class="title">
@@ -103,11 +95,6 @@
     border-radius: var(--radius-round);
   }
 
-  .thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
 
   .meta {
     flex: 1;

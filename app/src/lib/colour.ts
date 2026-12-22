@@ -19,6 +19,14 @@ export function parseHex(hex: string): Rgb | null {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+/** A colour as CSS writes it back: `#rrggbb` or `rgb(r, g, b)` (with or without commas). */
+export function parseCssColour(text: string): Rgb | null {
+  const hex = parseHex(text.trim());
+  if (hex) return hex;
+  const m = text.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
 export function toHex(rgb: Rgb | number[]): string {
   return "#" + rgb.map((c = 0) => Math.round(clamp(c, 0, 255)).toString(16).padStart(2, "0")).join("");
 }
@@ -57,6 +65,9 @@ function oklchToRgbRaw([L, C, H]: Oklch): Rgb {
 }
 
 const inGamut = (rgb: Rgb) => rgb.every((c) => c >= -0.5 && c <= 255.5);
+
+/** Whether a screen can show this colour as it is (sRGB). */
+export const displayable = (c: Oklch) => inGamut(oklchToRgbRaw(c));
 
 /** OKLCH to sRGB. Colours outside what a screen shows lose chroma (not hue) until they fit. */
 export function oklchToRgb([L, C, H]: Oklch): Rgb {

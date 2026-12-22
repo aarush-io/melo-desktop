@@ -3,6 +3,7 @@
   // The mini-player window: the song playing and its controls, on top of other windows.
   import { onMount } from "svelte";
   import Cover from "../components/Cover.svelte";
+  import { songFallback } from "../lib/cover-fallback";
   import Icon from "../components/Icon.svelte";
   import { getSettings, miniPlayer, player } from "../lib/api";
   import { playerStore } from "../lib/player.svelte";
@@ -39,7 +40,7 @@
 <main class="mini" data-tauri-drag-region>
   <div class="art" data-tauri-drag-region>
     {#if track}
-      <Cover art={track.art} url={track.art_url} size={72} label={track.album ?? ""} />
+      <Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size={72} label={track.album ?? ""} />
     {:else}
       <span class="empty"><Icon name="note" size={24} /></span>
     {/if}

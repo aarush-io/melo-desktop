@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
+  import Cover from "../Cover.svelte";
   import Shelf from "./Shelf.svelte";
   import { youtubeMore } from "../../lib/api";
   import { youtube } from "../../lib/youtube.svelte";
@@ -23,18 +24,22 @@
   let loading = $state(false);
   let error = $state<string | null>(null);
   let sentinel: HTMLElement | undefined = $state();
-  let artFailed = $state(false);
 
   $effect.pre(() => {
     void page;
     extra = [];
     token = page.continuation;
     error = null;
-    artFailed = false;
   });
 
   const shelves = $derived([...page.shelves, ...extra]);
   const header = $derived(page.header);
+  // When the page's own picture is missing or dead, its first song stands in.
+  const firstSong = $derived.by(() => {
+    for (const shelf of page.shelves)
+      for (const item of shelf.items) if (item.type === "song") return item.video_id;
+    return null;
+  });
   /** The songs listed on an album or playlist, which Download saves. */
   const pageSongs = $derived(
     page.kind === "artist"
@@ -91,15 +96,17 @@
 <div class="page screen-stack">
   {#if header}
     <header class="detail-head" class:artist={page.kind === "artist"}>
-      {#if header.thumbnail && !artFailed}
-        <img
-          onerror={() => (artFailed = true)}
-          class="art"
-          class:round={page.kind === "artist"}
-          src={header.thumbnail}
-          alt=""
-          referrerpolicy="no-referrer"
-        />
+      {#if header.thumbnail || (firstSong && page.kind !== "artist")}
+        <div class="art" class:round={page.kind === "artist"}>
+          <Cover
+            art={null}
+            url={header.thumbnail}
+            fallback={firstSong && page.kind !== "artist" ? { video: firstSong } : undefined}
+            size="fill"
+            round={page.kind === "artist"}
+            label={header.title}
+          />
+        </div>
       {/if}
       <div class="detail-info">
         {#if kindLabel[page.kind]}<span class="kind-label">{t(kindLabel[page.kind]!)}</span>{/if}
@@ -207,9 +214,12 @@
     flex: none;
     width: var(--detail-art);
     height: var(--detail-art);
-    object-fit: cover;
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-1);
+  }
+
+  .art :global(.cover) {
+    border-radius: inherit;
   }
 
   .art.round {

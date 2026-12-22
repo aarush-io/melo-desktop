@@ -7,6 +7,7 @@
   import { ARM_REST, ARM_EASE_MS, armTarget, bands, easeToward, progressFromArm, progressOf, settled, spinSpeed } from "../../lib/scene";
   import { t } from "../../lib/i18n.svelte";
   import Cover from "../Cover.svelte";
+  import { songFallback } from "../../lib/cover-fallback";
   import type { Track } from "../../lib/types";
 
   let {
@@ -110,7 +111,7 @@
     {#each gaps as g (g.from)}
       <i class="gap" style:inset="{(1 - (0.92 - g.from * 0.5)) * 50}%"></i>
     {/each}
-    <div class="label"><Cover art={track.art} url={track.art_url} size="fill" label={track.album ?? ""} /></div>
+    <div class="label"><Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size="fill" label={track.album ?? ""} /></div>
     <b class="spindle"></b>
   </div>
   <div class="sheen" aria-hidden="true"></div>

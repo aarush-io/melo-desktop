@@ -5,6 +5,7 @@
   import { playerStore } from "../lib/player.svelte";
   import type { Panel, Repeat } from "../lib/types";
   import Cover from "./Cover.svelte";
+  import { songFallback } from "../lib/cover-fallback";
   import PlayPause from "./PlayPause.svelte";
   import { fly } from "svelte/transition";
   import { timing } from "../lib/motion";
@@ -143,7 +144,7 @@
         onclick={onexpand}
       >
         {#key track.id}
-          <span class="art-in" in:fly={slide()}><Cover art={track.art} url={track.art_url} size={52} label={track.album ?? ""} /></span>
+          <span class="art-in" in:fly={slide()}><Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size={52} label={track.album ?? ""} /></span>
         {/key}
         <span class="art-expand"><Icon name={stage ? "collapse" : "expand"} size={18} /></span>
       </button>

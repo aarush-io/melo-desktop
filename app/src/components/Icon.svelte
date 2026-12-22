@@ -2,6 +2,8 @@
   // Simple 24×24 line icons drawn for Melo.
   const paths = {
     play: "M8 5.5v13l11-6.5z",
+    eyedropper: "M14.5 6.5 17.5 9.5M13 5l1.8-1.8a2.1 2.1 0 0 1 3 0l3 3a2.1 2.1 0 0 1 0 3L19 11M13 5l6 6M15.5 8.5 7 17l-3 1 1-3 8.5-8.5",
+    copy: "M9 9h10v11H9zM15 9V5a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3",
     pause: "M7 5h4v14H7zM13 5h4v14h-4z",
     next: "M6 6l9 6-9 6zM16 6h2v12h-2z",
     previous: "M18 6l-9 6 9 6zM6 6h2v12H6z",

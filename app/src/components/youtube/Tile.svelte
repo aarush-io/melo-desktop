@@ -5,12 +5,16 @@
   import { copy, type MenuEntry } from "../../lib/menu.svelte";
   import { pinEntry, youtubePin } from "../../lib/pins.svelte";
   import type { YouTubeItem } from "../../lib/types";
+  import type { CoverFallback } from "../../lib/cover-fallback";
 
   /** A YouTube Music album, artist, playlist or song as a tile. */
   let { item, onplay }: { item: YouTubeItem; onplay?: () => void } = $props();
 
   const round = $derived(item.type === "card" && (item.kind === "artist" || item.kind === "profile"));
   const subtitle = $derived(item.type === "song" ? item.artist : item.subtitle);
+  const fallback = $derived<CoverFallback | undefined>(
+    item.type === "song" ? { video: item.video_id } : item.kind === "category" ? undefined : { browse: item.browse },
+  );
   const playable = $derived(item.type === "song" || item.play_playlist_id != null);
 
   function open() {
@@ -62,6 +66,7 @@
   title={item.title}
   {subtitle}
   url={item.thumbnail}
+  {fallback}
   {round}
   explicit={item.explicit}
   onopen={open}

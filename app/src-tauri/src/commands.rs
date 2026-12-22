@@ -105,6 +105,27 @@ pub struct AppInfo {
     bit_perfect: bool,
 }
 
+/// The accent colour Windows uses, as `#rrggbb`, or `None` where there is none to read.
+#[tauri::command]
+pub fn system_accent() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use winreg::RegKey;
+        use winreg::enums::HKEY_CURRENT_USER;
+        let key = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Windows\DWM")
+            .ok()?;
+        // Stored as 0xAABBGGRR.
+        let abgr: u32 = key.get_value("AccentColor").ok()?;
+        let [r, g, b, _] = abgr.to_le_bytes();
+        Some(format!("#{r:02x}{g:02x}{b:02x}"))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 #[tauri::command]
 pub fn app_info(state: State<'_, AppState>) -> CommandResult<AppInfo> {
     let schema_version = state
@@ -432,6 +453,38 @@ pub async fn cover_colour(app: AppHandle, art: String) -> CommandResult<Option<S
     })
     .await
     .map_err(|_| CommandError::Stopped)?
+}
+
+/// The bytes of a cover on the web, so the page can read its colours: a streamed song's cover
+/// comes from another site, whose pixels the page may not read. Only `https`, at most 8 MB,
+/// and only images.
+#[tauri::command]
+pub async fn cover_image(url: String) -> CommandResult<tauri::ipc::Response> {
+    if !url.starts_with("https://") {
+        return Err(CommandError::Message("only https covers".into()));
+    }
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        melo_net::Http::new()
+            .get_bytes(&url, 8 * 1024 * 1024)
+            .map_err(|e| CommandError::Message(e.to_string()))
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)??;
+    // JPEG, PNG, WebP and GIF start with these.
+    let image = bytes.starts_with(&[0xff, 0xd8])
+        || bytes.starts_with(b"\x89PNG")
+        || (bytes.len() > 12 && &bytes[8..12] == b"WEBP")
+        || bytes.starts_with(b"GIF8");
+    if !image {
+        return Err(CommandError::Message("not an image".into()));
+    }
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Notes in the log that a cover did not load, so a report can say which.
+#[tauri::command]
+pub fn cover_failed(url: String) {
+    warn!(url = %url.chars().take(300).collect::<String>(), "a cover did not load");
 }
 
 // Crash reports, logs and updates

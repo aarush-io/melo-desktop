@@ -6,6 +6,7 @@
   import { counter, easeToward, progressOf, reelRadii, spinSpeed } from "../../lib/scene";
   import { t } from "../../lib/i18n.svelte";
   import Cover from "../Cover.svelte";
+  import { songFallback } from "../../lib/cover-fallback";
   import type { Track } from "../../lib/types";
 
   let { track, playing, clock }: { track: Track; playing: boolean; clock: Clock } = $props();
@@ -56,7 +57,7 @@
 <div class="deck" bind:this={root} aria-label={t("Tape deck")}>
   <div class="shell">
     <div class="inlay">
-      <div class="art"><Cover art={track.art} url={track.art_url} size="fill" label={track.album ?? ""} /></div>
+      <div class="art"><Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size="fill" label={track.album ?? ""} /></div>
       <div class="lines">
         <b>{track.title}</b>
         <span>{track.artist}</span>

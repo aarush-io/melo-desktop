@@ -2,14 +2,18 @@
   // The song playing, big, with its lyrics. In the window it fills the page area, with the
   // title bar, sidebar and player bar still there; Expand takes the whole screen with only
   // the cover, the names and the lyrics. Always on its own solid, dark background.
-  import { coverColour, player } from "../lib/api";
+  import { player } from "../lib/api";
+  import { trackColour, trackPalette } from "../lib/palette";
+  import { oklchToHex, parseHex, rgbToOklch } from "../lib/colour";
   import { createClock } from "../lib/clock";
-  import type { Scene } from "../lib/types";
+  import type { Backdrop, Scene } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
   import { menu } from "../lib/menu.svelte";
   import { playerStore } from "../lib/player.svelte";
+  import { lyricsStore } from "../lib/lyrics.svelte";
   import { appWindow } from "../lib/window.svelte";
   import Cover from "./Cover.svelte";
+  import { songFallback } from "../lib/cover-fallback";
   import Icon from "./Icon.svelte";
   import LyricsView from "./LyricsView.svelte";
   import Cassette from "./scenes/Cassette.svelte";
@@ -18,12 +22,15 @@
 
   let {
     scene,
+    backdrop = "glow",
     onscene,
     onclose,
     onqueue,
     onlyrics,
   }: {
     scene: Scene;
+    /** What sits behind it. */
+    backdrop?: Backdrop;
     onscene: (scene: Scene) => void;
     onclose: () => void;
     /** Opens the queue in the side panel. */
@@ -33,6 +40,16 @@
   } = $props();
 
   const track = $derived(playerStore.state.track);
+
+  // A song without words (none found, or instrumental) gives the whole view to the cover:
+  // the lyrics column closes and the cover or scene sits in the middle.
+  $effect(() => lyricsStore.watch());
+  const wordless = $derived(
+    !!track &&
+      !lyricsStore.loading &&
+      !lyricsStore.error &&
+      (!lyricsStore.lyrics || lyricsStore.lyrics.instrumental === true),
+  );
   const full = $derived(appWindow.fullscreen);
 
   // One clock for the scene, kept in step with what the player reports.
@@ -52,20 +69,43 @@
     { value: "dot", label: "Dots" },
   ];
 
-  // The background and the sung words take the cover's colour when there is one.
+  // The background and the sung words take the cover's colour when there is one. Its art and
+  // web address are what matter; the track object changes with every update from the player.
+  const art = $derived(track?.art ?? null);
+  const artWeb = $derived(track?.art_url ?? null);
   let tint = $state<string | null>(null);
   $effect(() => {
-    const art = track?.art;
     tint = null;
-    if (!art) return;
+    const cover = { art, art_url: artWeb };
+    if (!cover.art && !cover.art_url) return;
     let stale = false;
-    coverColour(art)
+    trackColour(cover)
       .then((hex) => {
         if (!stale) tint = hex;
       })
       .catch(() => {});
     return () => (stale = true);
   });
+
+  // Aurora and Mesh use a few of the cover's colours; the tint stands in until they come.
+  let colours = $state<string[]>([]);
+  $effect(() => {
+    colours = [];
+    if (backdrop !== "aurora" && backdrop !== "mesh") return;
+    const cover = { art, art_url: artWeb };
+    if (!cover.art && !cover.art_url) return;
+    let stale = false;
+    void trackPalette(cover, 3).then((c) => !stale && (colours = c.map(dim)));
+    return () => (stale = true);
+  });
+
+  /** No lighter than mid-tone, so the words over it stay clear whatever the cover. */
+  function dim(hex: string): string {
+    const rgb = parseHex(hex);
+    if (!rgb) return hex;
+    const [L, C, H] = rgbToOklch(rgb);
+    return oklchToHex([Math.min(L, 0.6), C, H]);
+  }
 
   // The controls in the corner fade out a few seconds after the pointer stops, and come back
   // when it moves or when one of them has the keyboard focus.
@@ -118,7 +158,16 @@
   onpointerdown={wake}
   onfocusin={wake}
   style:--tint={tint}
+  style:--c1={colours[0] ?? null}
+  style:--c2={colours[1] ?? colours[0] ?? null}
+  style:--c3={colours[2] ?? colours[1] ?? colours[0] ?? null}
+  data-backdrop={backdrop}
 >
+  {#if backdrop !== "glow" && backdrop !== "plain"}
+    <div class="backdrop {backdrop}" aria-hidden="true">
+      {#if backdrop === "aurora"}<span></span><span></span><span></span>{/if}
+    </div>
+  {/if}
   <div class="tools" class:asleep={!awake}>
     <div class="tab-strip scene-switch" role="radiogroup" aria-label={t("Song view")}>
       {#each scenes as s (s.value)}
@@ -139,7 +188,7 @@
   </div>
 
   {#if track}
-    <div class="body">
+    <div class="body" class:wordless>
       <div class="now">
         <!-- A video's thumbnail is wide: show it whole rather than cropped to a square. -->
         {#if scene === "vinyl"}
@@ -149,14 +198,17 @@
         {:else if scene === "dot"}
           <div class="art scene" style:view-transition-name="now-cover"><DotDisplay {track} {playing} {clock} /></div>
         {:else}
-          <div class="art" style:view-transition-name="now-cover"><Cover art={track.art} url={track.art_url} size="fill" fit="natural" label={track.album ?? ""} /></div>
+          <div class="art" style:view-transition-name="now-cover"><Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size="fill" fit="natural" label={track.album ?? ""} /></div>
         {/if}
         <div class="names">
           <h1>{track.title}</h1>
           <p class="artist">{track.artist}</p>
+          {#if wordless}
+            <p class="note">{lyricsStore.lyrics?.instrumental ? t("Instrumental") : t("No lyrics for this song")}</p>
+          {/if}
         </div>
       </div>
-      <div class="words">
+      <div class="words" aria-hidden={wordless}>
         <LyricsView size="stage" />
       </div>
     </div>
@@ -193,6 +245,100 @@
       var(--stage-sung-base)
     );
     animation: rise var(--duration-normal) var(--ease-emphasized);
+  }
+
+  /* Backdrops other than the glow paint on their own layer, under everything else. */
+  .stage:not([data-backdrop="glow"]) {
+    background: var(--stage-bg);
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    /* Each colour, mixed into the page as much as the glow would be. */
+    --m1: color-mix(in oklab, var(--c1, var(--tint, var(--stage-tint-fallback))) var(--stage-tint-mix), var(--stage-bg));
+    --m2: color-mix(in oklab, var(--c2, var(--tint, var(--stage-tint-fallback))) var(--stage-tint-mix), var(--stage-bg));
+    --m3: color-mix(in oklab, var(--c3, var(--tint, var(--stage-tint-fallback))) var(--stage-tint-mix), var(--stage-bg));
+    transition: --m1 var(--duration-slow), --m2 var(--duration-slow), --m3 var(--duration-slow);
+  }
+
+  /* Three soft shapes drifting slowly, each its own speed so they never line up. */
+  .aurora span {
+    position: absolute;
+    width: var(--backdrop-aurora-size);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    opacity: var(--backdrop-aurora-opacity);
+    will-change: transform;
+    animation: drift var(--backdrop-aurora-speed) ease-in-out infinite alternate;
+  }
+
+  .aurora span:nth-child(1) {
+    left: -12%;
+    top: -18%;
+    background: radial-gradient(closest-side, var(--m1), transparent);
+  }
+
+  .aurora span:nth-child(2) {
+    right: -16%;
+    top: 10%;
+    background: radial-gradient(closest-side, var(--m2), transparent);
+    animation-duration: calc(var(--backdrop-aurora-speed) * 1.3);
+    animation-direction: alternate-reverse;
+  }
+
+  .aurora span:nth-child(3) {
+    left: 18%;
+    bottom: -30%;
+    background: radial-gradient(closest-side, var(--m3), transparent);
+    animation-duration: calc(var(--backdrop-aurora-speed) * 0.8);
+  }
+
+  @keyframes drift {
+    0% {
+      transform: translate(0, 0) scale(1);
+    }
+    50% {
+      transform: translate(14%, 10%) scale(1.15);
+    }
+    100% {
+      transform: translate(-8%, 16%) scale(0.95);
+    }
+  }
+
+  :global(:root[data-motion="off"]) .aurora span {
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aurora span {
+      animation: none;
+    }
+  }
+
+  /* A still blend of the three colours from the corners. */
+  .mesh {
+    background:
+      radial-gradient(at 0% 0%, var(--m1), transparent var(--backdrop-mesh-spread)),
+      radial-gradient(at 100% 20%, var(--m2), transparent var(--backdrop-mesh-spread)),
+      radial-gradient(at 40% 100%, var(--m3), transparent var(--backdrop-mesh-spread));
+  }
+
+  /* The cover's colour, evenly, under film grain. */
+  .grain {
+    background: linear-gradient(160deg, var(--m1), var(--stage-bg));
+  }
+
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: var(--backdrop-grain);
+    opacity: var(--backdrop-grain-opacity);
+    mix-blend-mode: overlay;
   }
 
   /* Full screen: only the background, the cover, the names and the lyrics. */
@@ -263,6 +409,42 @@
     grid-template-rows: minmax(0, 1fr);
     gap: var(--space-7);
     padding: 0 var(--space-7);
+    transition:
+      grid-template-columns var(--spring-gentle-ms) var(--spring-gentle),
+      gap var(--spring-gentle-ms) var(--spring-gentle);
+  }
+
+  /* No words: the lyrics column closes, so the cover ends up in the middle. */
+  .body.wordless {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+    gap: 0;
+  }
+
+  .words {
+    transition: opacity var(--duration-normal) var(--ease-standard);
+  }
+
+  .wordless .words {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .wordless .art {
+    width: min(60%, 50vh);
+  }
+
+  .wordless .art.scene {
+    width: min(70%, 56vh);
+  }
+
+  .wordless .art.wide {
+    width: min(80%, 76vh);
+  }
+
+  .note {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+    color: var(--stage-fg-faint);
   }
 
   .now {
@@ -357,6 +539,24 @@
 
     .artist {
       font-size: var(--text-md);
+    }
+  }
+
+  /* Narrow and without words: the cover big in the middle, as wide. */
+  @container (max-width: 900px) {
+    .body.wordless {
+      grid-template-rows: minmax(0, 1fr) 0;
+    }
+
+    .wordless .now {
+      flex-direction: column;
+      align-self: center;
+      text-align: center;
+      padding-right: 0;
+    }
+
+    .wordless .art {
+      width: min(70%, 46vh);
     }
   }
 

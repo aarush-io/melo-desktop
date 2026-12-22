@@ -98,6 +98,9 @@ pub fn serve_art(art_dir: &Path, path: &str) -> Response<Vec<u8>> {
                 .header(header::CONTENT_TYPE, mime)
                 // Names are content hashes, so a cover never changes.
                 .header(header::CACHE_CONTROL, "max-age=31536000, immutable")
+                // The page reads a cover's pixels for its colours (and the dot display); in
+                // development it is served from another origin than this scheme.
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
                 .body(bytes)
                 .unwrap_or_else(|_| status(StatusCode::INTERNAL_SERVER_ERROR))
         }

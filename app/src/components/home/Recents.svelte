@@ -9,6 +9,7 @@
   import { pages, youtube } from "../../lib/youtube.svelte";
   import type { Play, Track } from "../../lib/types";
   import Cover from "../Cover.svelte";
+  import { songFallback } from "../../lib/cover-fallback";
   import Icon from "../Icon.svelte";
 
   let plays = $state<Play[]>([]);
@@ -81,7 +82,7 @@
             <span class="heart"><Icon name="heart" size={22} /></span>
             <span class="stack">
               {#each plays.slice(0, 3) as p (p.key)}
-                <Cover art={p.item.art} url={p.item.art_url} size={40} label="" />
+                <Cover art={p.item.art} url={p.item.art_url} fallback={songFallback(p.item)} size={40} label="" />
               {/each}
             </span>
           </div>
@@ -107,7 +108,7 @@
               onclick={() => play?.()}
               oncontextmenu={(e) => menu.show(e, entries(p.item))}
             >
-              <Cover art={p.item.art} url={p.item.art_url} size={48} label="" />
+              <Cover art={p.item.art} url={p.item.art_url} fallback={songFallback(p.item)} size={48} label="" />
               <span class="meta">
                 <span class="title">{p.item.title}</span>
                 <span class="sub">{p.item.artist}</span>

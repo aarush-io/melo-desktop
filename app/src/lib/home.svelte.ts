@@ -1,6 +1,7 @@
 // What Home shows above YouTube Music's own shelves: the dial (Speed Dial, Artists and
 // Mixes), built from the listener's pins and the music in their Home feed.
 
+import { pageFallback, type CoverFallback } from "./cover-fallback";
 import { t } from "./i18n.svelte";
 import { copy, type MenuEntry } from "./menu.svelte";
 import { pinEntry, pinStore, youtubePin } from "./pins.svelte";
@@ -16,6 +17,8 @@ export interface DialTile {
   url: string | null;
   /** A cover in Melo's art cache. */
   art: string | null;
+  /** Where to find a picture when the cover is missing or dead. */
+  fallback?: CoverFallback;
   round: boolean;
   pinned: boolean;
   open: () => void;
@@ -37,6 +40,7 @@ export function pinTile(p: Pin): DialTile {
     subtitle: item.subtitle,
     url: item.source === "local" ? null : item.art_url,
     art: item.source === "local" ? item.art : null,
+    fallback: item.source === "youtube" ? pageFallback(item.browse) : undefined,
     round: item.kind === "artist",
     pinned: true,
     open: () => pinStore.open(p),
@@ -56,6 +60,7 @@ export function cardTile(card: YouTubeCard): DialTile {
     subtitle: card.subtitle,
     url: card.thumbnail,
     art: null,
+    fallback: card.kind === "category" ? undefined : pageFallback(card.browse),
     round: card.kind === "artist" || card.kind === "profile",
     pinned: false,
     open: () => youtube.open(card.browse),
@@ -85,6 +90,7 @@ export function songTile(song: YouTubeSong): DialTile {
     subtitle: song.artist,
     url: song.thumbnail,
     art: null,
+    fallback: { video: song.video_id },
     round: false,
     pinned: false,
     open: () => void youtube.play([song], "play"),
@@ -112,6 +118,7 @@ function artistTile(id: string, name: string): DialTile {
     subtitle: t("Artist"),
     url: null,
     art: null,
+    fallback: { browse },
     round: true,
     pinned: false,
     open: () => youtube.open(browse),

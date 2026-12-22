@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
   import Icon from "../Icon.svelte";
+  import Cover from "../Cover.svelte";
   import { duration } from "../../lib/format";
   import { playerStore } from "../../lib/player.svelte";
   import { youtube } from "../../lib/youtube.svelte";
@@ -41,11 +42,6 @@
     ondownload?: (() => void) | null;
   } = $props();
 
-  let failed = $state(false);
-  $effect.pre(() => {
-    void song.thumbnail;
-    failed = false;
-  });
   const now = $derived(playing ?? playerStore.state.track?.video_id === song.video_id);
   const fetching = $derived(song.video_id in youtube.progress);
   const progress = $derived(youtube.progress[song.video_id]);
@@ -125,17 +121,7 @@
       <span class="number">{number}</span>
     {:else if showArt}
       <span class="thumb">
-        {#if song.thumbnail && !failed}
-          <img
-            src={song.thumbnail}
-            alt=""
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            onerror={() => (failed = true)}
-          />
-        {:else}
-          <Icon name="note" size={18} />
-        {/if}
+        <Cover art={null} url={song.thumbnail} fallback={{ video: song.video_id }} size={44} />
         {#if fetching}
           <span class="thumb-busy">
             {progress == null ? "…" : `${Math.round(progress * 100)}%`}
@@ -282,11 +268,6 @@
     color: var(--text-muted);
   }
 
-  .thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
 
   .thumb-busy {
     position: absolute;

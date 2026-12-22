@@ -89,6 +89,12 @@ export async function saveSettings(settings: Settings): Promise<Settings> {
   return invoke<Settings>("save_settings", { settings });
 }
 
+/** The accent colour the system uses, as `#rrggbb`, or `null` where there is none. */
+export async function systemAccent(): Promise<string | null> {
+  if (!isTauri()) return "#0078d4";
+  return invoke<string | null>("system_accent");
+}
+
 export async function getAppInfo(): Promise<AppInfo | null> {
   if (!isTauri()) return null;
   return invoke<AppInfo>("app_info");
@@ -199,6 +205,25 @@ export const player = {
 
 export async function lyrics(track: Track): Promise<Lyrics | null> {
   return isTauri() ? invoke<Lyrics | null>("lyrics", { track }) : demo ? demoLyrics : null;
+}
+
+/** A cover on the web, fetched by the app so its colours can be read; `null` if it cannot be. */
+export async function coverImage(url: string): Promise<Blob | null> {
+  if (!isTauri()) return null;
+  try {
+    const bytes = await invoke<ArrayBuffer>("cover_image", { url });
+    return new Blob([bytes]);
+  } catch {
+    return null;
+  }
+}
+
+const reportedCovers = new Set<string>();
+/** Notes a cover that did not load in the log, once per address. */
+export function reportCoverFailure(url: string): void {
+  if (!isTauri() || reportedCovers.has(url)) return;
+  reportedCovers.add(url);
+  void invoke("cover_failed", { url }).catch(() => {});
 }
 
 /** The colour that stands for a cover in the art cache, as `#rrggbb`. */

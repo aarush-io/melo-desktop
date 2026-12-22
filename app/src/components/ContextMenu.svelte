@@ -85,7 +85,8 @@
 <style>
   .context-menu {
     position: fixed;
-    z-index: 70;
+    /* Above the full-screen song view (200) and Settings (250), under tooltips (300). */
+    z-index: 270;
     min-width: 220px;
     max-width: 320px;
     padding: var(--space-1);

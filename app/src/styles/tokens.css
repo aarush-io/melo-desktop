@@ -18,6 +18,25 @@
   initial-value: transparent;
 }
 
+/* The song view's backdrop colours, so a new cover's colours fade in. */
+@property --m1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --m2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --m3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 /*
  * Melo Desktop design tokens.
  *
@@ -28,7 +47,8 @@
 
 :root {
   /* Type */
-  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Cantarell",
+  /* The font picked in Settings comes first, when there is one. */
+  --font-sans: var(--user-font-text, "Inter"), "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Cantarell",
     "Noto Sans", sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, "SF Mono", monospace;
   --text-xs: 0.75rem;
@@ -84,7 +104,7 @@
   --label-tracking: 0.06em;
   --font-label: var(--font-sans);
   /* Big titles and numbers; a style with its own display face sets this. */
-  --font-display: var(--font-sans);
+  --font-display: var(--user-font-display, var(--font-sans));
   /* Line icons: how thick the stroke is. */
   --icon-stroke: 1.8;
   /* Seek and volume bars: how tall, and a mask that cuts them into shapes (dots). */
@@ -221,6 +241,14 @@
   /* How much of the cover's colour tints the song view, and its sung words. */
   --stage-tint-mix: 55%;
   --stage-sung-tint: 35%;
+  /* Backdrops behind the song view, picked in Settings. Each colour is mixed into --stage-bg
+     by --stage-tint-mix, so the words stay readable; these tune the rest. */
+  --backdrop-aurora-size: 70%;
+  --backdrop-aurora-speed: 38s;
+  --backdrop-aurora-opacity: 0.9;
+  --backdrop-mesh-spread: 58%;
+  --backdrop-grain-opacity: 0.2;
+  --backdrop-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
 
   /* Motion */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -244,6 +272,7 @@
   /* Status colours, for errors and warnings. */
   --danger: #e5484d;
   --warning: #f5a524;
+  --success: #30a46c;
 }
 
 :root,

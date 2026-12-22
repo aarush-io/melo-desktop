@@ -11,10 +11,12 @@
   import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
   import QueuePanel from "./components/QueuePanel.svelte";
-  import { setAccent } from "./lib/accent";
+  import { accentSource, setAccent } from "./lib/accent";
+  import { applyFont } from "./lib/fonts";
+  import { trackColour } from "./lib/palette";
   import {
     artUrl,
-    coverColour,
+    systemAccent,
     crashReport,
     dismissCrash,
     exportLogs,
@@ -202,17 +204,42 @@
     return t ? (artUrl(t.art) ?? t.art_url) : null;
   });
 
-  // The accent follows the cover playing, when that setting is on.
-  const art = $derived(playerStore.state.track?.art ?? null);
+  // The accent: the style's own, the cover's, the system's or one picked.
+  // The cover, as the art cache's name or failing that its web address.
+  const cover = $derived.by(() => {
+    const t = playerStore.state.track;
+    return t ? { art: t.art, art_url: t.art_url } : null;
+  });
+  const coverKey = $derived(cover ? `${cover.art ?? ""}|${cover.art_url ?? ""}` : "");
+  const source = $derived(accentSource(settings));
   $effect(() => {
-    // Dot and theme packs keep their own accent; the cover does not tint them.
-    if (!settings.colour_from_cover || settings.style === "dot" || activePack) {
+    // Dot and theme packs keep their own accent.
+    if (source === "style" || settings.style === "dot" || activePack) {
       setAccent(null);
       return;
     }
-    if (!art) return;
+    if (source === "custom") {
+      setAccent(settings.accent_custom || null);
+      return;
+    }
+    if (source === "system") {
+      let stale = false;
+      const read = () =>
+        systemAccent()
+          .then((hex) => !stale && setAccent(hex))
+          .catch(() => {});
+      void read();
+      // Windows may change it while Melo is open; it is read again on coming back.
+      window.addEventListener("focus", read);
+      return () => {
+        stale = true;
+        window.removeEventListener("focus", read);
+      };
+    }
+    void coverKey;
+    if (!cover) return;
     let stale = false;
-    coverColour(art)
+    trackColour(untrack(() => cover!))
       .then((hex) => {
         if (!stale && hex) setAccent(hex);
       })
@@ -221,7 +248,7 @@
   });
   // Nothing playing means no cover to follow.
   $effect(() => {
-    if (!playerStore.state.track) setAccent(null);
+    if (!playerStore.state.track && source === "cover") setAccent(null);
   });
 
   // Demo mode can open a screen straight away, for the style gallery.
@@ -307,6 +334,7 @@
   }
 
   $effect(() => applyMotion(settings.motion));
+  $effect(() => void applyFont(settings.font));
 
   // The interface size follows the display the window is on.
   $effect(() => uiScale.apply(uiScale.percentFor(settings)));
@@ -510,7 +538,9 @@
 
   <TitleBar {searchFocus} onpalette={() => (palette = true)} />
 
-  <main class="content" style:view-transition-name="content" bind:this={content} inert={stage}>
+  <!-- Under the open song view the page area takes no part in transitions: named, it would be
+       drawn above the song view while one runs, hiding its background. -->
+  <main class="content" style:view-transition-name={stage ? null : "content"} bind:this={content} inert={stage}>
     <!-- Screens stay mounted under an open page, so going back finds them as they were. -->
     {#if openPage}
       <YouTubePage browse={openPage} {backLabel} />
@@ -554,7 +584,7 @@
   {/if}
 
   {#if stage}
-    <NowPlaying scene={settings.scene} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => withTransition(() => (stage = false), "stage")} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
+    <NowPlaying scene={settings.scene} backdrop={settings.backdrop} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => withTransition(() => (stage = false), "stage")} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
   {/if}
 
     {#if sized}
