@@ -122,10 +122,26 @@
   // when it moves or when one of them has the keyboard focus.
   let awake = $state(true);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  let tools: HTMLElement | undefined = $state();
   function wake() {
     awake = true;
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => (awake = false), 3000);
+    hideTimer = setTimeout(sleep, 3000);
+  }
+  function sleep() {
+    awake = false;
+    // A click leaves its button focused, which would keep the row shown, and give the space
+    // bar to a button nobody can see. Focus from the keyboard stays.
+    const el = document.activeElement;
+    const menuOpen = tools?.querySelector('[aria-expanded="true"]');
+    if (el instanceof HTMLElement && tools?.contains(el) && !menuOpen && !el.matches(":focus-visible")) el.blur();
+  }
+  /** Only real moves: lyrics sliding under a still pointer can look like one. */
+  let pointerAt = "";
+  function moved(e: PointerEvent) {
+    const at = `${e.screenX},${e.screenY}`;
+    if (at !== pointerAt) wake();
+    pointerAt = at;
   }
   $effect(() => {
     wake();
@@ -167,7 +183,7 @@
   class:full
   class:covered={lyricsStore.picking}
   aria-label={t("Now playing")}
-  onpointermove={wake}
+  onpointermove={moved}
   onpointerdown={wake}
   onfocusin={wake}
   style={lyricVars}
@@ -182,7 +198,7 @@
       {#if backdrop === "aurora"}<span></span><span></span><span></span>{/if}
     </div>
   {/if}
-  <div class="tools" class:asleep={!awake}>
+  <div class="tools" class:asleep={!awake} bind:this={tools}>
     <div class="tab-strip scene-switch" role="radiogroup" aria-label={t("Song view")}>
       {#each scenes as s (s.value)}
         <button role="radio" aria-checked={scene === s.value} class:selected={scene === s.value} onclick={() => onscene(s.value)}
@@ -393,7 +409,7 @@
   }
 
   /* Hidden, but a control with the keyboard focus, or a menu open from them, is shown. */
-  .tools.asleep:not(:focus-within, :has([aria-expanded="true"])) {
+  .tools.asleep:not(:has(:focus-visible, [aria-expanded="true"])) {
     opacity: 0;
     pointer-events: none;
   }
