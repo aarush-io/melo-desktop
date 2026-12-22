@@ -7,6 +7,7 @@
   import { packStore } from "../lib/packs.svelte";
   import { SCALES, uiScale } from "../lib/ui-scale.svelte";
   import ColourPicker from "../components/ColourPicker.svelte";
+  import LyricColours from "../components/LyricColours.svelte";
   import { accentSource, MELO_DEFAULT, MELO_SWATCHES, pageColour, remember, setAccent } from "../lib/accent";
   import { parseCssColour, toHex } from "../lib/colour";
   import { trackPalette } from "../lib/palette";
@@ -694,6 +695,13 @@
           />
         </div>
       {/if}
+      <div class="card-row style-row">
+        <span>
+          {t("Lyric colours")}
+          <small>{t("They follow the cover and style, unless you pick your own. Melo keeps every one readable")}</small>
+        </span>
+        <LyricColours {settings} {coverColours} {onchange} />
+      </div>
       <div class="card-row style-row">
         <span id="font-label">
           {t("Font")}

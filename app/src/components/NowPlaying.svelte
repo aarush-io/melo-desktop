@@ -6,7 +6,8 @@
   import { trackColour, trackPalette } from "../lib/palette";
   import { oklchToHex, parseHex, rgbToOklch } from "../lib/colour";
   import { createClock } from "../lib/clock";
-  import type { Backdrop, LyricsLook, Scene } from "../lib/types";
+  import type { Backdrop, LyricsColours, LyricsLook, Scene } from "../lib/types";
+  import { stageColours } from "../lib/lyric-vars.svelte";
   import { t } from "../lib/i18n.svelte";
   import { menu } from "../lib/menu.svelte";
   import { playerStore } from "../lib/player.svelte";
@@ -30,6 +31,7 @@
     onlyrics,
     lyricsLook,
     onlyricslook,
+    lyricsColours,
   }: {
     scene: Scene;
     /** What sits behind it. */
@@ -43,6 +45,7 @@
     /** How the lyrics look here, and its change. */
     lyricsLook: LyricsLook;
     onlyricslook: (look: LyricsLook) => void;
+    lyricsColours: LyricsColours;
   } = $props();
 
   const track = $derived(playerStore.state.track);
@@ -105,6 +108,8 @@
     return () => (stale = true);
   });
 
+  const lyricVars = $derived(stageColours(tint, colours, backdrop, lyricsColours).vars);
+
   /** No lighter than mid-tone, so the words over it stay clear whatever the cover. */
   function dim(hex: string): string {
     const rgb = parseHex(hex);
@@ -165,6 +170,7 @@
   onpointermove={wake}
   onpointerdown={wake}
   onfocusin={wake}
+  style={lyricVars}
   style:--tint={tint}
   style:--c1={colours[0] ?? null}
   style:--c2={colours[1] ?? colours[0] ?? null}
@@ -248,11 +254,6 @@
     /* Liquid Glass blurs the page under this away; Melo's style is solid and has no blur. */
     backdrop-filter: var(--float-blur);
     color: var(--stage-fg);
-    --stage-sung: color-mix(
-      in srgb,
-      var(--tint, var(--stage-tint-fallback)) var(--stage-sung-tint),
-      var(--stage-sung-base)
-    );
     animation: rise var(--duration-normal) var(--ease-emphasized);
   }
 

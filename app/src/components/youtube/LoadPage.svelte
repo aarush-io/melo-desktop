@@ -2,6 +2,7 @@
   import { t } from "../../lib/i18n.svelte";
   import PageView from "./PageView.svelte";
   import { youtubeBrowse } from "../../lib/api";
+  import { Reconnect, unreachable } from "../../lib/reconnect";
   import { youtube } from "../../lib/youtube.svelte";
   import type { YouTubeBrowse, YouTubePage } from "../../lib/types";
 
@@ -14,16 +15,29 @@
   let error = $state<string | null>(null);
   let ticket = 0;
 
-  async function load(target: YouTubeBrowse) {
+  const reconnect = new Reconnect(() => shown && void load(shown, true));
+
+  /** `quiet` keeps the error shown until the page is here. */
+  async function load(target: YouTubeBrowse, quiet = false) {
     const mine = ++ticket;
     shown = target;
-    loading = true;
-    error = null;
+    if (!quiet) {
+      loading = true;
+      error = null;
+    }
     try {
       const next = await youtubeBrowse(target);
-      if (mine === ticket) page = next;
+      if (mine !== ticket) return;
+      page = next;
+      error = null;
+      reconnect.stop();
     } catch (e) {
-      if (mine === ticket) error = t("Could not load this page: {error}", { error: String(e) });
+      if (mine !== ticket) return;
+      error = unreachable(e)
+        ? t("Can't reach YouTube Music. Melo keeps trying.")
+        : t("Could not load this page: {error}", { error: String(e) });
+      if (unreachable(e)) reconnect.wait();
+      else reconnect.stop();
     } finally {
       if (mine === ticket) loading = false;
     }
@@ -34,6 +48,11 @@
     void youtube.accountChanges;
     page = null;
     void load(browse);
+    return () => {
+      // Gone, or asked for another page: a late answer or another try is not wanted.
+      ticket++;
+      reconnect.stop();
+    };
   });
 
   const selectedChip = $derived(

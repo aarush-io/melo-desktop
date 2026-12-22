@@ -60,6 +60,7 @@ const ALLOWED: RegExp[] = [
   /^--ease-(standard|emphasized)$/,
   /^--spring-(snappy|gentle|bouncy)(-ms)?$/,
   /^--backdrop-(aurora-size|aurora-speed|aurora-opacity|mesh-spread|grain-opacity)$/,
+  /^--lyrics-(unsung|edge|shine|glow|glow-strength|ink|ink-colour|dot|dot-ahead|blur|shrink)$/,
   /^--scene-(platter|groove|label-ring|arm|arm-shadow|reel|tape|window|dot-on|dot-off|glow)$/,
   /^--stage-(bg|fg|fg-strong|fg-soft|fg-dim|fg-faint|line-idle|line-soon|line-hover|chip|chip-hover|sung-base|tint-mix|sung-tint)$/,
 ];

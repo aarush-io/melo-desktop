@@ -74,4 +74,18 @@ const L = (start_ms, text) => ({ start_ms, text });
   eq(m.gapAt(s.gaps, 1_000)?.before, 0, "the intro is playing at 1 s");
 }
 
+// Word times: the source's own, or the line's time shared out by length.
+{
+  const own = m.shape([{ start_ms: 1_000, text: "a b", words: [{ start_ms: 1_000, text: "a " }, { start_ms: 1_500, text: "b" }] }, L(9_000, "c")]);
+  eq(m.wordTimes(own.lines[0], 9_000).map((w) => [w.from, w.to]), [[1_000, 1_500], [1_500, 1_840]], "the source's word times");
+  const est = m.shape([L(1_000, "one  three five"), L(2_000, "x")]).lines[0];
+  const words = m.wordTimes(est, 2_000);
+  eq(words.map((w) => w.text).join(""), est.text, "no text is lost");
+  eq(words.every((w, i) => w.to > w.from && (i === 0 || w.from === words[i - 1].to)), true, "words follow each other");
+  eq(words[0].from === 1_000 && words.at(-1).to <= 2_000, true, "a line is filled before the next one starts");
+  eq(m.wordTimes(m.shape([L(0, "\u541b\u306e\u540d\u306f")]).lines[0], null).length, 4, "no spaces: by character");
+  eq([m.sungPart(words[0], 0), m.sungPart(words[0], 1e9)], [0, 1], "before and after a word");
+  eq([m.isRtl("\u06a9\u06c1 \u062c\u0628"), m.isRtl("hello")], [true, false], "right to left");
+}
+
 console.log(`Lyrics layout: ${checks} checks passed.`);

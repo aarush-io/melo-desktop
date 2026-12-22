@@ -583,6 +583,7 @@
       {:else}
         <LyricsPanel
           look={settings.lyrics_panel}
+          colours={settings.lyrics_colours}
           onlook={(look) => updateSettings({ ...settings, lyrics_panel: look })}
           onclose={() => (panel = null)}
           onpick={(p) => (panel = p)}
@@ -596,7 +597,7 @@
   {/if}
 
   {#if stage}
-    <NowPlaying scene={settings.scene} backdrop={settings.backdrop} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => withTransition(() => (stage = false), "stage")} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} lyricsLook={settings.lyrics_stage} onlyricslook={(look) => updateSettings({ ...settings, lyrics_stage: look })} />
+    <NowPlaying scene={settings.scene} backdrop={settings.backdrop} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => withTransition(() => (stage = false), "stage")} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} lyricsColours={settings.lyrics_colours} lyricsLook={settings.lyrics_stage} onlyricslook={(look) => updateSettings({ ...settings, lyrics_stage: look })} />
   {/if}
 
     {#if sized}

@@ -3,6 +3,7 @@
   // lyrics, and set the text size and alignment for this place (panel or song view).
   import { t } from "../lib/i18n.svelte";
   import { describe, lyricsStore, NUDGE_MS } from "../lib/lyrics.svelte";
+  import { settingsDialog } from "../lib/settings-dialog.svelte";
   import type { LyricsLook } from "../lib/types";
   import Icon from "./Icon.svelte";
 
@@ -37,6 +38,11 @@
   function wrong() {
     open = false;
     lyricsStore.picking = true;
+  }
+
+  function colours() {
+    open = false;
+    settingsDialog.reveal("appearance", "Lyric colours");
   }
 </script>
 
@@ -108,6 +114,9 @@
           >{t("Centre")}</button
         >
       </div>
+      <button class="row colours" onclick={colours}>
+        <Icon name="palette" size={16} /><span class="text">{t("Lyric colours")}</span>
+      </button>
       <p class="hint foot">{t("Ctrl + mouse wheel over the lyrics changes the size too.")}</p>
     </div>
   {/if}
@@ -231,6 +240,10 @@
     justify-content: center;
     width: auto;
     padding: var(--space-1) var(--space-3);
+  }
+
+  .menu .colours {
+    margin-top: var(--space-2);
   }
 
   .foot {

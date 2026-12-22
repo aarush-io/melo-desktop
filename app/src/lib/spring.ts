@@ -58,6 +58,19 @@ export function linearEasing(s: Spring, points = 32): string {
   return `linear(${out.join(", ")})`;
 }
 
+/** Moves a spring at `x`, with speed `v`, on by `dt` seconds towards `to`. */
+export function stepSpring(x: number, v: number, to: number, s: Spring, dt: number): [number, number] {
+  // Small fixed steps keep a stiff spring stable at any frame rate.
+  while (dt > 0) {
+    const h = Math.min(dt, 1 / 240);
+    const a = (-s.stiffness * (x - to) - s.damping * v) / s.mass;
+    v += a * h;
+    x += v * h;
+    dt -= h;
+  }
+  return [x, v];
+}
+
 /**
  * Runs a spring from `from` to `to`, calling `frame(value)` every animation frame. Returns a
  * stop function. Pass the velocity of an interrupted spring as `velocity` so the new one
@@ -76,16 +89,9 @@ export function animateSpring(
   let last = 0;
   let id = 0;
   const step = (now: number) => {
-    let dt = last ? Math.min(0.064, (now - last) / 1000) : 1 / 60;
+    const dt = last ? Math.min(0.064, (now - last) / 1000) : 1 / 60;
     last = now;
-    // Small fixed steps keep a stiff spring stable at any frame rate.
-    while (dt > 0) {
-      const h = Math.min(dt, 1 / 240);
-      const a = (-s.stiffness * (x - to) - s.damping * v) / s.mass;
-      v += a * h;
-      x += v * h;
-      dt -= h;
-    }
+    [x, v] = stepSpring(x, v, to, s, dt);
     if (Math.abs(x - to) < 1e-3 * Math.max(1, Math.abs(to - from)) && Math.abs(v) < 1e-2) {
       frame(to, 0);
       done?.();

@@ -4,7 +4,8 @@
   import LyricsView from "./LyricsView.svelte";
   import LyricsOptions from "./LyricsOptions.svelte";
   import PanelTabs from "./PanelTabs.svelte";
-  import type { LyricsLook, Panel } from "../lib/types";
+  import { panelColours } from "../lib/lyric-vars.svelte";
+  import type { LyricsColours, LyricsLook, Panel } from "../lib/types";
 
   let {
     onclose,
@@ -12,6 +13,7 @@
     onpick,
     look,
     onlook,
+    colours,
   }: {
     onclose: () => void;
     onexpand: () => void;
@@ -19,6 +21,7 @@
     /** How the lyrics look in the panel, and its change. */
     look: LyricsLook;
     onlook: (look: LyricsLook) => void;
+    colours: LyricsColours;
   } = $props();
 </script>
 
@@ -30,7 +33,7 @@
     <button class="icon-button" title={t("Full screen")} onclick={onexpand}><Icon name="expand" size={18} /></button>
     <button class="icon-button" title={t("Close")} onclick={onclose}><Icon name="close" size={18} /></button>
   </header>
-  <div class="panel-body">
+  <div class="panel-body" style={panelColours(colours)}>
     <LyricsView size="panel" {look} {onlook} />
   </div>
 </aside>
