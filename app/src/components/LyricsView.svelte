@@ -6,6 +6,7 @@
   import { startLoop } from "../lib/loop";
   import { gapAt, isRtl, lineAt, shape, sungPart, wordTimes, type Gap } from "../lib/lyrics-shape";
   import { motionLevel } from "../lib/motion";
+  import { romanize } from "../lib/romanize";
   import { SPRINGS, stepSpring } from "../lib/spring";
   import { playerStore } from "../lib/player.svelte";
   import type { LyricsLook } from "../lib/types";
@@ -13,7 +14,7 @@
   /** The song's lyrics, following the music when they have timings. */
   let {
     size = "panel",
-    look = { size: 100, align: "left" },
+    look = { size: 100, align: "left", latin: "off" },
     onlook,
   }: {
     size?: "panel" | "stage";
@@ -27,7 +28,36 @@
   const lyrics = $derived(lyricsStore.lyrics);
   const track = $derived(playerStore.state.track);
   const position = $derived(playerStore.state.position_ms);
-  const shaped = $derived(shape(lyrics?.synced ?? [], lyricsStore.offset));
+  const written = $derived(shape(lyrics?.synced ?? [], lyricsStore.offset));
+  // In Latin letters instead: the words keep their times.
+  const shaped = $derived(
+    look.latin !== "instead"
+      ? written
+      : {
+          gaps: written.gaps,
+          lines: written.lines.map((l) => ({
+            ...l,
+            text: romanize(l.text),
+            background: l.background && romanize(l.background),
+            words: l.words.map((w) => ({ ...w, text: romanize(w.text) })),
+          })),
+        },
+  );
+  /** The line in Latin letters, to show under it, when that says something new. */
+  function latin(text: string): string | null {
+    if (look.latin !== "under" || !text) return null;
+    const own = romanize(text);
+    return own === text ? null : own;
+  }
+  const plain = $derived.by(() => {
+    const text = lyrics?.plain ?? "";
+    if (look.latin === "instead") return romanize(text);
+    if (look.latin === "off") return text;
+    return text
+      .split("\n")
+      .map((l) => (latin(l) ? `${l}\n${latin(l)}` : l))
+      .join("\n");
+  });
   const active = $derived(lineAt(shaped.lines, position));
   const gap = $derived(gapAt(shaped.gaps, position));
   const gapsBefore = $derived.by(() => {
@@ -222,6 +252,9 @@
                 {/if}
               </span>
             {/if}
+            {#if latin(line.text)}
+              <span class="latin">{latin(line.text)}</span>
+            {/if}
             {#if line.background}
               <span class="background" class:alone={!line.text}>{line.background}</span>
             {/if}
@@ -230,7 +263,7 @@
       {/each}
     </ol>
   {:else if lyrics.plain}
-    <p class="plain">{lyrics.plain}</p>
+    <p class="plain">{plain}</p>
   {/if}
   {#if lyrics?.credit && !lyricsStore.loading}
     <p class="credit">{lyrics.credit}</p>
@@ -352,6 +385,13 @@
     font-size: 0.72em;
     font-weight: var(--weight-medium);
     opacity: 0.7;
+  }
+
+  /* The line in Latin letters, under it, in the line's own colour. */
+  .latin {
+    font-size: 0.68em;
+    font-weight: var(--weight-medium);
+    opacity: 0.85;
   }
 
   .background.alone {
