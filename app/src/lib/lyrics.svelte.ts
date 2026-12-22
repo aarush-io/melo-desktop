@@ -1,6 +1,7 @@
 // Lyrics for the song playing, fetched once per song while something shows them, with the
 // listener's fixes for that song: a timing nudge, and lyrics picked by hand.
 
+import { canRomanize } from "./romanize";
 import { t } from "./i18n.svelte";
 
 import { untrack } from "svelte";
@@ -100,6 +101,12 @@ class LyricsStore {
   get timed(): boolean {
     const track = playerStore.state.track;
     return !!track && keyOf(track) === this.key && (this.lyrics?.synced.length ?? 0) > 0;
+  }
+
+  /** Whether this song has words Melo can write in Latin letters. */
+  get latinable(): boolean {
+    const l = this.lyrics;
+    return !!l && (l.synced.some((x) => canRomanize(x.text)) || canRomanize(l.plain ?? ""));
   }
 
   /** Moves the lyrics by `ms`: positive later, negative earlier. */

@@ -21,6 +21,12 @@
     stage?: boolean;
   } = $props();
 
+  const latins = [
+    { value: "off", label: "Off" },
+    { value: "under", label: "Under" },
+    { value: "instead", label: "Instead" },
+  ] as const;
+
   let open = $state(false);
   let root: HTMLElement | undefined = $state();
 
@@ -93,6 +99,17 @@
         <Icon name="search" size={16} /><span class="text">{t("Wrong lyrics? Pick others")}</span>
       </button>
       <hr />
+      {#if lyricsStore.latinable}
+        <div class="menu-label">{t("Latin letters")}</div>
+        <div class="tab-strip align" role="radiogroup" aria-label={t("Latin letters")}>
+          {#each latins as l (l.value)}
+            <button role="radio" aria-checked={look.latin === l.value} onclick={() => onlook({ ...look, latin: l.value })}
+              >{t(l.label)}</button
+            >
+          {/each}
+        </div>
+        <hr />
+      {/if}
       <div class="menu-label">{t("Text size")}</div>
       <div class="size">
         <input

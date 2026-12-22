@@ -7,12 +7,15 @@ export type UpdateChannel = "stable" | "beta";
 export type AccentSource = "style" | "cover" | "system" | "custom";
 export type Backdrop = "glow" | "aurora" | "mesh" | "grain" | "plain";
 export type LyricsAlign = "left" | "center";
+/** Lyrics in Latin letters: not, under each line, or instead of it. */
+export type LyricsLatin = "off" | "under" | "instead";
 
 /** How lyrics look in one place: the side panel or the song view. */
 export interface LyricsLook {
   /** Percent of the usual size, 70 to 160. */
   size: number;
   align: LyricsAlign;
+  latin: LyricsLatin;
 }
 
 /** The colours lyrics are drawn in, each `#rrggbb`, or "" to follow the cover and style. */
@@ -140,8 +143,8 @@ export const defaultSettings: Settings = {
   recent_colours: [],
   font: "",
   backdrop: "glow",
-  lyrics_panel: { size: 100, align: "left" },
-  lyrics_stage: { size: 100, align: "left" },
+  lyrics_panel: { size: 100, align: "left", latin: "off" },
+  lyrics_stage: { size: 100, align: "left", latin: "off" },
   lyrics_colours: { sung: "", upcoming: "", past: "", background: "" },
   lyrics_netease: true,
   normalize_volume: true,

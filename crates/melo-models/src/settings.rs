@@ -29,6 +29,18 @@ pub enum LyricsAlign {
     Center,
 }
 
+/// Lyrics in Latin letters, for songs in other scripts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LyricsLatin {
+    #[default]
+    Off,
+    /// Under each line.
+    Under,
+    /// Instead of the line.
+    Instead,
+}
+
 /// How lyrics look in one place: the side panel or the song view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -36,6 +48,7 @@ pub struct LyricsLook {
     /// Text size, in percent of the usual size (70 to 160).
     pub size: u8,
     pub align: LyricsAlign,
+    pub latin: LyricsLatin,
 }
 
 /// The colours lyrics are drawn in, each `#rrggbb`, or empty to follow the cover and style.
@@ -57,6 +70,7 @@ impl Default for LyricsLook {
         Self {
             size: 100,
             align: LyricsAlign::Left,
+            latin: LyricsLatin::Off,
         }
     }
 }
