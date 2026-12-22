@@ -7,6 +7,7 @@
 mod addons;
 mod commands;
 mod crash;
+mod desktop_lyrics;
 mod discord;
 mod downloads;
 mod hotkeys;
@@ -110,6 +111,7 @@ fn main() {
             if let Err(e) = tray::init(app.handle()) {
                 warn!(error = %e, "no tray icon");
             }
+            desktop_lyrics::restore(app.handle());
             media_controls::init(app.handle());
             app.manage(hotkeys::Hotkeys::default());
             hotkeys::apply(app.handle(), &settings);
@@ -136,6 +138,12 @@ fn main() {
                 && window.label() == mini::LABEL
             {
                 tray::show_main_window(window.app_handle());
+            }
+            // Melo quits when its last window closes, which floating lyrics must not hold up.
+            if let WindowEvent::Destroyed = event
+                && window.label() == "main"
+            {
+                desktop_lyrics::close(window.app_handle());
             }
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == "main"
@@ -243,6 +251,9 @@ fn main() {
             commands::backup_export,
             commands::save_picture,
             commands::mini_player,
+            commands::desktop_lyrics,
+            commands::change_desktop_lyrics,
+            commands::desktop_lyrics_moved,
             commands::mini_style,
             commands::set_mini_style,
             commands::addons_list,

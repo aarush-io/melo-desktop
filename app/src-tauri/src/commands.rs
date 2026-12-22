@@ -8,7 +8,7 @@ use melo_models::{
     YouTubeSong,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tracing::{info, warn};
 
 use crate::library::LibraryService;
@@ -83,6 +83,7 @@ pub fn save_settings<R: Runtime>(
         crate::hotkeys::apply(&app, &settings);
     }
     info!(theme = ?settings.theme, "settings saved");
+    let _ = app.emit("settings://changed", ());
     Ok(db.settings()?)
 }
 
@@ -1563,6 +1564,27 @@ pub async fn mini_player(app: AppHandle, open: bool) {
     } else {
         crate::mini::close(&app);
     }
+}
+
+/// The desktop lyrics as they are now.
+#[tauri::command]
+pub fn desktop_lyrics(app: AppHandle) -> crate::desktop_lyrics::DesktopLyrics {
+    crate::desktop_lyrics::get(&app)
+}
+
+/// Changes the desktop lyrics. Async for the same reason as `mini_player`.
+#[tauri::command]
+pub async fn change_desktop_lyrics(
+    app: AppHandle,
+    change: crate::desktop_lyrics::Change,
+) -> crate::desktop_lyrics::DesktopLyrics {
+    crate::desktop_lyrics::change(&app, change)
+}
+
+/// Keeps where the desktop lyrics were dragged to.
+#[tauri::command]
+pub fn desktop_lyrics_moved(app: AppHandle) {
+    crate::desktop_lyrics::moved(&app);
 }
 
 /// The mini-player's style.

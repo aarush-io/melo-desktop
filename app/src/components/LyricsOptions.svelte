@@ -3,6 +3,7 @@
   // lyrics, and set the text size and alignment for this place (panel or song view).
   import { t } from "../lib/i18n.svelte";
   import { describe, lyricsStore, NUDGE_MS } from "../lib/lyrics.svelte";
+  import { changeDesktopLyrics } from "../lib/api";
   import { settingsDialog } from "../lib/settings-dialog.svelte";
   import type { LyricsLook } from "../lib/types";
   import Icon from "./Icon.svelte";
@@ -52,6 +53,11 @@
   }
 
   const wordy = $derived(!!lyricsStore.lyrics && (lyricsStore.lyrics.synced.length > 0 || !!lyricsStore.lyrics.plain));
+
+  function float() {
+    open = false;
+    void changeDesktopLyrics({ on: true }).catch(() => {});
+  }
 
   function colours() {
     open = false;
@@ -104,6 +110,9 @@
       <hr />
       <button class="row" onclick={wrong}>
         <Icon name="search" size={16} /><span class="text">{t("Wrong lyrics? Pick others")}</span>
+      </button>
+      <button class="row" disabled={!lyricsStore.timed} onclick={float}>
+        <Icon name="mini" size={16} /><span class="text">{t("Show lyrics on the desktop")}</span>
       </button>
       <button class="row" disabled={!wordy} onclick={share}>
         <Icon name="download" size={16} /><span class="text">{t("Share lyrics as a picture")}</span>

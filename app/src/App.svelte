@@ -26,6 +26,8 @@
     getSettings,
     installUpdate,
     miniPlayer,
+    changeDesktopLyrics,
+    getDesktopLyrics,
     onLink,
     onUpdate,
     whatsNew,
@@ -490,6 +492,14 @@
     { id: "lyrics", label: "Show the lyrics", keys: "L", run: () => show("lyrics") },
     { id: "stage", label: "Show the song full screen", run: () => (stage = true) },
     { id: "mini", label: "Open the mini-player", run: () => void miniPlayer(true) },
+    {
+      id: "desktop-lyrics",
+      label: "Turn desktop lyrics on or off",
+      run: () =>
+        void getDesktopLyrics()
+          .then((l) => changeDesktopLyrics({ on: !l.on }))
+          .catch(() => {}),
+    },
     { id: "fold", label: "Fold or unfold the sidebar", keys: `${ctrl}+B`, run: () => layout.toggleSidebar() },
     { id: "back", label: "Go back", keys: "Alt+Left", run: () => nav.back() },
     { id: "forward", label: "Go forward", keys: "Alt+Right", run: () => nav.forward() },

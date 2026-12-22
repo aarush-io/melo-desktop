@@ -4,7 +4,8 @@
   "description": "What Melo's windows may call",
   "windows": [
     "main",
-    "mini"
+    "mini",
+    "desktop-lyrics"
   ],
   "permissions": [
     "core:default",
