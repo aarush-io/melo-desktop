@@ -3,6 +3,7 @@
 
 import { youtubeBrowse, youtubeMore } from "./api";
 import { t } from "./i18n.svelte";
+import { Reconnect, unreachable } from "./reconnect";
 import { pages } from "./youtube.svelte";
 import type { YouTubeBrowse, YouTubePage, YouTubeShelf } from "./types";
 
@@ -26,6 +27,7 @@ class HomeFeed {
   private account: number | null = null;
   private loadedAt = 0;
   private ticket = 0;
+  private readonly reconnect = new Reconnect(() => void this.load(this.chip ?? pages.home, true));
 
   /** Home opened: loads only if there is nothing yet, the account changed, or it is old. */
   open(account: number) {
@@ -42,8 +44,10 @@ class HomeFeed {
   /** Loads a page of the feed; `quiet` keeps what is shown until the new one is here. */
   async load(target: YouTubeBrowse, quiet = false) {
     const mine = ++this.ticket;
-    if (!quiet) this.loading = true;
-    this.error = null;
+    if (!quiet) {
+      this.loading = true;
+      this.error = null;
+    }
     try {
       const next = await youtubeBrowse(target);
       if (mine !== this.ticket) return;
@@ -52,8 +56,18 @@ class HomeFeed {
       if (target === pages.home) this.base = next.shelves;
       this.token = next.continuation;
       this.loadedAt = Date.now();
+      this.error = null;
+      this.reconnect.stop();
     } catch (e) {
-      if (mine === this.ticket && !quiet) this.error = t("Could not load this page: {error}", { error: String(e) });
+      if (mine !== this.ticket) return;
+      // A quiet try that fails keeps what is shown, an earlier error included.
+      if (!quiet) {
+        this.error = unreachable(e)
+          ? t("Can't reach YouTube Music. Melo keeps trying.")
+          : t("Could not load this page: {error}", { error: String(e) });
+      }
+      if (unreachable(e)) this.reconnect.wait();
+      else this.reconnect.stop();
     } finally {
       if (mine === this.ticket) this.loading = false;
     }

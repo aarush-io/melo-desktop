@@ -3,6 +3,7 @@
 // Spotify songs play through their match on YouTube Music.
 
 import { t } from "./i18n.svelte";
+import { Reconnect, unreachable } from "./reconnect";
 
 import {
   spotifyLiked,
@@ -33,6 +34,9 @@ class SpotifyStore {
   loading = $state(false);
   /** The last thing that went wrong, shown on whichever screen is open. */
   error = $state<string | null>(null);
+  private readonly reconnect = new Reconnect(() => {
+    if (this.session.signed_in) void this.loadPlaylists();
+  });
 
   async refreshSession() {
     try {
@@ -45,7 +49,15 @@ class SpotifyStore {
         this.playlists = null;
         this.open = null;
       }
-      this.session = next;
+      // Only when something changed: screens load again when the session does, and loading
+      // checks the session when it fails, so a new copy each time went round without end.
+      if (
+        next.signed_in !== this.session.signed_in ||
+        next.username !== this.session.username ||
+        next.display_name !== this.session.display_name
+      ) {
+        this.session = next;
+      }
     } catch (e) {
       this.error = t("Could not check your Spotify account: {error}", { error: String(e) });
     }
@@ -61,7 +73,14 @@ class SpotifyStore {
   async loadPlaylists(again = false) {
     if (this.playlists && !again) return;
     await this.load("load your playlists", async () => {
-      this.playlists = await spotifyPlaylists();
+      try {
+        this.playlists = await spotifyPlaylists();
+        this.reconnect.stop();
+      } catch (e) {
+        if (unreachable(e)) this.reconnect.wait();
+        else this.reconnect.stop();
+        throw e;
+      }
     });
   }
 

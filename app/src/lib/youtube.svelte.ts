@@ -2,6 +2,7 @@
 // pages the user has opened, kept outside the screens so they survive switching screens.
 
 import { t } from "./i18n.svelte";
+import { Reconnect } from "./reconnect";
 
 import {
   onYouTubeDownload,
@@ -23,10 +24,18 @@ class YouTubeStore {
   pages = $state<YouTubeBrowse[]>([]);
   /** Bumped whenever the account changes, so screens can load again. */
   accountChanges = $state(0);
+  private readonly reconnect = new Reconnect(() => void this.refreshSession());
 
   async refreshSession() {
     try {
       const next = await youtubeSession();
+      // Signed in, but who could not be read (no network): keep who it was and ask again.
+      if (next.signed_in && !next.account) {
+        next.account = this.session.account;
+        this.reconnect.wait();
+      } else {
+        this.reconnect.stop();
+      }
       const changed =
         next.signed_in !== this.session.signed_in ||
         next.account?.auth_user !== this.session.account?.auth_user ||
