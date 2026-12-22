@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+## 1.0.0-beta.3
+
+**Looks**
+
+- **Styles**: Melo, Liquid Glass, Dot and Neo Brutalism, picked apart from the theme, and the
+  start of a **theme store**.
+- **Pick your own accent**, the app's font, and the interface's size. Motion can be Full,
+  Calm or Off. Settings has a search box.
+- **Song view**: a vinyl record, a cassette or a dot display in place of the cover, and
+  backdrops behind it.
+
+**Lyrics**
+
+- **Words fill as they are sung**, with a look for each style, and colours you can pick. Most
+  songs have no timing for single words, so there the fill is an estimate.
+- **Fix them**: move a song's lyrics earlier or later, tap when a line starts, pick other
+  lyrics, or load an .lrc file.
+- **Latin letters** for Hindi, Punjabi, Korean and other scripts, under each line or instead of it.
+- **Desktop lyrics**: the line being sung, floating over your other windows. Ctrl+Alt+L locks
+  them in place, so clicks go through, and unlocks them.
+- **Share lyrics as a picture**.
+- **More songs have timed lyrics**, from NetEase Cloud Music. Melo sends it the song's name
+  and artist; turn it off in Settings, Backup and updates.
+
+**Also new**
+
+- **Mini-player styles**: Bar, Card, Record and Lyrics.
+
+**Fixed**
+
+- Melo could ask Spotify for your playlists over a hundred times a second while offline.
+- Home and other pages load by themselves once the network is back.
+- Sound carries on when the audio device changes.
+- Songs wrongly shown as instrumental, covers that did not load, and download percentages
+  that stayed on a song after its download failed.
+
+**Please try**: desktop lyrics and the mini-player on macOS, Linux and with several screens.
+They have only been tried on Windows with one.
+
 ## 1.0.0-beta.2
 
 - **Melo's own icon**: the app, its installers and the taskbar now show the mint M on
