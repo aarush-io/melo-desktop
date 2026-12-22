@@ -39,6 +39,8 @@ class LyricsStore {
   note = $state<string | null>(null);
   /** The lyrics window ("Wrong lyrics?") is open. */
   picking = $state(false);
+  /** The share card is open. */
+  sharing = $state(false);
   /** How many views show lyrics now; nothing is fetched while it is 0. */
   private viewers = $state(0);
   private track: Track | null = null;

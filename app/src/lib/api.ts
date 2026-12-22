@@ -263,6 +263,21 @@ export async function coverImage(url: string): Promise<Blob | null> {
   }
 }
 
+/** Asks where to save a PNG and saves it. False when it was cancelled. */
+export async function savePicture(picture: Blob, name: string): Promise<boolean> {
+  if (!isTauri()) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(picture);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    return true;
+  }
+  return invoke<boolean>("save_picture", new Uint8Array(await picture.arrayBuffer()), {
+    headers: { "x-name": encodeURIComponent(name) },
+  });
+}
+
 const reportedCovers = new Set<string>();
 /** Notes a cover that did not load in the log, once per address. */
 export function reportCoverFailure(url: string): void {

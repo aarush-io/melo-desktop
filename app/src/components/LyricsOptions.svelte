@@ -46,6 +46,13 @@
     lyricsStore.picking = true;
   }
 
+  function share() {
+    open = false;
+    lyricsStore.sharing = true;
+  }
+
+  const wordy = $derived(!!lyricsStore.lyrics && (lyricsStore.lyrics.synced.length > 0 || !!lyricsStore.lyrics.plain));
+
   function colours() {
     open = false;
     settingsDialog.reveal("appearance", "Lyric colours");
@@ -97,6 +104,9 @@
       <hr />
       <button class="row" onclick={wrong}>
         <Icon name="search" size={16} /><span class="text">{t("Wrong lyrics? Pick others")}</span>
+      </button>
+      <button class="row" disabled={!wordy} onclick={share}>
+        <Icon name="download" size={16} /><span class="text">{t("Share lyrics as a picture")}</span>
       </button>
       <hr />
       {#if lyricsStore.latinable}
@@ -179,6 +189,12 @@
     font-weight: var(--weight-regular);
     text-align: left;
     animation: pop var(--duration-normal) var(--ease-emphasized);
+  }
+
+  /* Solid on the song view: a blur inside its blur is not drawn, and the lyrics showed through. */
+  .stage .sheet {
+    background: var(--surface-solid);
+    backdrop-filter: none;
   }
 
   .sheet.up {

@@ -181,7 +181,7 @@
 <section
   class="stage"
   class:full
-  class:covered={lyricsStore.picking}
+  class:covered={lyricsStore.picking || lyricsStore.sharing}
   aria-label={t("Now playing")}
   onpointermove={moved}
   onpointerdown={wake}

@@ -45,6 +45,28 @@ export async function trackColour(track: HasCover): Promise<string | null> {
   return (await trackPalette(track, 3))[0] ?? null;
 }
 
+/** A track's cover as a picture a canvas may draw and read, or null. */
+export async function coverPicture(track: HasCover): Promise<HTMLImageElement | null> {
+  let src = track.art ? artUrl(track.art) : null;
+  let blob: Blob | null = null;
+  if (!src && track.art_url) {
+    blob = await coverImage(track.art_url);
+    src = blob ? URL.createObjectURL(blob) : track.art_url;
+  }
+  if (!src) return null;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = src;
+  try {
+    await img.decode();
+    return img;
+  } catch {
+    return null;
+  } finally {
+    if (blob) URL.revokeObjectURL(src);
+  }
+}
+
 function remember(key: string, found: Promise<string[]>) {
   cache.set(key, found);
   if (cache.size > 40) cache.delete(cache.keys().next().value as string);
