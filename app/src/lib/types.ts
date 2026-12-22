@@ -54,6 +54,10 @@ export interface Settings {
   pack: string;
   /** What the full-screen song view shows. */
   scene: Scene;
+  /** Interface size in percent per display name; "" is the size for any other display. */
+  ui_scales: Record<string, number>;
+  /** How much the interface moves. */
+  motion: Motion;
   /** Play YouTube Music and Spotify songs from an add-on that holds the same recording. */
   direct_source_stream: boolean;
   /** How far an add-on copy's length may differ from the song's, in seconds (1 to 15). */
@@ -84,6 +88,7 @@ export const defaultHotkeys: Hotkeys = {
 };
 
 /** The personality of the interface; the theme is only its brightness. */
+export type Motion = "full" | "calm" | "off";
 export type Scene = "classic" | "vinyl" | "cassette" | "dot";
 export type Style = "melo" | "liquid_glass" | "dot";
 
@@ -126,6 +131,8 @@ export const defaultSettings: Settings = {
   dot_monochrome: false,
   pack: "",
   scene: "classic",
+  ui_scales: {},
+  motion: "full",
   direct_source_stream: false,
   addon_tolerance_secs: 5,
   global_hotkeys: true,

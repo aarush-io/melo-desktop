@@ -1,10 +1,11 @@
 <script lang="ts">
   import Select from "../components/Select.svelte";
-  import type { SettingsGroup } from "../lib/settings-dialog.svelte";
+  import { settingsDialog, type SettingsGroup } from "../lib/settings-dialog.svelte";
   import StylePreview from "../components/StylePreview.svelte";
   import { t, languages } from "../lib/i18n.svelte";
   import { styles } from "../lib/style";
   import { packStore } from "../lib/packs.svelte";
+  import { SCALES, uiScale } from "../lib/ui-scale.svelte";
   import { onMount, tick } from "svelte";
   import {
     backupExport,
@@ -42,6 +43,7 @@
     BetaStatus,
     Settings,
     StreamQuality,
+    Motion,
     Scene,
     Theme,
     UpdateChannel,
@@ -71,6 +73,12 @@
     beta = await betaStatus().catch(() => null);
   });
 
+  const motions: { value: Motion; label: string; hint: string }[] = [
+    { value: "full", label: "Full", hint: "Every animation, at its full length" },
+    { value: "calm", label: "Calm", hint: "Shorter and softer: fades and short moves, no bounces" },
+    { value: "off", label: "Off", hint: "Nothing moves; changes show at once" },
+  ];
+  const motionHint = $derived(motions.find((m) => m.value === settings.motion)?.hint ?? "");
   const scenes: { value: Scene; label: string }[] = [
     { value: "classic", label: "Classic" },
     { value: "vinyl", label: "Vinyl" },
@@ -390,6 +398,36 @@
     }
   }
 
+  // Search sends a row to point out: scroll to it, light it up for a moment, and put the
+  // keyboard on its first control.
+  let root: HTMLElement | undefined = $state();
+  $effect(() => {
+    const label = settingsDialog.target;
+    if (!label || !root) return;
+    const wanted = t(label).toLowerCase();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void tick().then(() => {
+      settingsDialog.target = null;
+      const rows = [...root!.querySelectorAll<HTMLElement>(".card-row, h2.section-title")].filter(
+        (el) => el.offsetParent !== null,
+      );
+      const row =
+        rows.find((el) => el.querySelector("span, b")?.textContent?.trim().toLowerCase().startsWith(wanted)) ??
+        rows.find((el) => el.textContent?.trim().toLowerCase().startsWith(wanted)) ??
+        rows.find((el) => el.textContent?.toLowerCase().includes(wanted));
+      if (!row) return;
+      const box = row.matches("h2") ? ((row.nextElementSibling as HTMLElement | null) ?? row) : row;
+      box.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      box.classList.add("found");
+      timer = setTimeout(() => box.classList.remove("found"), 1800);
+      (
+        box.querySelector<HTMLElement>("[aria-checked='true']") ??
+        box.querySelector<HTMLElement>("button, input, select, [tabindex='0']")
+      )?.focus({ preventScroll: true });
+    });
+    return () => clearTimeout(timer);
+  });
+
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
     onchange({ ...settings, [key]: value });
   }
@@ -414,7 +452,7 @@
 {/snippet}
 
 <!-- A group with one section already has its name as the dialog's title. -->
-<section class="settings screen-stack" class:solo={["appearance", "themes", "shortcuts", "about"].includes(group)}>
+<section bind:this={root} class="settings screen-stack" class:solo={["appearance", "themes", "shortcuts", "about"].includes(group)}>
   <div hidden={group !== "appearance"}>
     <h2 class="section-title">{t("Appearance")}</h2>
     <div class="card-group">
@@ -427,6 +465,38 @@
               aria-checked={settings.theme === theme.value}
               class:selected={settings.theme === theme.value}
               onclick={() => set("theme", theme.value)}>{t(theme.label)}</button
+            >
+          {/each}
+        </div>
+      </div>
+      <div class="card-row">
+        <span id="scale-label">
+          {t("Interface size")}
+          <small>{t("For this display. {ctrl}+plus and {ctrl}+minus change it anywhere", { ctrl })}</small>
+        </span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="scale-label">
+          {#each SCALES as scale (scale)}
+            <button
+              role="radio"
+              aria-checked={uiScale.percentFor(settings) === scale}
+              class:selected={uiScale.percentFor(settings) === scale}
+              onclick={() => onchange(uiScale.withPercent(settings, scale))}>{scale}%</button
+            >
+          {/each}
+        </div>
+      </div>
+      <div class="card-row">
+        <span id="motion-label">
+          {t("Motion")}
+          <small>{t(motionHint)}</small>
+        </span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="motion-label">
+          {#each motions as m (m.value)}
+            <button
+              role="radio"
+              aria-checked={settings.motion === m.value}
+              class:selected={settings.motion === m.value}
+              onclick={() => set("motion", m.value)}>{t(m.label)}</button
             >
           {/each}
         </div>
@@ -970,6 +1040,20 @@
 </section>
 
 <style>
+  /* A row Settings search led to: a ring that fades out. */
+  .settings :global(.found) {
+    animation: found 1.8s var(--ease-standard);
+  }
+
+  @keyframes found {
+    0%,
+    40% {
+      outline: calc(var(--border-width) * 2) solid var(--accent);
+      outline-offset: -2px;
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+  }
+
   .beta-tag {
     margin-left: 8px;
     padding: 1px 8px;

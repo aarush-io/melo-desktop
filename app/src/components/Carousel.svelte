@@ -79,7 +79,7 @@
     </header>
   {/if}
   <div
-    class="track"
+    class="track stagger"
     bind:this={track}
     onscroll={measure}
     style:grid-template-rows={`repeat(${rows}, auto)`}

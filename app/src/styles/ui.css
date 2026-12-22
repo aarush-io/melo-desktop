@@ -728,3 +728,90 @@ input[type="range"]:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
+/* View transitions (lib/motion.ts withTransition). Shared shapes morph on a spring; the page
+   area slides a short way and fades; everything else cross-fades quickly. Under Motion Off
+   none of this runs. */
+::view-transition-group(*) {
+  animation-duration: var(--spring-gentle-ms);
+  animation-timing-function: var(--spring-gentle);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--duration-normal);
+}
+
+::view-transition-group(nav-pill) {
+  animation-duration: var(--spring-snappy-ms);
+  animation-timing-function: var(--spring-snappy);
+}
+
+/* The cover keeps its picture whole while it grows or shrinks. */
+::view-transition-old(now-cover),
+::view-transition-new(now-cover) {
+  height: 100%;
+  object-fit: cover;
+}
+
+::view-transition-old(content) {
+  animation: var(--duration-fast) var(--ease-standard) both vt-out;
+}
+
+::view-transition-new(content) {
+  animation: var(--spring-gentle-ms) var(--spring-gentle) both vt-in;
+}
+
+:root[data-vt="back"]::view-transition-new(content) {
+  animation-name: vt-in-back;
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes vt-in-back {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+/* Lists that appear: their first items rise in one after another. */
+.stagger > * {
+  animation: stagger-in var(--spring-gentle-ms) var(--spring-gentle) both;
+}
+
+.stagger > :nth-child(2) { animation-delay: 30ms; }
+.stagger > :nth-child(3) { animation-delay: 60ms; }
+.stagger > :nth-child(4) { animation-delay: 90ms; }
+.stagger > :nth-child(5) { animation-delay: 120ms; }
+.stagger > :nth-child(6) { animation-delay: 150ms; }
+.stagger > :nth-child(7) { animation-delay: 180ms; }
+.stagger > :nth-child(n + 8) { animation-delay: 210ms; }
+
+@keyframes stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+:root[data-motion="off"] .stagger > * {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger > * {
+    animation: none;
+  }
+}

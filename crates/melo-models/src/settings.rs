@@ -3,6 +3,8 @@
 //! Every field has a default, and unknown or missing fields fall back to it,
 //! so settings written by an older or newer build still load.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// The colour theme of the app.
@@ -16,6 +18,19 @@ pub enum Theme {
     Dark,
     /// Pure black background, for OLED screens.
     Black,
+}
+
+/// How much the interface moves.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Motion {
+    /// Every animation, at its full length.
+    #[default]
+    Full,
+    /// Shorter and softer: fades and short moves, no bounces or sweeps.
+    Calm,
+    /// No movement. Changes still show, as cuts.
+    Off,
 }
 
 /// What the full-screen song view is: the cover and lyrics, or a physical object drawn from
@@ -124,6 +139,11 @@ pub struct Settings {
     pub pack: String,
     /// What the full-screen song view shows.
     pub scene: Scene,
+    /// The size of the interface in percent, per display (keyed by its name). The empty key is
+    /// the size for a display that has none of its own.
+    pub ui_scales: BTreeMap<String, u16>,
+    /// How much the interface moves.
+    pub motion: Motion,
     /// Tint the player with a colour taken from the cover art.
     pub colour_from_cover: bool,
     /// Keep loudness even between tracks.
@@ -185,6 +205,8 @@ impl Default for Settings {
             dot_monochrome: false,
             pack: String::new(),
             scene: Scene::Classic,
+            ui_scales: BTreeMap::new(),
+            motion: Motion::Full,
             colour_from_cover: true,
             normalize_volume: true,
             stream_quality: StreamQuality::High,

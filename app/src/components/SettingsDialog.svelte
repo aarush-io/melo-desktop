@@ -5,6 +5,7 @@
   import { onDestroy } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { settingsDialog, type SettingsGroup } from "../lib/settings-dialog.svelte";
+  import { searchSettings, type SettingEntry } from "../lib/settings-index";
   import type { Settings } from "../lib/types";
   import SettingsScreen from "../screens/Settings.svelte";
   import Icon from "./Icon.svelte";
@@ -41,6 +42,36 @@
     }
   });
 
+  // Searching Settings: results replace the group on the right until one is picked.
+  let searchBox: HTMLInputElement | undefined = $state();
+  let picked = $state(0);
+  const results = $derived(searchSettings(settingsDialog.query, (l) => t(l)));
+  const searching = $derived(settingsDialog.query.trim() !== "");
+  $effect(() => {
+    void settingsDialog.query;
+    picked = 0;
+  });
+  const groupLabel = (id: SettingsGroup) => t(groups.find((g) => g.id === id)?.label ?? "");
+
+  function go(entry: SettingEntry | undefined) {
+    if (entry) settingsDialog.reveal(entry.group, entry.label);
+  }
+
+  function searchKey(e: KeyboardEvent) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = results.length;
+      if (n) picked = (picked + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      go(results[picked]);
+    } else if (e.key === "Escape" && settingsDialog.query) {
+      e.preventDefault();
+      e.stopPropagation();
+      settingsDialog.query = "";
+    }
+  }
+
   function close() {
     settingsDialog.close();
     before?.focus?.();
@@ -48,6 +79,14 @@
 
   function onkeydown(e: KeyboardEvent) {
     if (e.defaultPrevented) return;
+    // Ctrl+F inside Settings searches Settings.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      e.stopPropagation();
+      searchBox?.focus();
+      searchBox?.select();
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -100,6 +139,18 @@
       </header>
       <div class="body">
         <nav aria-label={t("Settings")}>
+          <label class="find">
+            <Icon name="search" size={16} />
+            <input
+              bind:this={searchBox}
+              bind:value={settingsDialog.query}
+              type="search"
+              placeholder={t("Search settings")}
+              aria-label={t("Search settings")}
+              aria-controls="settings-results"
+              onkeydown={searchKey}
+            />
+          </label>
           {#each groups as g, i (g.id)}
             <button
               data-group={g.id}
@@ -114,8 +165,27 @@
           {/each}
         </nav>
         <div class="page">
-          <h1>{t(current.label)}</h1>
-          <SettingsScreen {settings} {onchange} {onexportlogs} group={settingsDialog.group} />
+          {#if searching}
+            <h1>{t("Search settings")}</h1>
+            {#if results.length}
+              <ul id="settings-results" class="results" role="listbox" aria-label={t("Search settings")}>
+                {#each results as r, i (r.group + r.label)}
+                  <li role="option" aria-selected={i === picked}>
+                    <button class:picked={i === picked} onclick={() => go(r)} onpointerenter={() => (picked = i)}>
+                      <span class="what">{t(r.label)}</span>
+                      <span class="where">{groupLabel(r.group)}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="none">{t("No setting matches “{query}”.", { query: settingsDialog.query.trim() })}</p>
+            {/if}
+          {/if}
+          <div hidden={searching}>
+            <h1>{t(current.label)}</h1>
+            <SettingsScreen {settings} {onchange} {onexportlogs} group={settingsDialog.group} />
+          </div>
         </div>
       </div>
     </div>
@@ -123,6 +193,75 @@
 {/if}
 
 <style>
+  .find {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    padding: 0 var(--space-3);
+    height: 36px;
+    border-radius: var(--radius-pill);
+    border: var(--border-width) solid var(--search-border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+  }
+
+  .find:focus-within {
+    outline: calc(var(--border-width) * 2) solid var(--focus-ring);
+  }
+
+  .find input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    outline: none;
+  }
+
+  .results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .results button {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    width: 100%;
+    padding: var(--space-3) var(--space-4);
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .results button.picked {
+    background: var(--surface-3);
+  }
+
+  .what {
+    font-weight: var(--weight-medium);
+  }
+
+  .where {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .none {
+    color: var(--text-muted);
+  }
+
   .scrim {
     position: fixed;
     inset: 0;

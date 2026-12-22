@@ -40,8 +40,13 @@
     title={layout.rail ? t(entry.label) + (entry.key ? ` (${entry.key})` : "") : entry.key}
     onclick={() => onpick(entry.id)}
   >
-    <Icon name={entry.icon} size={20} />
-    {#if !layout.rail}<span>{t(entry.label)}</span>{/if}
+    <!-- The highlight is one shape that glides to the picked screen (a view transition). -->
+    {#if nav.screen === entry.id}<span class="pill" style:view-transition-name="nav-pill"></span>{/if}
+    <!-- Its own layer too, so the gliding highlight passes under it, not over it. -->
+    <span class="label" style:view-transition-name={`nav-${entry.id}`}>
+      <Icon name={entry.icon} size={20} />
+      {#if !layout.rail}<span>{t(entry.label)}</span>{/if}
+    </span>
   </button>
 {/snippet}
 
@@ -84,6 +89,8 @@
   }
 
   .nav-item {
+    position: relative;
+    isolation: isolate;
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -113,8 +120,21 @@
     color: var(--text-primary);
   }
 
-  .nav-item.active {
+  .label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .pill {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
     background: var(--surface-3);
+  }
+
+  .nav-item.active {
     color: var(--text-primary);
     font-weight: var(--weight-bold);
   }

@@ -5,6 +5,10 @@
     label: string;
     /** The shortcut that does the same, shown at the right. */
     keys?: string;
+    /** Shown beside the label, like "Settings". */
+    group?: string;
+    /** Other words that find it. */
+    words?: string;
     run: () => void;
   }
 </script>
@@ -33,13 +37,15 @@
     return () => before?.focus?.();
   });
 
-  type Row = { id: string; label: string; keys?: string; run: () => void; search?: boolean };
+  type Row = { id: string; label: string; keys?: string; group?: string; words?: string; run: () => void; search?: boolean };
 
   const rows = $derived.by((): Row[] => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const found = commands
-      .map((c) => ({ ...c, label: t(c.label) }))
-      .filter((c) => words.every((w) => c.label.toLowerCase().includes(w)));
+      .map((c) => ({ ...c, label: t(c.label), group: c.group ? t(c.group) : undefined }))
+      // A setting only shows once something is typed, so the empty palette stays short.
+      .filter((c) => !(c.group && !words.length))
+      .filter((c) => words.every((w) => `${c.label} ${c.words ?? ""}`.toLowerCase().includes(w)));
     const q = query.trim();
     if (!q) return found;
     return [
@@ -126,6 +132,7 @@
         >
           {#if row.search}<Icon name="search" size={16} />{/if}
           <span class="label">{row.label}</span>
+          {#if row.group}<span class="group">{row.group}</span>{/if}
           {#if row.keys}<kbd>{row.keys}</kbd>{/if}
         </li>
       {:else}
@@ -136,6 +143,12 @@
 </div>
 
 <style>
+  .group {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
+
   .scrim {
     position: fixed;
     inset: 0;
