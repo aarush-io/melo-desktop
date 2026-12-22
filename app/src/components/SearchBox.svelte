@@ -119,7 +119,7 @@
     /* Mostly solid, so the hint stays readable over a bright cover behind Glass. */
     background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
     color: var(--text-muted);
-    border: var(--border-width) solid transparent;
+    border: var(--border-width) solid var(--search-border);
   }
 
   .box:focus-within {

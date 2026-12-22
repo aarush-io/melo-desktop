@@ -164,7 +164,7 @@
     height: 32px;
     padding: 0;
     border: var(--border-width) solid var(--border);
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: transparent;
     color: var(--text-primary);
     cursor: pointer;

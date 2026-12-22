@@ -4,7 +4,7 @@
 // (src/lib/veil.ts, run as is) over a spread of covers, so what is checked is what ships.
 // Run by `npm run check`.
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
@@ -14,6 +14,12 @@ const veilSource = readFileSync(fileURLToPath(new URL("../src/lib/veil.ts", impo
 const veil = await import(
   "data:text/javascript;base64," +
     Buffer.from(ts.transpileModule(veilSource, { compilerOptions: { module: "ES2022", target: "ES2022" } }).outputText).toString("base64")
+);
+
+const packSource = readFileSync(fileURLToPath(new URL("../src/lib/pack.ts", import.meta.url)), "utf8");
+const packLib = await import(
+  "data:text/javascript;base64," +
+    Buffer.from(ts.transpileModule(packSource, { compilerOptions: { module: "ES2022", target: "ES2022" } }).outputText).toString("base64")
 );
 
 const css = readFileSync(fileURLToPath(new URL("../src/styles/tokens.css", import.meta.url)), "utf8")
@@ -232,6 +238,68 @@ for (const theme of ["light", "dark", "black"]) {
   }
 }
 
+// Theme packs (app/packs/*, which ship with Melo, and themes/*, which the store offers): each must be a valid pack, and its colours, laid over the style
+// it starts from, must pass the same pairs the built-in styles do.
+const packRoots = [fileURLToPath(new URL("../packs/", import.meta.url)), fileURLToPath(new URL("../../themes/", import.meta.url))];
+const packDirs = packRoots.flatMap((root) =>
+  existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => ({ name: d.name, root })) : [],
+);
+for (const dir of packDirs) {
+  const read = (f) => JSON.parse(readFileSync(dir.root + dir.name + "/" + f, "utf8"));
+  const result = packLib.validatePack(read("manifest.json"), read("tokens.json"));
+  if (!result.ok) {
+    for (const e of result.errors) failures.push(`pack ${dir.name}: ${e}`);
+    continue;
+  }
+  const pack = result.pack;
+  if (pack.manifest.id !== dir.name) failures.push(`pack ${dir.name}: id must match the folder name`);
+  for (const theme of ["light", "dark", "black"]) {
+    const pv = { ...varsFor(theme, pack.manifest.base === "dot" ? "dot" : "solid"), ...packLib.tokensFor(pack, theme) };
+    const label = `pack ${pack.manifest.id}`;
+    const pbg = parseColour(pv["--bg"], pv);
+    for (const g of ["--bg", "--surface-1", "--surface-2", "--surface-3"]) {
+      const ground = over(parseColour(pv[g], pv), pbg);
+      for (const t of ["--text-primary", "--text-secondary", "--text-muted"]) {
+        check(failures, `${label}: ${t} on ${g}`, t, ground, 4.5, pv, theme, "pack", failures);
+      }
+    }
+    const psurface = over(parseColour(pv["--surface-1"], pv), pbg);
+    check(failures, `${label}: --on-accent on --accent`, pv["--on-accent"], parseColour(pv["--accent"], pv), 4.5, pv, theme, "pack", failures);
+    check(failures, `${label}: --on-accent on --accent-strong (button hover)`, pv["--on-accent"], parseColour(pv["--accent-strong"], pv), 4.5, pv, theme, "pack", failures);
+    check(failures, `${label}: --accent on --bg`, "--accent", pbg, 3, pv, theme, "pack", failures);
+    check(failures, `${label}: --accent on --surface-1`, "--accent", psurface, 3, pv, theme, "pack", failures);
+    // Filled and selected controls, when the pack paints them with a colour of its own.
+    if (pv["--selected-bg"] && pv["--on-selected"]) {
+      check(failures, `${label}: --on-selected on --selected-bg`, pv["--on-selected"], parseColour(pv["--selected-bg"], pv), 4.5, pv, theme, "pack", failures);
+      if (pv["--selected-bg-hover"]) check(failures, `${label}: --on-selected on --selected-bg-hover`, pv["--on-selected"], parseColour(pv["--selected-bg-hover"], pv), 4.5, pv, theme, "pack", failures);
+    }
+    const pstage = parseColour(pv["--stage-bg"], pv);
+    for (const t of ["--stage-fg", "--stage-fg-strong", "--stage-fg-soft", "--stage-fg-dim", "--stage-fg-faint", "--stage-line-soon"]) {
+      check(failures, `${label}: ${t} on --stage-bg`, t, pstage, 4.5, pv, theme, "pack", failures);
+    }
+  }
+}
+
+// The validator itself: things a pack must never be able to do.
+const okManifest = { id: "t", name: "T", version: "1.0.0", apiVersion: 1, author: { name: "A", github: "a" }, description: "d", license: "MIT", base: "melo" };
+const trial = (tokens, manifest = okManifest) => packLib.validatePack(manifest, tokens).ok;
+const mustPass = [["a plain colour", { all: { "--accent": "#ff0000" } }], ["a gradient", { all: { "--bar-mask": "radial-gradient(circle at 50% 50%, #000 34%, transparent 38%) 0 50% / 10px 10px repeat-x" } }]];
+const mustFail = [
+  ["url()", { all: { "--cover-filter": "url(https://evil.example/x.svg#f)" } }],
+  ["an @import", { all: { "--accent": "red; @import 'x'" } }],
+  ["a closing brace", { all: { "--accent": "red} body{display:none" } }],
+  ["a layout token", { all: { "--sidebar-width": "10px" } }],
+  ["a made-up token", { all: { "--evil": "1" } }],
+  ["var() of a token that is not allowed", { all: { "--accent": "var(--sidebar-width)" } }],
+  ["an unknown mode", { sepia: { "--accent": "red" } }],
+  ["nothing at all", { all: {} }],
+];
+for (const [what, tokens] of mustPass) if (!trial(tokens)) failures.push(`pack validator: should accept ${what}`);
+for (const [what, tokens] of mustFail) if (trial(tokens)) failures.push(`pack validator: must refuse ${what}`);
+if (trial({ all: { "--accent": "red" } }, { ...okManifest, id: "Bad Id" })) failures.push("pack validator: must refuse a bad id");
+if (trial({ all: { "--accent": "red" } }, { ...okManifest, apiVersion: 2 })) failures.push("pack validator: must refuse another apiVersion");
+checked += mustPass.length + mustFail.length + 2;
+
 const known = failures.filter((f) => [...knownGaps].some((k) => f.startsWith(k + " is")));
 const fresh = failures.filter((f) => !known.includes(f));
 if (known.length) {
@@ -243,4 +311,4 @@ if (fresh.length) {
   for (const f of fresh) console.error("  " + f);
   process.exit(1);
 }
-console.log(`Contrast check passed: ${checked} pairs in Light, Dark and Black and Liquid Glass, clear and frosted.`);
+console.log(`Contrast check passed: ${checked} pairs in Light, Dark and Black and Liquid Glass, clear and frosted, and ${packDirs.length} theme pack(s).`);

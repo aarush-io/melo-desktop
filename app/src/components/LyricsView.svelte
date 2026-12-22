@@ -256,7 +256,7 @@
   .waiting .dot {
     width: 0.32em;
     height: 0.32em;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: currentColor;
     animation: breathe 1.2s ease-in-out infinite;
   }

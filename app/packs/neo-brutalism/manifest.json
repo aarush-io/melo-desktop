@@ -1,0 +1,13 @@
+{
+  "id": "neo-brutalism",
+  "name": "Neo Brutalism",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minAppVersion": "1.0.0",
+  "author": { "name": "Melo", "github": "aarush-io" },
+  "description": "Warm paper, ink outlines, hard offset shadows and yellow, as in Melo for Android.",
+  "license": "GPL-3.0-or-later",
+  "base": "melo",
+  "tags": ["bold", "flat", "colourful"],
+  "swatch": ["#fff8e7", "#ffd84d", "#2f5bff"]
+}

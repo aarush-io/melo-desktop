@@ -16,6 +16,7 @@ mod logging;
 mod lyrics;
 mod media_controls;
 mod mini;
+mod packs;
 mod playback;
 mod scrobble;
 mod secret_store;
@@ -226,6 +227,11 @@ fn main() {
             commands::crash_report,
             commands::dismiss_crash,
             commands::export_logs,
+            packs::packs_list,
+            packs::packs_pick,
+            packs::packs_save,
+            packs::packs_remove,
+            packs::store_fetch,
             commands::backup_export,
             commands::mini_player,
             commands::addons_list,

@@ -1,7 +1,7 @@
 // Settings opens as a dialog over whatever screen is showing, with a list of groups on the
 // left. This holds whether it is open and which group is showing.
 
-export type SettingsGroup = "appearance" | "playback" | "accounts" | "shortcuts" | "storage" | "about";
+export type SettingsGroup = "appearance" | "themes" | "playback" | "accounts" | "shortcuts" | "storage" | "about";
 
 class SettingsDialog {
   open = $state(false);

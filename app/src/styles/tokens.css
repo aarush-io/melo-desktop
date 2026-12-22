@@ -37,6 +37,8 @@
   --radius-md: 10px;
   --radius-lg: 16px;
   --radius-pill: 999px;
+  /* Circles: play buttons, avatars, dots. A style that has no round shapes sets a corner. */
+  --radius-round: 50%;
 
   /* Layout */
   --sidebar-width: 240px;
@@ -74,6 +76,9 @@
   /* A filter on album covers, and on one that is pointed at. */
   --cover-filter: none;
   --cover-filter-hover: none;
+  /* An outline and a shadow round covers, for styles that draw things in ink. */
+  --cover-border: 0 solid transparent;
+  --cover-shadow: none;
   /* Buttons. A style changes how they are lettered, outlined and pressed. */
   --button-font: var(--font-sans);
   --button-case: none;
@@ -123,8 +128,19 @@
   --input-radius: var(--radius-sm);
   --input-font: var(--font-sans);
   --input-focus: var(--accent);
+  /* What filled and selected controls are painted with, and the words on it: the accent unless a style fills with another colour. */
+  --selected-bg: var(--accent);
+  --selected-bg-hover: var(--accent-strong);
+  --on-selected: var(--on-accent);
+  /* The outline of the search box and of the queue and lyrics tabs; none unless a style wants one. */
+  --search-border: transparent;
+  --panel-border: 0 solid transparent;
   --input-glow: 0 0 0 3px color-mix(in srgb, var(--input-focus) 28%, transparent);
   --button-press: scale(0.97);
+  /* The shadow under a button, and under it while pressed. */
+  --button-primary-border: transparent;
+  --button-shadow: var(--rim);
+  --button-shadow-press: var(--rim);
 
   /* Shadows of things that float above the page, and the dimmer behind a dialog. */
   --shadow-menu: 0 12px 32px rgb(0 0 0 / 35%);
@@ -170,6 +186,18 @@
   --stage-chip-hover: rgb(255 255 255 / 20%);
   --stage-tint-fallback: #2a2a2e;
   --stage-sung-base: #8fe3bc;
+  /* The song-view scenes (vinyl, cassette, dot display). A theme pack may restyle these. */
+  --scene-platter: #17171a;
+  --scene-groove: rgb(255 255 255 / 7%);
+  --scene-label-ring: var(--stage-sung-base);
+  --scene-arm: #c9ccd1;
+  --scene-arm-shadow: rgb(0 0 0 / 40%);
+  --scene-reel: #2a2a30;
+  --scene-tape: #4b3728;
+  --scene-window: rgb(255 255 255 / 9%);
+  --scene-dot-on: var(--stage-fg);
+  --scene-dot-off: rgb(255 255 255 / 10%);
+  --scene-glow: var(--tint, var(--stage-tint-fallback));
   /* How much of the cover's colour tints the song view, and its sung words. */
   --stage-tint-mix: 55%;
   --stage-sung-tint: 35%;
@@ -511,6 +539,14 @@ html[data-style="liquid_glass"] {
   --accent-strong: #b5121a;
   --on-accent: #ffffff;
   --stage-bg: #000000;
+}
+
+/* Filled controls follow the accent of the style they sit in, so a preview of another style
+   (and a pack that does not set them) gets its own. */
+[data-style] {
+  --selected-bg: var(--accent);
+  --selected-bg-hover: var(--accent-strong);
+  --on-selected: var(--on-accent);
 }
 
 /* Reduced motion wins over every style's own timings, so it comes last. */

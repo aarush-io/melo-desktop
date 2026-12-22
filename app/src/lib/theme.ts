@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { applyStyle, lastLook, remember } from "./style";
+import { applyLastPack } from "./pack-apply";
 import type { Style, Theme } from "./types";
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -59,4 +60,8 @@ export function applyLastLook(mini: boolean): void {
   // Not kept: this only puts back what was kept, and the mini-player must not overwrite the
   // main window's choice with its own plain look.
   applyStyle(style, last.frosted ?? false, last.mono ?? false, false);
+  if (!mini) {
+    const base = applyLastPack();
+    if (base) applyStyle(base, false, false, false);
+  }
 }

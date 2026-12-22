@@ -728,3 +728,45 @@ export async function mostPlayed(limit: number): Promise<Play[]> {
 export function onPlaysChanged(handler: () => void): Promise<UnlistenFn> {
   return isTauri() ? listen("plays://changed", () => handler()) : noop();
 }
+
+// ---------------------------------------------------------------------- Theme packs --
+
+export interface RawPack {
+  manifest: unknown;
+  tokens: unknown;
+}
+
+export async function packsList(): Promise<RawPack[]> {
+  if (!isTauri()) return [];
+  return invoke<RawPack[]>("packs_list");
+}
+
+/** Asks for a pack folder. `null` if cancelled. Nothing is installed yet. */
+export async function packsPick(): Promise<RawPack | null> {
+  if (!isTauri()) return null;
+  return invoke<RawPack | null>("packs_pick");
+}
+
+export async function packsSave(id: string, manifest: unknown, tokens: unknown): Promise<void> {
+  if (isTauri()) await invoke("packs_save", { id, manifest, tokens });
+}
+
+export async function packsRemove(id: string): Promise<void> {
+  if (isTauri()) await invoke("packs_remove", { id });
+}
+
+export interface RawCatalog {
+  registry: unknown;
+  /** True when the network failed and this is the copy kept from the last time it worked. */
+  cached: boolean;
+}
+
+// In the browser build there is no app to fetch with; the catalog file from this checkout
+// stands in, so the store can be tried with `npm run dev`.
+const localCatalog = import.meta.glob("../../../themes/registry.json", { eager: true, import: "default" });
+
+/** The theme store's catalog, from Melo's repository (or the last copy, when offline). */
+export async function storeFetch(): Promise<RawCatalog> {
+  if (isTauri()) return invoke<RawCatalog>("store_fetch");
+  return { registry: Object.values(localCatalog)[0] ?? { packs: [] }, cached: false };
+}

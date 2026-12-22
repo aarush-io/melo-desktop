@@ -276,8 +276,8 @@
   }
 
   .chip.on {
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
   }
 
   .signed-out {

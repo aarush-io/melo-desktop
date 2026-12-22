@@ -1,0 +1,13 @@
+{
+  "id": "sunset",
+  "name": "Sunset",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minAppVersion": "1.0.0",
+  "author": { "name": "Melo", "github": "aarush-io" },
+  "description": "Warm dusk colours and soft, rounder corners. A small example of a theme pack.",
+  "license": "GPL-3.0-or-later",
+  "base": "melo",
+  "tags": ["warm", "dark", "round"],
+  "swatch": ["#1c1412", "#2a1d19", "#ff8a4c"]
+}

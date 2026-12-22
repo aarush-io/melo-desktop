@@ -50,6 +50,10 @@ export interface Settings {
   glass_frosted: boolean;
   /** Dot only: album art in black and white. */
   dot_monochrome: boolean;
+  /** Id of the theme pack in use, or "" for none. */
+  pack: string;
+  /** What the full-screen song view shows. */
+  scene: Scene;
   /** Play YouTube Music and Spotify songs from an add-on that holds the same recording. */
   direct_source_stream: boolean;
   /** How far an add-on copy's length may differ from the song's, in seconds (1 to 15). */
@@ -80,6 +84,7 @@ export const defaultHotkeys: Hotkeys = {
 };
 
 /** The personality of the interface; the theme is only its brightness. */
+export type Scene = "classic" | "vinyl" | "cassette" | "dot";
 export type Style = "melo" | "liquid_glass" | "dot";
 
 export interface AppInfo {
@@ -119,6 +124,8 @@ export const defaultSettings: Settings = {
   style: "melo",
   glass_frosted: false,
   dot_monochrome: false,
+  pack: "",
+  scene: "classic",
   direct_source_stream: false,
   addon_tolerance_secs: 5,
   global_hotkeys: true,

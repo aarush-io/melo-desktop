@@ -5,7 +5,7 @@
   import { onThemeChange, resolvedTheme } from "../lib/theme";
   import type { Style } from "../lib/types";
 
-  let { style, frosted = false }: { style: Style; frosted?: boolean } = $props();
+  let { style, frosted = false, pack }: { style: Style; frosted?: boolean; pack?: string } = $props();
 
   let mode = $state(resolvedTheme());
   $effect(() => onThemeChange(() => (mode = resolvedTheme())));
@@ -13,6 +13,8 @@
 
 <span
   class="preview"
+  class:pack-preview={!!pack}
+  data-pack={pack}
   aria-hidden="true"
   data-theme={mode}
   data-style={style}
@@ -77,8 +79,8 @@
   .dot {
     width: 10px;
     height: 10px;
-    border-radius: 50%;
-    background: var(--accent);
+    border-radius: var(--radius-round);
+    background: var(--selected-bg);
   }
 
   .line {
@@ -112,7 +114,7 @@
     width: 36%;
     height: 8px;
     border-radius: var(--radius-pill);
-    background: var(--accent);
+    background: var(--selected-bg);
   }
 
   .track {
@@ -126,6 +128,6 @@
     width: 40%;
     height: 100%;
     border-radius: inherit;
-    background: var(--accent);
+    background: var(--selected-bg);
   }
 </style>

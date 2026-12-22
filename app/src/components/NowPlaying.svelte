@@ -2,7 +2,9 @@
   // The song playing, big, with its lyrics. In the window it fills the page area, with the
   // title bar, sidebar and player bar still there; Expand takes the whole screen with only
   // the cover, the names and the lyrics. Always on its own solid, dark background.
-  import { coverColour } from "../lib/api";
+  import { coverColour, player } from "../lib/api";
+  import { createClock } from "../lib/clock";
+  import type { Scene } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
   import { menu } from "../lib/menu.svelte";
   import { playerStore } from "../lib/player.svelte";
@@ -10,12 +12,19 @@
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import LyricsView from "./LyricsView.svelte";
+  import Cassette from "./scenes/Cassette.svelte";
+  import DotDisplay from "./scenes/DotDisplay.svelte";
+  import Vinyl from "./scenes/Vinyl.svelte";
 
   let {
+    scene,
+    onscene,
     onclose,
     onqueue,
     onlyrics,
   }: {
+    scene: Scene;
+    onscene: (scene: Scene) => void;
     onclose: () => void;
     /** Opens the queue in the side panel. */
     onqueue: () => void;
@@ -25,6 +34,23 @@
 
   const track = $derived(playerStore.state.track);
   const full = $derived(appWindow.fullscreen);
+
+  // One clock for the scene, kept in step with what the player reports.
+  const clock = createClock();
+  $effect(() => clock.sync(playerStore.state.position_ms, playerStore.state.status === "playing"));
+  const playing = $derived(playerStore.state.status === "playing");
+  // When the queue is one album, the record shows a gap between its songs.
+  const albumMs = $derived.by(() => {
+    const q = playerStore.queue.tracks;
+    const id = track?.album_id;
+    return id != null && q.length > 1 && q.every((x) => x.album_id === id) ? q.map((x) => x.duration_ms) : [];
+  });
+  const scenes: { value: Scene; label: string }[] = [
+    { value: "classic", label: "Classic" },
+    { value: "vinyl", label: "Vinyl" },
+    { value: "cassette", label: "Cassette" },
+    { value: "dot", label: "Dots" },
+  ];
 
   // The background and the sung words take the cover's colour when there is one.
   let tint = $state<string | null>(null);
@@ -39,6 +65,20 @@
       })
       .catch(() => {});
     return () => (stale = true);
+  });
+
+  // The controls in the corner fade out a few seconds after the pointer stops, and come back
+  // when it moves or when one of them has the keyboard focus.
+  let awake = $state(true);
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  function wake() {
+    awake = true;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => (awake = false), 3000);
+  }
+  $effect(() => {
+    wake();
+    return () => clearTimeout(hideTimer);
   });
 
   function leave() {
@@ -74,9 +114,19 @@
   class="stage"
   class:full
   aria-label={t("Now playing")}
+  onpointermove={wake}
+  onpointerdown={wake}
+  onfocusin={wake}
   style:--tint={tint}
 >
-  <div class="tools">
+  <div class="tools" class:asleep={!awake}>
+    <div class="tab-strip scene-switch" role="radiogroup" aria-label={t("Song view")}>
+      {#each scenes as s (s.value)}
+        <button role="radio" aria-checked={scene === s.value} class:selected={scene === s.value} onclick={() => onscene(s.value)}
+          >{t(s.label)}</button
+        >
+      {/each}
+    </div>
     <button
       class="round"
       title={full ? t("Leave full screen (Esc)") : t("Full screen")}
@@ -92,7 +142,15 @@
     <div class="body">
       <div class="now">
         <!-- A video's thumbnail is wide: show it whole rather than cropped to a square. -->
-        <div class="art"><Cover art={track.art} url={track.art_url} size="fill" fit="natural" label={track.album ?? ""} /></div>
+        {#if scene === "vinyl"}
+          <div class="art scene"><Vinyl {track} {playing} {clock} {albumMs} onseek={(ms) => void player.seek(ms)} /></div>
+        {:else if scene === "cassette"}
+          <div class="art scene wide"><Cassette {track} {playing} {clock} /></div>
+        {:else if scene === "dot"}
+          <div class="art scene"><DotDisplay {track} {playing} {clock} /></div>
+        {:else}
+          <div class="art"><Cover art={track.art} url={track.art_url} size="fill" fit="natural" label={track.album ?? ""} /></div>
+        {/if}
         <div class="names">
           <h1>{track.title}</h1>
           <p class="artist">{track.artist}</p>
@@ -161,6 +219,20 @@
     gap: var(--space-2);
   }
 
+  .tools {
+    transition: opacity var(--duration-normal) var(--ease-standard);
+  }
+
+  /* Hidden, but a control with the keyboard focus is always shown. */
+  .tools.asleep:not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .scene-switch {
+    align-self: center;
+  }
+
   .round {
     display: grid;
     place-items: center;
@@ -168,7 +240,7 @@
     height: 36px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--stage-chip);
     color: var(--stage-fg);
     cursor: pointer;
@@ -201,6 +273,14 @@
 
   .art {
     width: min(70%, 46vh);
+  }
+
+  .art.scene {
+    width: min(84%, 52vh);
+  }
+
+  .art.wide {
+    width: min(92%, 70vh);
   }
 
   .art :global(.cover) {

@@ -18,6 +18,22 @@ pub enum Theme {
     Black,
 }
 
+/// What the full-screen song view is: the cover and lyrics, or a physical object drawn from
+/// the song that is playing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scene {
+    /// The cover beside the lyrics.
+    #[default]
+    Classic,
+    /// A turntable: the cover is the record's label.
+    Vinyl,
+    /// A tape deck with two reels.
+    Cassette,
+    /// The cover drawn as a grid of dots.
+    Dot,
+}
+
 /// The personality of the interface: its shapes, type, motion and surfaces. The theme says
 /// how bright it is; the style says how it looks.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +120,10 @@ pub struct Settings {
     pub glass_frosted: bool,
     /// Dot only: show album art in black and white, instead of in its own colours.
     pub dot_monochrome: bool,
+    /// The id of the theme pack in use, or empty for none.
+    pub pack: String,
+    /// What the full-screen song view shows.
+    pub scene: Scene,
     /// Tint the player with a colour taken from the cover art.
     pub colour_from_cover: bool,
     /// Keep loudness even between tracks.
@@ -163,6 +183,8 @@ impl Default for Settings {
             style: Style::Melo,
             glass_frosted: false,
             dot_monochrome: false,
+            pack: String::new(),
+            scene: Scene::Classic,
             colour_from_cover: true,
             normalize_volume: true,
             stream_quality: StreamQuality::High,

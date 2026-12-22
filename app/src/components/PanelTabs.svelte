@@ -28,6 +28,7 @@
     display: flex;
     gap: 2px;
     padding: 3px;
+    border: var(--panel-border);
     border-radius: var(--radius-pill);
     background: var(--surface-2);
   }
@@ -49,7 +50,7 @@
   }
 
   button.selected {
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
   }
 </style>

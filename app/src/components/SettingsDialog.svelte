@@ -19,8 +19,9 @@
     onexportlogs: () => void;
   } = $props();
 
-  const groups: { id: SettingsGroup; label: string; icon: "sliders" | "play" | "link" | "command" | "download" | "note" }[] = [
+  const groups: { id: SettingsGroup; label: string; icon: "sliders" | "palette" | "play" | "link" | "command" | "download" | "note" }[] = [
     { id: "appearance", label: "Appearance", icon: "sliders" },
+    { id: "themes", label: "Themes", icon: "palette" },
     { id: "playback", label: "Playback and sound", icon: "play" },
     { id: "accounts", label: "Accounts and add-ons", icon: "link" },
     { id: "shortcuts", label: "Keyboard shortcuts", icon: "command" },
@@ -243,8 +244,8 @@
   }
 
   nav button.selected .chip {
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
   }
 
   .name {

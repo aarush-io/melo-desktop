@@ -4,7 +4,8 @@
   import StylePreview from "../components/StylePreview.svelte";
   import { t, languages } from "../lib/i18n.svelte";
   import { styles } from "../lib/style";
-  import { onMount } from "svelte";
+  import { packStore } from "../lib/packs.svelte";
+  import { onMount, tick } from "svelte";
   import {
     backupExport,
     backupImport,
@@ -41,6 +42,7 @@
     BetaStatus,
     Settings,
     StreamQuality,
+    Scene,
     Theme,
     UpdateChannel,
     UpdateState,
@@ -69,6 +71,12 @@
     beta = await betaStatus().catch(() => null);
   });
 
+  const scenes: { value: Scene; label: string }[] = [
+    { value: "classic", label: "Classic" },
+    { value: "vinyl", label: "Vinyl" },
+    { value: "cassette", label: "Cassette" },
+    { value: "dot", label: "Dots" },
+  ];
   const themes: { value: Theme; label: string }[] = [
     { value: "system", label: "System" },
     { value: "light", label: "Light" },
@@ -109,14 +117,47 @@
     | "global_hotkeys";
   type ToggleRow = { key: Toggle; label: string; hint: string; off?: boolean };
   // Dot keeps its own single red, so the cover cannot tint it.
+  const pack = $derived(packStore.find(settings.pack));
+  const lookStyle = $derived(pack ? pack.manifest.base : settings.style);
+  let packNote = $state<{ ok: boolean; lines: string[] } | null>(null);
+  let packNoteEl = $state<HTMLElement | null>(null);
+  async function installPack() {
+    const result = await packStore.install();
+    if (!result) return;
+    packNote = result.ok
+      ? { ok: true, lines: [t("Installed {name}").replace("{name}", result.name ?? "")] }
+      : { ok: false, lines: result.errors.slice(0, 5) };
+    // The dialog is small: bring the answer into view.
+    await tick();
+    packNoteEl?.scrollIntoView({ block: "nearest" });
+  }
+  let storeBusy = $state("");
+  $effect(() => {
+    if (group === "themes" && packStore.catalogState === "idle") void packStore.browse();
+  });
+  async function getFromStore(id: string) {
+    storeBusy = id;
+    const result = await packStore.installFromStore(id);
+    storeBusy = "";
+    packNote = result.ok
+      ? { ok: true, lines: [t("Installed {name}").replace("{name}", result.name ?? "")] }
+      : { ok: false, lines: result.errors.slice(0, 5) };
+    await tick();
+    packNoteEl?.scrollIntoView({ block: "nearest" });
+  }
+  async function removePack(id: string) {
+    if (settings.pack === id) onchange({ ...settings, pack: "" });
+    await packStore.remove(id);
+    packNote = null;
+  }
   const appearanceToggles = $derived<ToggleRow[]>([
     {
       key: "colour_from_cover",
       label: "Colour from the cover",
       hint: "Tint Melo with the colour of the album art playing",
-      off: settings.style === "dot",
+      off: lookStyle === "dot" || !!pack,
     },
-    ...(settings.style === "dot"
+    ...(lookStyle === "dot" && !pack
       ? [
           {
             key: "dot_monochrome" as const,
@@ -373,7 +414,7 @@
 {/snippet}
 
 <!-- A group with one section already has its name as the dialog's title. -->
-<section class="settings screen-stack" class:solo={["appearance", "shortcuts", "about"].includes(group)}>
+<section class="settings screen-stack" class:solo={["appearance", "themes", "shortcuts", "about"].includes(group)}>
   <div hidden={group !== "appearance"}>
     <h2 class="section-title">{t("Appearance")}</h2>
     <div class="card-group">
@@ -390,6 +431,22 @@
           {/each}
         </div>
       </div>
+      <div class="card-row">
+        <span id="scene-label">
+          {t("Song view")}
+          <small>{t("What the full-screen song shows")}</small>
+        </span>
+        <div class="tab-strip" role="radiogroup" aria-labelledby="scene-label">
+          {#each scenes as scene (scene.value)}
+            <button
+              role="radio"
+              aria-checked={settings.scene === scene.value}
+              class:selected={settings.scene === scene.value}
+              onclick={() => set("scene", scene.value)}>{t(scene.label)}</button
+            >
+          {/each}
+        </div>
+      </div>
       <div class="card-row style-row">
         <span id="style-label">
           {t("Style")}
@@ -399,19 +456,38 @@
           {#each styles as style (style.id)}
             <button
               role="radio"
-              aria-checked={settings.style === style.id}
+              aria-checked={!pack && settings.style === style.id}
               class="style-card"
-              class:selected={settings.style === style.id}
-              onclick={() => set("style", style.id)}
+              class:selected={!pack && settings.style === style.id}
+              onclick={() => onchange({ ...settings, style: style.id, pack: "" })}
             >
               <StylePreview style={style.id} frosted={settings.glass_frosted} />
               <span class="style-name">{style.label}</span>
               <small>{t(style.hint)}</small>
             </button>
           {/each}
+          {#each packStore.all as p (p.manifest.id)}
+            <div class="pack-slot">
+              <button
+                role="radio"
+                aria-checked={settings.pack === p.manifest.id}
+                class="style-card"
+                class:selected={settings.pack === p.manifest.id}
+                onclick={() => set("pack", p.manifest.id)}
+              >
+                <StylePreview style={p.manifest.base} pack={p.manifest.id} />
+                <span class="style-name">{p.manifest.name}</span>
+                <small>{p.manifest.author.name}</small>
+              </button>
+              {#if packStore.isInstalled(p.manifest.id)}
+                <button class="pack-remove" onclick={() => removePack(p.manifest.id)}>{t("Remove")}</button>
+              {/if}
+            </div>
+          {/each}
         </div>
+        <p class="store-note">{t("Find more themes, or install your own, in Themes.")}</p>
       </div>
-      {#if settings.style === "liquid_glass"}
+      {#if !pack && settings.style === "liquid_glass"}
         <div class="card-row">
           <span id="glass-label">
             {t("Glass")}
@@ -441,6 +517,67 @@
         />
       </div>
       {@render toggleRows(appearanceToggles)}
+    </div>
+  </div>
+
+  <div hidden={group !== "themes"}>
+    <h2 class="section-title">{t("Themes")}</h2>
+    <div class="card-group">
+      <div class="card-row style-row">
+        <span>
+          {t("More themes")}
+          <small>{t("Made by people for Melo. A theme only changes how Melo looks.")}</small>
+        </span>
+        <div class="pack-install">
+          <div class="pack-buttons">
+            <button class="secondary" onclick={installPack}>{t("Install a theme from a folder")}</button>
+          </div>
+          {#if true}
+            <div class="store" aria-busy={packStore.catalogState === "loading"}>
+              {#if packStore.catalogState === "loading"}
+                <p class="store-note">{t("Loading themes")}</p>
+              {:else if packStore.catalogState === "failed"}
+                <p class="store-note bad">{t("Could not reach the theme store, and there is no saved copy yet.")}</p>
+              {:else}
+                {#if packStore.catalogCached}
+                  <p class="store-note">{t("You are offline. This is the list from the last time.")}</p>
+                {/if}
+                {#if packStore.catalogState === "ready" && packStore.offers.length === 0}
+                  <p class="store-note">{t("There are no more themes in the store.")}</p>
+                {/if}
+                <div class="style-cards">
+                  {#each packStore.offers as offer (offer.pack.manifest.id)}
+                    <div class="pack-slot">
+                      <div class="style-card store-card">
+                        <StylePreview style={offer.pack.manifest.base} pack={offer.pack.manifest.id} />
+                        <span class="style-name">{offer.pack.manifest.name}</span>
+                        <small>{offer.pack.manifest.author.name}</small>
+                        <small>{offer.pack.manifest.description}</small>
+                      </div>
+                      {#if offer.status === "installed"}
+                        <span class="store-state">{t("Installed")}</span>
+                      {:else}
+                        <button
+                          class="secondary"
+                          disabled={storeBusy === offer.pack.manifest.id}
+                          onclick={() => getFromStore(offer.pack.manifest.id)}
+                        >
+                          {offer.status === "update" ? t("Update") : t("Install")}
+                        </button>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/if}
+          {#if packNote}
+            <ul class="pack-note" class:bad={!packNote.ok} role="status" bind:this={packNoteEl}>
+              {#each packNote.lines as line}<li>{line}</li>{/each}
+            </ul>
+          {/if}
+        </div>
+      </div>
     </div>
   </div>
 
@@ -837,8 +974,8 @@
     margin-left: 8px;
     padding: 1px 8px;
     border-radius: var(--radius-pill);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
     font-size: 0.75rem;
     font-weight: 600;
   }
@@ -874,7 +1011,7 @@
   .account img {
     width: 36px;
     height: 36px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     object-fit: cover;
   }
 
@@ -965,5 +1102,77 @@
 
   .style-name {
     font-weight: var(--weight-medium);
+  }
+
+  .pack-slot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    width: 150px;
+  }
+
+  .pack-slot .style-card {
+    width: 100%;
+  }
+
+  .pack-remove {
+    align-self: flex-start;
+    padding: 0 var(--space-1);
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .pack-install {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .pack-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .store {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .store-note {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .store-note.bad {
+    color: var(--danger);
+  }
+
+  .store-card {
+    cursor: default;
+    text-align: left;
+  }
+
+  .store-state {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .pack-note {
+    margin: 0;
+    padding-left: var(--space-4);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .pack-note.bad {
+    color: var(--danger);
   }
 </style>

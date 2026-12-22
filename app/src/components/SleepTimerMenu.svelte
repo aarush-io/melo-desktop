@@ -94,8 +94,8 @@
     min-width: 16px;
     padding: 0 3px;
     border-radius: var(--radius-pill);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--selected-bg);
+    color: var(--on-selected);
     font-size: 9px;
     font-weight: var(--weight-bold);
     line-height: 14px;

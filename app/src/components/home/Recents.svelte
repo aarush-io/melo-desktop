@@ -230,9 +230,9 @@
     height: 48px;
     padding: 0;
     border: none;
-    border-radius: 50%;
-    background: var(--accent);
-    color: var(--on-accent);
+    border-radius: var(--radius-round);
+    background: var(--selected-bg);
+    color: var(--on-selected);
     cursor: pointer;
   }
 
@@ -299,9 +299,9 @@
     flex: none;
     width: 30px;
     height: 30px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: var(--on-accent);
+    border-radius: var(--radius-round);
+    background: var(--selected-bg);
+    color: var(--on-selected);
     opacity: 0;
     transition: opacity var(--duration-fast) var(--ease-standard);
   }

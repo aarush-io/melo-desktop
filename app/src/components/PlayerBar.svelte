@@ -431,7 +431,7 @@
     width: var(--bar-thumb);
     height: var(--bar-thumb);
     margin-top: calc((var(--bar-height) - var(--bar-thumb)) / 2);
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--text-primary);
     box-shadow: none;
     opacity: 0;
@@ -446,7 +446,7 @@
     width: var(--bar-thumb);
     height: var(--bar-thumb);
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--text-primary);
   }
 

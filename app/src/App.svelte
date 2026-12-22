@@ -54,7 +54,9 @@
   import { addons } from "./lib/addons.svelte";
   import { ctrl } from "./lib/keys";
   import { layout, PANEL_MAX, PANEL_MIN } from "./lib/layout.svelte";
-  import { demoView } from "./lib/demo";
+  import { demo, demoView } from "./lib/demo";
+  import { applyPack, clearPack, syncPacks } from "./lib/pack-apply";
+  import { packStore } from "./lib/packs.svelte";
   import { nav, type Screen } from "./lib/nav.svelte";
   import { pinStore } from "./lib/pins.svelte";
   import { appWindow, ownControls } from "./lib/window.svelte";
@@ -156,8 +158,22 @@
 
   $effect(() => applyTheme(settings.theme));
   $effect(() => setLanguage(settings.language));
-  $effect(() => applyStyle(settings.style, settings.glass_frosted, settings.dot_monochrome));
-  const glass = $derived(settings.style === "liquid_glass");
+  // Installed packs are read once; every pack's tokens are written so any can be previewed.
+  onMount(() => void packStore.load());
+  $effect(() => syncPacks(packStore.previewable));
+  // The look is a pack's base style with the pack on top, or the chosen style alone. (The demo
+  // address can try a pack too: ?demo&pack=sunset.)
+  const activePack = $derived(
+    packStore.find((demo && new URLSearchParams(location.search).get("pack")) || settings.pack),
+  );
+  $effect(() => {
+    if (activePack) applyPack(activePack, settings.glass_frosted);
+    else {
+      clearPack();
+      applyStyle(settings.style, settings.glass_frosted, settings.dot_monochrome);
+    }
+  });
+  const glass = $derived(!activePack && settings.style === "liquid_glass");
 
   // Liquid Glass's veil follows the cover playing, so words stay readable over any cover. It
   // is worked out again when the theme, the kind of glass or the song changes.
@@ -185,8 +201,8 @@
   // The accent follows the cover playing, when that setting is on.
   const art = $derived(playerStore.state.track?.art ?? null);
   $effect(() => {
-    // Dot keeps its own single red; it is not tinted by the cover.
-    if (!settings.colour_from_cover || settings.style === "dot") {
+    // Dot and theme packs keep their own accent; the cover does not tint them.
+    if (!settings.colour_from_cover || settings.style === "dot" || activePack) {
       setAccent(null);
       return;
     }
@@ -494,7 +510,7 @@
   {/if}
 
   {#if stage}
-    <NowPlaying onclose={() => (stage = false)} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
+    <NowPlaying scene={settings.scene} onscene={(scene) => updateSettings({ ...settings, scene })} onclose={() => (stage = false)} onqueue={() => show("queue")} onlyrics={() => show("lyrics")} />
   {/if}
 
     <div class="notices" aria-live="polite">
