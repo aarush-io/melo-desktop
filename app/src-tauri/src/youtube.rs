@@ -2,7 +2,7 @@
 //! song's audio just before it plays.
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -217,21 +217,27 @@ fn fetch_one(
         StreamQuality::Normal => Quality::Normal,
         StreamQuality::High => Quality::High,
     };
+    let emit = |received: u64, total: Option<u64>| {
+        let _ = app.emit(
+            "youtube://download",
+            Progress {
+                video_id,
+                received,
+                total,
+            },
+        );
+    };
     let last = Mutex::new(Instant::now() - PROGRESS_EVERY);
+    // Whether the song's row shows a download now.
+    let showing = AtomicBool::new(false);
     let progress = |received: u64, total: Option<u64>| {
         let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
         // The last one always goes, so the song's row stops showing a download.
         let whole = total.is_some_and(|t| received >= t);
         if whole || last.elapsed() >= PROGRESS_EVERY {
             *last = Instant::now();
-            let _ = app.emit(
-                "youtube://download",
-                Progress {
-                    video_id,
-                    received,
-                    total,
-                },
-            );
+            showing.store(!whole, Ordering::Relaxed);
+            emit(received, total);
         }
     };
     std::thread::scope(|scope| {
@@ -257,13 +263,19 @@ fn fetch_one(
             info!(%video_id, "YouTube song can start");
             finish(Ok(playable(&audio)));
         };
-        match yt.audio_streaming(
+        let result = yt.audio_streaming(
             video_id,
             quality,
             &progress,
             &AtomicBool::new(false),
             Some(&ready),
-        ) {
+        );
+        // A download that failed, or never knew its size, sends no last update of its own, and
+        // its percentage would stay on the song for good.
+        if showing.load(Ordering::Relaxed) {
+            emit(1, Some(1));
+        }
+        match result {
             Ok(audio) => {
                 info!(%video_id, "YouTube song downloaded");
                 finish(Ok(playable(&audio)));
