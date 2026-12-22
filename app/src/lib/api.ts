@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { miniStyleOf, type MiniStyle } from "./mini";
+import { DESKTOP_LYRICS, type DesktopLyrics } from "./desktop-lyrics";
 import {
   defaultSettings,
   emptyPlayerState,
@@ -729,6 +730,25 @@ export async function getMiniStyle(): Promise<MiniStyle> {
 /** Changes the mini-player's style, and its window's size when it is open. */
 export async function setMiniStyle(style: MiniStyle): Promise<void> {
   if (isTauri()) await invoke("set_mini_style", { style });
+}
+
+/** The desktop lyrics, kept apart from the settings: their own window changes them too. */
+export async function getDesktopLyrics(): Promise<DesktopLyrics> {
+  return isTauri() ? invoke<DesktopLyrics>("desktop_lyrics") : { ...DESKTOP_LYRICS };
+}
+
+/** Changes what is given and leaves the rest; opens or closes the window to match. */
+export async function changeDesktopLyrics(change: Partial<DesktopLyrics>): Promise<DesktopLyrics> {
+  return isTauri() ? invoke<DesktopLyrics>("change_desktop_lyrics", { change }) : { ...DESKTOP_LYRICS, ...change };
+}
+
+export function onDesktopLyrics(handler: (now: DesktopLyrics) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<DesktopLyrics>("desktop-lyrics://changed", (e) => handler(e.payload)) : noop();
+}
+
+/** Keeps where the desktop lyrics were dragged to. */
+export async function desktopLyricsMoved(): Promise<void> {
+  if (isTauri()) await invoke("desktop_lyrics_moved");
 }
 
 /** Hotkeys that could not be taken, with the reason. */

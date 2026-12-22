@@ -183,6 +183,8 @@ pub struct Hotkeys {
     pub volume_up: String,
     pub volume_down: String,
     pub mini_player: String,
+    /// Locks or unlocks the desktop lyrics, or shows them when they are off.
+    pub desktop_lyrics: String,
 }
 
 impl Default for Hotkeys {
@@ -194,13 +196,14 @@ impl Default for Hotkeys {
             volume_up: "CmdOrCtrl+Alt+Equal".into(),
             volume_down: "CmdOrCtrl+Alt+Minus".into(),
             mini_player: "CmdOrCtrl+Alt+KeyM".into(),
+            desktop_lyrics: "CmdOrCtrl+Alt+KeyL".into(),
         }
     }
 }
 
 impl Hotkeys {
     /// Each action's name with its keys.
-    pub fn actions(&self) -> [(&'static str, &str); 6] {
+    pub fn actions(&self) -> [(&'static str, &str); 7] {
         [
             ("play_pause", &self.play_pause),
             ("next", &self.next),
@@ -208,6 +211,7 @@ impl Hotkeys {
             ("volume_up", &self.volume_up),
             ("volume_down", &self.volume_down),
             ("mini_player", &self.mini_player),
+            ("desktop_lyrics", &self.desktop_lyrics),
         ]
     }
 }

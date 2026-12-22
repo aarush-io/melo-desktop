@@ -74,14 +74,15 @@ pub fn fit(app: &AppHandle, style: MiniStyle) {
     }
     #[cfg(target_os = "linux")]
     let _ = window.set_resizable(false);
-    keep_on_screen(&window, style);
+    keep_on_screen(&window, style.size());
 }
 
-fn keep_on_screen(window: &WebviewWindow, style: MiniStyle) {
+/// Moves a window of `size` back if part of it left the screen it is on.
+pub fn keep_on_screen(window: &WebviewWindow, size: LogicalSize<f64>) {
     let (Ok(Some(screen)), Ok(at)) = (window.current_monitor(), window.outer_position()) else {
         return;
     };
-    let size = style.size().to_physical::<i32>(screen.scale_factor());
+    let size = size.to_physical::<i32>(screen.scale_factor());
     let area = screen.work_area();
     let to = PhysicalPosition::new(
         keep_inside(at.x, size.width, area.position.x, area.size.width as i32),

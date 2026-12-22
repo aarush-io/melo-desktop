@@ -1,9 +1,10 @@
 //! The tray icon: play controls, and a way back to the window when it is closed to the tray.
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
+use crate::desktop_lyrics::{Change, DesktopLyrics};
 use crate::playback::Playback;
 
 const TRAY_ID: &str = "melo";
@@ -11,6 +12,8 @@ const TRAY_ID: &str = "melo";
 /// Kept so the play/pause label can follow the player.
 pub struct TrayMenu {
     toggle: MenuItem<Wry>,
+    lyrics: CheckMenuItem<Wry>,
+    lyrics_lock: CheckMenuItem<Wry>,
 }
 
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
@@ -19,6 +22,17 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let previous = MenuItem::with_id(app, "previous", "Previous", true, None::<&str>)?;
     let show = MenuItem::with_id(app, "show", "Show Melo", true, None::<&str>)?;
     let mini = MenuItem::with_id(app, "mini", "Mini-player", true, None::<&str>)?;
+    let lyrics =
+        CheckMenuItem::with_id(app, "lyrics", "Desktop lyrics", true, false, None::<&str>)?;
+    // The way to unlock them: a locked window lets every click through.
+    let lyrics_lock = CheckMenuItem::with_id(
+        app,
+        "lyrics_lock",
+        "Lock desktop lyrics",
+        false,
+        false,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "quit", "Quit Melo", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -29,6 +43,8 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::separator(app)?,
             &show,
             &mini,
+            &lyrics,
+            &lyrics_lock,
             &quit,
         ],
     )?;
@@ -50,6 +66,26 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             "show" if crate::mini::is_open(app) => crate::mini::close(app),
             "show" => show_main_window(app),
             "mini" => crate::mini::toggle(app),
+            "lyrics" => {
+                let on = Some(!crate::desktop_lyrics::get(app).on);
+                crate::desktop_lyrics::change_later(
+                    app,
+                    Change {
+                        on,
+                        ..Default::default()
+                    },
+                );
+            }
+            "lyrics_lock" => {
+                let locked = Some(!crate::desktop_lyrics::get(app).locked);
+                crate::desktop_lyrics::change_later(
+                    app,
+                    Change {
+                        locked,
+                        ..Default::default()
+                    },
+                );
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -72,7 +108,11 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    app.manage(TrayMenu { toggle });
+    app.manage(TrayMenu {
+        toggle,
+        lyrics,
+        lyrics_lock,
+    });
     Ok(())
 }
 
@@ -88,6 +128,15 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+/// Keeps the desktop lyrics' items in step with them.
+pub fn update_lyrics(app: &AppHandle, now: &DesktopLyrics) {
+    if let Some(menu) = app.try_state::<TrayMenu>() {
+        let _ = menu.lyrics.set_checked(now.on);
+        let _ = menu.lyrics_lock.set_enabled(now.on);
+        let _ = menu.lyrics_lock.set_checked(now.on && now.locked);
     }
 }
 

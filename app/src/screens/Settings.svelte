@@ -8,10 +8,11 @@
   import { SCALES, uiScale } from "../lib/ui-scale.svelte";
   import ColourPicker from "../components/ColourPicker.svelte";
   import LyricColours from "../components/LyricColours.svelte";
-  import { getMiniStyle, setMiniStyle } from "../lib/api";
+  import { changeDesktopLyrics, getDesktopLyrics, getMiniStyle, onDesktopLyrics, setMiniStyle } from "../lib/api";
+  import { DESKTOP_LYRICS, desktopShades, type DesktopLyrics } from "../lib/desktop-lyrics";
   import { MINI_STYLES, type MiniStyle } from "../lib/mini";
   import { accentSource, MELO_DEFAULT, MELO_SWATCHES, pageColour, remember, setAccent } from "../lib/accent";
-  import { parseCssColour, toHex } from "../lib/colour";
+  import { parseCssColour, parseHex, textOn, toHex } from "../lib/colour";
   import { trackPalette } from "../lib/palette";
   import { onThemeChange } from "../lib/theme";
   import { playerStore } from "../lib/player.svelte";
@@ -193,6 +194,21 @@
     onchange({ ...settings, accent_custom: hex, recent_colours: remember(settings.recent_colours, hex) });
   }
 
+  let floating = $state<DesktopLyrics>({ ...DESKTOP_LYRICS });
+  onMount(() => {
+    void getDesktopLyrics()
+      .then((l) => (floating = l))
+      .catch(() => {});
+    // Its own window and the tray change it too.
+    const stop = onDesktopLyrics((l) => (floating = l));
+    return () => void stop.then((s) => s());
+  });
+  function float(change: Partial<DesktopLyrics>) {
+    changeDesktopLyrics(change)
+      .then((l) => (floating = l))
+      .catch(() => {});
+  }
+
   let miniStyle = $state<MiniStyle>("bar");
   onMount(() => {
     void getMiniStyle().then((m) => (miniStyle = m)).catch(() => {});
@@ -308,6 +324,7 @@
     { action: "volume_up", label: "Volume up" },
     { action: "volume_down", label: "Volume down" },
     { action: "mini_player", label: "Mini-player" },
+    { action: "desktop_lyrics", label: "Lock or unlock desktop lyrics" },
   ];
   const addonToggles: ToggleRow[] = [
     {
@@ -723,6 +740,64 @@
           {/each}
         </div>
       </div>
+      <label class="card-row">
+        <span>
+          {t("Desktop lyrics")}
+          <small>{t("The line being sung, floating over your other windows")}</small>
+        </span>
+        <input type="checkbox" role="switch" checked={floating.on} onchange={(e) => float({ on: e.currentTarget.checked })} />
+      </label>
+      {#if floating.on}
+        <label class="card-row">
+          <span>
+            {t("Lock desktop lyrics")}
+            <small>{t("Clicks go through to what is underneath. Unlock here, from the tray icon, or with its hotkey in Keyboard shortcuts")}</small>
+          </span>
+          <input type="checkbox" role="switch" checked={floating.locked} onchange={(e) => float({ locked: e.currentTarget.checked })} />
+        </label>
+        <label class="card-row">
+          <span>{t("Desktop lyrics size")}</span>
+          <span class="slider">
+            <input
+              type="range"
+              min="60"
+              max="200"
+              step="10"
+              value={floating.size}
+              style:--fill="{((floating.size - 60) / 140) * 100}%"
+              onchange={(e) => float({ size: Number(e.currentTarget.value) })}
+            />
+            <span class="value">{floating.size}%</span>
+          </span>
+        </label>
+        <div class="card-row">
+          <span id="float-colour-label">{t("Desktop lyrics colour")}</span>
+          <div class="tab-strip" role="radiogroup" aria-labelledby="float-colour-label">
+            <button role="radio" aria-checked={!floating.colour} onclick={() => float({ colour: "" })}>{t("From cover")}</button>
+            <button
+              role="radio"
+              aria-checked={!!floating.colour}
+              onclick={() => !floating.colour && float({ colour: desktopShades("", coverColours[0] ?? null).sung })}>{t("Custom")}</button
+            >
+          </div>
+        </div>
+        {#if floating.colour}
+          <div class="card-row picker-row">
+            <ColourPicker
+              value={floating.colour}
+              against={textOn(parseHex(floating.colour) ?? [255, 255, 255])}
+              swatches={[
+                { label: t("From this cover"), colours: coverColours },
+                { label: t("Melo"), colours: MELO_SWATCHES },
+              ]}
+              use={(rgb) => toHex(rgb)}
+              notes={{ poor: t("Faint against its outline"), adjusted: t("The outline round the words changes to suit it") }}
+              onchange={() => {}}
+              oncommit={(hex) => float({ colour: hex })}
+            />
+          </div>
+        {/if}
+      {/if}
       <div class="card-row style-row">
         <span>
           {t("Lyric colours")}

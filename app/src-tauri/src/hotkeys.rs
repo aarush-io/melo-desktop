@@ -97,6 +97,10 @@ fn run(app: &AppHandle, action: &str) {
         crate::mini::toggle(app);
         return;
     }
+    if action == "desktop_lyrics" {
+        crate::desktop_lyrics::hotkey(app);
+        return;
+    }
     let Some(playback) = app.try_state::<Playback>() else {
         return;
     };

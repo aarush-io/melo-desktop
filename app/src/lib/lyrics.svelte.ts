@@ -5,6 +5,8 @@ import { canRomanize } from "./romanize";
 import { t } from "./i18n.svelte";
 
 import { untrack } from "svelte";
+import { isTauri } from "@tauri-apps/api/core";
+import { emit, listen } from "@tauri-apps/api/event";
 
 import {
   chooseLyrics,
@@ -26,6 +28,20 @@ function keyOf(track: Track): string {
 /** One nudge, in ms. */
 export const NUDGE_MS = 100;
 const LIMIT_MS = 60_000;
+
+/** A fix made in one of Melo's windows, for the others that show the same song. */
+interface Fix {
+  from: number;
+  key: string;
+  /** The timing, when that is what changed; without it, the lyrics did. */
+  offset?: number;
+}
+const FIXED = "lyrics://fixed";
+const ME = Math.random();
+
+function tell(key: string, offset?: number) {
+  if (isTauri()) void emit(FIXED, { from: ME, key, offset } satisfies Fix).catch(() => {});
+}
 
 class LyricsStore {
   /** The song these lyrics belong to. */
@@ -50,6 +66,13 @@ class LyricsStore {
   private clock = createClock();
 
   constructor() {
+    if (isTauri()) {
+      void listen<Fix>(FIXED, ({ payload: fix }) => {
+        if (fix.from === ME || fix.key !== this.key) return;
+        if (fix.offset !== undefined) this.offset = fix.offset;
+        else this.key = null; // finds them again, now the ones picked
+      }).catch(() => {});
+    }
     $effect.root(() => {
       $effect(() => {
         const track = playerStore.state.track;
@@ -125,6 +148,7 @@ class LyricsStore {
     // Saved once the listener stops pressing.
     clearTimeout(this.saveTimer);
     const at = this.offset;
+    tell(keyOf(track), at);
     this.saveTimer = setTimeout(() => void setLyricsOffset(track, at).catch(() => {}), 600);
   }
 
@@ -166,6 +190,7 @@ class LyricsStore {
     this.lyrics = lyrics;
     this.error = null;
     await chooseLyrics(track, $state.snapshot(lyrics) as Lyrics);
+    tell(keyOf(track));
     this.say(t("Melo will use these lyrics for this song"));
   }
 
@@ -181,6 +206,7 @@ class LyricsStore {
     const track = this.track;
     if (!track) return;
     await chooseLyrics(track, null);
+    tell(keyOf(track));
     this.key = null;
   }
 }

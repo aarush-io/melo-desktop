@@ -2,8 +2,6 @@
   // The mini-player window: the song playing and its controls, on top of other windows. Four
   // styles: a thin bar, a card with the cover, a turning record, and the line being sung.
   import { onMount } from "svelte";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { isTauri } from "@tauri-apps/api/core";
   import Cover from "../components/Cover.svelte";
   import Icon from "../components/Icon.svelte";
   import MiniLyrics from "../components/MiniLyrics.svelte";
@@ -11,6 +9,7 @@
   import { getSettings, miniPlayer, player, setMiniStyle } from "../lib/api";
   import { createClock } from "../lib/clock";
   import { songFallback } from "../lib/cover-fallback";
+  import { dragWindow } from "../lib/drag-window";
   import { t, setLanguage } from "../lib/i18n.svelte";
   import { MINI_STYLES, miniStyleOf } from "../lib/mini";
   import { applyMotion } from "../lib/motion";
@@ -81,8 +80,7 @@
 
   /** Anywhere that is not a control moves the window. */
   function onpointerdown(e: PointerEvent) {
-    if (e.button !== 0 || !isTauri() || (e.target as Element).closest('button, [role="slider"]')) return;
-    void getCurrentWindow().startDragging();
+    if (!(e.target as Element).closest('button, [role="slider"]')) dragWindow(e);
   }
 </script>
 

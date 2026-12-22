@@ -33,7 +33,8 @@ semver = "1"
 serde.workspace = true
 serde_json.workspace = true
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
-tauri = { version = "2.13", features = ["tray-icon"] }
+# macos-private-api: see-through windows on macOS, for the desktop lyrics.
+tauri = { version = "2.13", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-deep-link = "2.6"
 tauri-plugin-dialog = "2.9"
 tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
