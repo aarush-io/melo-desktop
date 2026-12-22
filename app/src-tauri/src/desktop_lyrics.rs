@@ -124,6 +124,23 @@ pub fn change_later(app: &AppHandle, what: Change) {
     std::thread::spawn(move || change(&app, what));
 }
 
+/// Its key: locks or unlocks it, or shows it when it is off.
+pub fn hotkey(app: &AppHandle) {
+    let now = get(app);
+    let what = if now.on {
+        Change {
+            locked: Some(!now.locked),
+            ..Default::default()
+        }
+    } else {
+        Change {
+            on: Some(true),
+            ..Default::default()
+        }
+    };
+    change_later(app, what);
+}
+
 /// Shows it again if it was on when Melo last ran.
 pub fn restore(app: &AppHandle) {
     let now = get(app);

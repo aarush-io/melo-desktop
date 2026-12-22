@@ -324,6 +324,7 @@
     { action: "volume_up", label: "Volume up" },
     { action: "volume_down", label: "Volume down" },
     { action: "mini_player", label: "Mini-player" },
+    { action: "desktop_lyrics", label: "Lock or unlock desktop lyrics" },
   ];
   const addonToggles: ToggleRow[] = [
     {
@@ -750,7 +751,7 @@
         <label class="card-row">
           <span>
             {t("Lock desktop lyrics")}
-            <small>{t("Clicks go through to what is underneath. Unlock here or from the tray icon")}</small>
+            <small>{t("Clicks go through to what is underneath. Unlock here, from the tray icon, or with its hotkey in Keyboard shortcuts")}</small>
           </span>
           <input type="checkbox" role="switch" checked={floating.locked} onchange={(e) => float({ locked: e.currentTarget.checked })} />
         </label>

@@ -107,7 +107,8 @@ export type HotkeyAction =
   | "previous"
   | "volume_up"
   | "volume_down"
-  | "mini_player";
+  | "mini_player"
+  | "desktop_lyrics";
 
 /** Each action's keys, such as `CmdOrCtrl+Alt+KeyP`, or "" for none. */
 export type Hotkeys = Record<HotkeyAction, string>;
@@ -119,6 +120,7 @@ export const defaultHotkeys: Hotkeys = {
   volume_up: "CmdOrCtrl+Alt+Equal",
   volume_down: "CmdOrCtrl+Alt+Minus",
   mini_player: "CmdOrCtrl+Alt+KeyM",
+  desktop_lyrics: "CmdOrCtrl+Alt+KeyL",
 };
 
 /** The personality of the interface; the theme is only its brightness. */
