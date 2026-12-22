@@ -224,7 +224,8 @@ fn look_up(app: &AppHandle, track: &Track) -> (Option<Lyrics>, bool) {
     let artist = clean_artist(&track.artist);
     let mut reached = false;
     let service = app.state::<LyricsService>();
-    // Plain words are kept in case nothing has timings.
+    // Plain words are kept in case nothing has timings. So is "this is instrumental": people
+    // mark songs so by mistake, and another source may have the words.
     let mut plain = None;
     match service.lrclib.find(&Query {
         title: &title,
@@ -232,7 +233,7 @@ fn look_up(app: &AppHandle, track: &Track) -> (Option<Lyrics>, bool) {
         album: track.album.as_deref(),
         duration_ms: track.duration_ms,
     }) {
-        Ok(Some(lyrics)) if lyrics.is_synced() || lyrics.instrumental => {
+        Ok(Some(lyrics)) if lyrics.is_synced() => {
             return (Some(lyrics), true);
         }
         Ok(found) => {
@@ -243,8 +244,11 @@ fn look_up(app: &AppHandle, track: &Track) -> (Option<Lyrics>, bool) {
     }
     if netease_allowed(app) {
         match service.netease.find(&title, &artist, track.duration_ms) {
-            Ok(Some(lyrics)) => return (Some(lyrics), true),
-            Ok(None) => reached = true,
+            Ok(Some(lyrics)) if lyrics.is_synced() => return (Some(lyrics), true),
+            Ok(found) => {
+                reached = true;
+                plain = plain.or(found);
+            }
             Err(e) => debug!(error = %e, "NetEase lookup failed"),
         }
     }
