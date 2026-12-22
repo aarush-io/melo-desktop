@@ -25,6 +25,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     label: "Accent",
     words: "colour color tint highlight cover album art dynamic system windows custom picker hex eyedropper",
   },
+  { group: "appearance", label: "Mini-player style", words: "mini player small window compact bar card record vinyl lyrics always on top" },
   { group: "appearance", label: "Lyric colours", words: "lyrics color colour karaoke sung text background picker" },
   { group: "appearance", label: "Monochrome", words: "black and white grey gray dot" },
   { group: "appearance", label: "Font", words: "typeface type text serif sans mono letters" },

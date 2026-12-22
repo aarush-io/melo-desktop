@@ -243,6 +243,8 @@ fn main() {
             commands::backup_export,
             commands::save_picture,
             commands::mini_player,
+            commands::mini_style,
+            commands::set_mini_style,
             commands::addons_list,
             commands::addon_add,
             commands::addon_remove,

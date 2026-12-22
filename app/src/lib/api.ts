@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { miniStyleOf, type MiniStyle } from "./mini";
 import {
   defaultSettings,
   emptyPlayerState,
@@ -718,6 +719,16 @@ export async function backupImport(): Promise<Settings | null> {
 /** Opens the mini-player in place of the main window, or with false, goes back. */
 export async function miniPlayer(open: boolean): Promise<void> {
   if (isTauri()) await invoke("mini_player", { open });
+}
+
+/** The mini-player's style, kept apart from the settings: either window may change it. */
+export async function getMiniStyle(): Promise<MiniStyle> {
+  return miniStyleOf(isTauri() ? await invoke<string>("mini_style") : null);
+}
+
+/** Changes the mini-player's style, and its window's size when it is open. */
+export async function setMiniStyle(style: MiniStyle): Promise<void> {
+  if (isTauri()) await invoke("set_mini_style", { style });
 }
 
 /** Hotkeys that could not be taken, with the reason. */
