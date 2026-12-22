@@ -1463,6 +1463,43 @@ pub async fn backup_export(app: AppHandle) -> CommandResult<Option<String>> {
     Ok(Some(path.display().to_string()))
 }
 
+/// Asks where to save a picture made in the window (a lyric card), a PNG in the request's body,
+/// and saves it. The suggested name comes percent-encoded in `x-name`. False when cancelled.
+#[tauri::command]
+pub async fn save_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> CommandResult<bool> {
+    use tauri_plugin_dialog::DialogExt;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(CommandError::Message("no picture was sent".into()));
+    };
+    if !bytes.starts_with(b"\x89PNG") {
+        return Err(CommandError::Message("that is not a PNG picture".into()));
+    }
+    let bytes = bytes.clone();
+    let name = request
+        .headers()
+        .get("x-name")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| tauri::Url::parse(&format!("https://melo.invalid/?n={v}")).ok())
+        .and_then(|u| u.query_pairs().next().map(|(_, n)| n.into_owned()))
+        .unwrap_or_else(|| "melo-lyrics.png".into());
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Save the picture")
+            .set_file_name(name)
+            .add_filter("PNG picture", &["png"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|_| CommandError::Stopped)?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(false);
+    };
+    std::fs::write(&path, bytes)
+        .map_err(|e| CommandError::Message(format!("could not write the file: {e}")))?;
+    Ok(true)
+}
+
 /// Asks for a backup from either app and restores it. Returns the settings now in use, or
 /// `None` if the user cancelled.
 #[tauri::command]

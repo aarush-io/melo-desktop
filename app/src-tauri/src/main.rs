@@ -241,6 +241,7 @@ fn main() {
             packs::packs_remove,
             packs::store_fetch,
             commands::backup_export,
+            commands::save_picture,
             commands::mini_player,
             commands::addons_list,
             commands::addon_add,
