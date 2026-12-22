@@ -35,6 +35,6 @@ export function desktopShades(colour: string, cover: string | null): DesktopShad
   const sung = parseHex(colour) ?? automaticColour(cover);
   const edge = textOn(sung);
   // A quieter shade of the same colour, still clear of the outline.
-  const soon = readableOn(over(sung, 0.62, edge), [edge], LARGE);
+  const soon = readableOn(over(sung, 0.72, edge), [edge], LARGE);
   return { sung: toHex(sung), soon: toHex(soon), edge: toHex(edge) };
 }

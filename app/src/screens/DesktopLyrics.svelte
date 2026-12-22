@@ -10,6 +10,7 @@
   import { changeDesktopLyrics, desktopLyricsMoved, getDesktopLyrics, getSettings, onDesktopLyrics } from "../lib/api";
   import { currentLine } from "../lib/current-line.svelte";
   import { DESKTOP_LYRICS, desktopShades, type DesktopLyrics } from "../lib/desktop-lyrics";
+  import { dragWindow } from "../lib/drag-window";
   import { applyFont } from "../lib/fonts";
   import { setLanguage, t } from "../lib/i18n.svelte";
   import { isRtl } from "../lib/lyrics-shape";
@@ -81,8 +82,7 @@
   }
 
   function onpointerdown(e: PointerEvent) {
-    if (e.button !== 0 || look.locked || !isTauri() || (e.target as Element).closest("button")) return;
-    void getCurrentWindow().startDragging();
+    if (!look.locked && !(e.target as Element).closest("button")) dragWindow(e);
   }
 
   /** Long lines are set smaller, so they fit in two rows. */
