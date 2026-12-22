@@ -4,7 +4,7 @@
   // are dragged, and are saved when let go.
   import ColourPicker from "./ColourPicker.svelte";
   import { MELO_SWATCHES, remember } from "../lib/accent";
-  import { toHex, type Rgb } from "../lib/colour";
+  import { contrast, toHex, type Rgb } from "../lib/colour";
   import { t } from "../lib/i18n.svelte";
   import { LARGE, over, readableGround, readableOn, TEXT } from "../lib/lyric-colours";
   import { stageColours } from "../lib/lyric-vars.svelte";
@@ -50,6 +50,10 @@
     return () => (stale = true);
   });
   const view = $derived(stageColours(cover, coverColours, settings.backdrop, picks));
+  /** The part of the song view where words are hardest to read, for the picker's readout. */
+  const hardest = $derived(
+    view.grounds.reduce((a, b) => (contrast(view.fg, b) < contrast(view.fg, a) ? b : a)),
+  );
   // What a part is when nothing is picked for it.
   const auto = $derived(stageColours(cover, coverColours, settings.backdrop, { ...picks, sung: "" }).auto);
 
@@ -60,7 +64,7 @@
   /** The colour as it will be drawn, moved until it reads. */
   function used(part: Part, rgb: Rgb): string {
     if (part === "background") return toHex(readableGround(rgb, view.fg));
-    return toHex(readableOn(rgb, [view.ground], part === "past" ? LARGE : TEXT));
+    return toHex(readableOn(rgb, view.grounds, part === "past" ? LARGE : TEXT));
   }
 
   function open(part: Part) {
@@ -116,7 +120,7 @@
   {#key part}
     <ColourPicker
       value={settings.lyrics_colours[part] || (part === "background" ? auto.background : auto[part])}
-      against={part === "background" ? over(view.fg, 0.55, view.ground) : view.ground}
+      against={part === "background" ? over(view.fg, 0.55, view.ground) : hardest}
       swatches={[
         { label: t("From this cover"), colours: coverColours },
         { label: t("Melo"), colours: MELO_SWATCHES },

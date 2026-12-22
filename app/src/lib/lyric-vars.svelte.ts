@@ -74,7 +74,7 @@ export function stageColours(cover: string | null, colours: string[], backdrop: 
   const auto = tint ? over(tint, percent("--stage-sung-tint"), sungBase) : sungBase;
   const shades = lyricShades(picked(picks), auto, grounds, LARGE);
   const vars = toVars(shades) + (ground ? `--stage-bg: ${toHex(ground)}; --stage-tint-mix: 0%;` : "");
-  return { vars, shades, ground: grounds[0]!, fg, auto: { ...automatic(text, grounds[0]!), sung: toHex(shades.sung) } };
+  return { vars, shades, ground: grounds[0]!, grounds, fg, auto: { ...automatic(text, grounds[0]!), sung: toHex(shades.sung) } };
 }
 
 /** What each colour is when nothing is picked, to start a picker from. */
