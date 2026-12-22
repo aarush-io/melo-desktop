@@ -129,7 +129,7 @@ function push(out: Syllable[]): Syllable {
 
 function dropVowels(s: Syllable[]) {
   const last = s.at(-1);
-  if (last?.bare && s.length > 1 && !last.nasal) {
+  if (last?.bare && s.length > 1 && !last.nasal && !last.tail.startsWith("h")) {
     // "satya", "chandra": a cluster ending like this keeps its vowel; "zikr", "umr" do not.
     if (!/([^,]+,[yv]|[td]h?,r)$/.test(last.c.join(","))) last.v = "";
   }

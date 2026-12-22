@@ -15,7 +15,7 @@ const words = {
   ज़िंदगी: "zindagi", तुझे: "tujhe", मैं: "main", भूल: "bhool", जाऊँ: "jaaoon", लड़की: "ladki", मोहब्बत: "mohabbat",
   धड़कन: "dhadkan", समझना: "samajhna", मतलब: "matlab", नहीं: "nahin", में: "mein", प्यार: "pyaar", दर्द: "dard",
   सत्य: "satya", क्या: "kya", हुआ: "hua", गई: "gai", है: "hai", न: "na", ज्ञान: "gyaan", अच्छा: "achha", करता: "karta",
-  फ़िर: "fir", ख़्वाब: "khvaab", "तेरा मेरा।": "tera mera.", सपने: "sapne", आसमान: "aasmaan", दिल: "dil", हूँ: "hoon", चन्द्र: "chandra", फ़िक्र: "fikr",
+  फ़िर: "fir", ख़्वाब: "khvaab", "तेरा मेरा।": "tera mera.", सपने: "sapne", आसमान: "aasmaan", दिल: "dil", हूँ: "hoon", नमः: "namah", चन्द्र: "chandra", फ़िक्र: "fikr",
   // Punjabi, Gujarati, Bengali, Tamil, Telugu
   ਪਿਆਰ: "piyaar", ਹੀਰੀਏ: "heeriye", ਰਹੀਆਂ: "rahiyaan", ਆ: "aa", चाहिए: "chaahiye", ਦਿੱਲੀ: "dilli", પ્રેમ: "prem", আমি: "aami", தமிழ்: "thamizh", ప్రేమ: "prema",
   // Korean
