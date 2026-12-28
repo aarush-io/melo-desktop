@@ -530,8 +530,18 @@ export async function youtubePlay(
   songs: YouTubeSong[],
   action: YouTubeAction,
   start = 0,
-): Promise<void> {
-  if (isTauri()) await invoke("youtube_play", { songs, start, action });
+): Promise<number | null> {
+  return isTauri() ? invoke<number | null>("youtube_play", { songs, start, action }) : null;
+}
+
+/** Adds more of a list to the queue `youtubePlay` gave. False when that queue is gone. */
+export async function youtubePlayRest(filling: number, songs: YouTubeSong[]): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("youtube_play_rest", { filling, songs }) : false;
+}
+
+/** The rest of a playlist that is playing couldn't be loaded. */
+export function onYouTubeRestFailed(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("youtube://rest-failed", () => handler()) : noop();
 }
 
 /** Plays or queues a whole album or playlist. */
@@ -636,11 +646,13 @@ export async function spotifyPlaylists(): Promise<SpotifyPlaylist[]> {
   return isTauri() ? invoke<SpotifyPlaylist[]>("spotify_playlists") : [];
 }
 
+/** Part of a Spotify playlist, from its song number `from` on. */
 export async function spotifyPlaylist(
   uri: string,
+  from = 0,
 ): Promise<SpotifyPlaylistPage> {
   if (!isTauri()) throw new Error("Spotify needs the Melo app");
-  return invoke<SpotifyPlaylistPage>("spotify_playlist", { uri });
+  return invoke<SpotifyPlaylistPage>("spotify_playlist", { uri, from });
 }
 
 export async function spotifySearch(query: string): Promise<SpotifySearch> {
@@ -654,8 +666,12 @@ export async function spotifyPlay(
   songs: SpotifySong[],
   action: YouTubeAction,
   start = 0,
-): Promise<void> {
-  if (isTauri()) await invoke("spotify_play", { songs, start, action });
+): Promise<number | null> {
+  return isTauri() ? invoke<number | null>("spotify_play", { songs, start, action }) : null;
+}
+
+export async function spotifyPlayRest(filling: number, songs: SpotifySong[]): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("spotify_play_rest", { filling, songs }) : false;
 }
 
 // Melo Together. Outside Tauri there is no room.

@@ -18,6 +18,7 @@
   import DeletePlaylist from "./components/youtube/DeletePlaylist.svelte";
   import { playlists } from "./lib/playlists.svelte";
   import { likeable, likes } from "./lib/likes.svelte";
+  import { findHere } from "./lib/song-list.svelte";
   import { notes } from "./lib/notes.svelte";
   import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
@@ -393,6 +394,11 @@
     // Ctrl+F (Cmd+F on macOS) searches from anywhere.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f") {
       e.preventDefault();
+      // With Shift, in the list that is open.
+      if (e.shiftKey) {
+        if (!stage) findHere();
+        return;
+      }
       stage = false;
       openSearch();
       return;

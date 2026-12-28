@@ -349,6 +349,12 @@
     font-size: var(--text-sm);
   }
 
+  .row.now .artist,
+  .row.now .album,
+  .row.now .time {
+    color: var(--text-secondary);
+  }
+
   .album {
     flex: 1.4;
     min-width: 0;

@@ -357,6 +357,9 @@ fn pages(yt: &YouTube, query: &str) -> Result<(), String> {
             return Err("the next part of the playlist was empty".into());
         }
     }
+    yt.check_account_calls()
+        .map_err(|e| format!("likes and playlists: {e}"))?;
+    println!("likes and playlists: their calls still answer");
     // A radio never ends, so more than its first part means the queue's next parts load.
     let song = found
         .iter()

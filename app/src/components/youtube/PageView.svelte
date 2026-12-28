@@ -3,14 +3,18 @@
   import Icon from "../Icon.svelte";
   import Cover from "../Cover.svelte";
   import Shelf from "./Shelf.svelte";
-  import { youtubeMore } from "../../lib/api";
-  import { youtube } from "../../lib/youtube.svelte";
+  import ListBar from "../ListBar.svelte";
+  import { untrack } from "svelte";
+  import { youtubeMore, youtubePlayRest } from "../../lib/api";
+  import { plainSong, youtube } from "../../lib/youtube.svelte";
+  import { SongList, type Part } from "../../lib/song-list.svelte";
+  import { searchFor } from "../../lib/search.svelte";
   import { likes } from "../../lib/likes.svelte";
   import { playlistOf, playlists } from "../../lib/playlists.svelte";
   import { menu, type MenuEntry } from "../../lib/menu.svelte";
   import { pinEntry, youtubePin } from "../../lib/pins.svelte";
   import { downloads, youtubeId } from "../../lib/downloads.svelte";
-  import type { YouTubeBrowse, YouTubeCard, YouTubePage, YouTubeShelf } from "../../lib/types";
+  import type { YouTubeBrowse, YouTubeCard, YouTubeItem, YouTubePage, YouTubeShelf, YouTubeSong } from "../../lib/types";
 
   let {
     page,
@@ -30,6 +34,44 @@
   } = $props();
 
   let extra = $state<YouTubeShelf[]>([]);
+  /** A playlist's songs, to find in, sort and play. They are the page's first shelf. */
+  let list = $state.raw<SongList<YouTubeItem> | null>(null);
+
+  function playlistList(): SongList<YouTubeItem> | null {
+    const shelf = page.shelves[0];
+    if (page.kind !== "playlist" || !page.header || !browse || shelf?.style !== "list") return null;
+    if (!shelf.items.length || !shelf.items.every((i) => i.type === "song")) return null;
+    const next = (token: string | null): Part<YouTubeItem>["next"] =>
+      token === null
+        ? null
+        : async () => {
+            const more = await youtubeMore("browse", token);
+            const items = [...more.items, ...more.shelves.flatMap((s) => s.items)].filter((i) => i.type === "song");
+            // An empty part ends the list, whatever it says comes after.
+            return { items, next: items.length > 0 ? next(more.continuation) : null };
+          };
+    const songs = (items: YouTubeItem[]): YouTubeSong[] => items.flatMap((i) => (i.type === "song" ? [plainSong(i)] : []));
+    const removable = liked;
+    return new SongList<YouTubeItem>({
+      id: `youtube:${browse.browse_id}`,
+      first: { items: shelf.items, next: next(shelf.continuation) },
+      total: saidCount(page.header.second_subtitle),
+      fields: (i) =>
+        i.type === "song"
+          ? { title: i.title, artist: i.artist, album: i.album, ms: i.duration_ms }
+          : { title: i.title, artist: "", album: null, ms: null },
+      hidden: (i) =>
+        i.type === "song" && (playlists.isGone(i.set_video_id) || (removable && !likes.of(i.video_id, true))),
+      play: (items, start, add) => youtube.play(songs(items), add ? "enqueue" : "play", start),
+      rest: (queue, items) => youtubePlayRest(queue, songs(items)),
+    });
+  }
+
+  /** The number in "1,284 songs • 70 hours". */
+  function saidCount(said: string | null): number | null {
+    const count = said?.match(/([\d.,]+) (?:songs?|tracks?)\b/);
+    return count ? Number(count[1]!.replace(/\D/g, "")) : null;
+  }
   let token = $state<string | null>(null);
   let loading = $state(false);
   let error = $state<string | null>(null);
@@ -38,8 +80,14 @@
   $effect.pre(() => {
     void page;
     extra = [];
+    // Not read back from `list`: that would run this again for its own change.
+    const mine = untrack(playlistList);
+    list = mine;
+    // A playlist's list loads the rest of its songs by itself; what the page goes on with is
+    // YouTube Music's suggestions below them.
     token = page.continuation;
     error = null;
+    return () => mine?.close();
   });
 
   const shelves = $derived([...page.shelves, ...extra]);
@@ -54,7 +102,9 @@
   const pageSongs = $derived(
     page.kind === "artist"
       ? []
-      : shelves.flatMap((s) => s.items.flatMap((i) => (i.type === "song" && !playlists.isGone(i.set_video_id) && !(liked && !likes.of(i.video_id, true)) ? [i] : []))),
+      : [...(list ? list.items : []), ...(list ? [] : shelves.flatMap((s) => s.items))].flatMap((i) =>
+          i.type === "song" && !playlists.isGone(i.set_video_id) && !(liked && !likes.of(i.video_id, true)) ? [i] : [],
+        ),
   );
   // How many of them are saved, or still saving.
   const pageSaves = $derived(pageSongs.map((song) => downloads.of(youtubeId(song.video_id))));
@@ -69,12 +119,18 @@
   /** The line with the number of songs, less those just taken out. */
   const size = $derived.by(() => {
     const said = header?.second_subtitle ?? null;
-    const out = shelves.flatMap((s) => s.items).filter((i) => i.type === "song" && playlists.isGone(i.set_video_id)).length;
-    const count = said?.match(/([\d.,]+) (?:songs?|tracks?)\b/);
-    if (!said || !out || !count) return said;
-    const left = Math.max(0, Number(count[1]!.replace(/\D/g, "")) - out);
-    return left === 1 ? t("1 song") : t("{count} songs", { count: left });
+    const out = (list?.items ?? []).filter((i) => i.type === "song" && playlists.isGone(i.set_video_id)).length;
+    const count = saidCount(said);
+    if (!said || !out || count === null) return said;
+    const left = Math.max(0, count - out);
+    return left === 1 ? t("1 song") : t("{count} songs", { count: left.toLocaleString() });
   });
+
+  async function download() {
+    // All of the playlist, not only what has loaded so far.
+    if (list && !list.done) await list.all();
+    void downloads.youtube(pageSongs);
+  }
 
   let name = $state("");
   function startRename(box: HTMLInputElement) {
@@ -115,7 +171,7 @@
   }
 
   async function more() {
-    if (!token || loading) return;
+    if (!token || loading || (list && !list.done)) return;
     loading = true;
     error = null;
     try {
@@ -239,7 +295,7 @@
             >
           {/if}
           {#if pageSongs.length > 0}
-            {#if savedCount === pageSongs.length}
+            {#if savedCount === pageSongs.length && (!list || list.done)}
               <button class="secondary" disabled><Icon name="check" size={18} /> {t("Downloaded")}</button>
             {:else if savingCount > 0}
               <button class="secondary" disabled
@@ -247,7 +303,7 @@
                 {t("Downloading {done} of {count}", { done: savedCount, count: pageSongs.length })}</button
               >
             {:else}
-              <button class="secondary" onclick={() => downloads.youtube(pageSongs)}
+              <button class="secondary" onclick={download}
                 ><Icon name="download" size={18} /> {t("Download")}</button
               >
             {/if}
@@ -276,7 +332,9 @@
   {/if}
 
   {#each shelves as shelf, i (i)}
+    {#if list && i === 0}<ListBar {list} onsearch={(q) => searchFor(q)} />{/if}
     <Shelf
+      list={i === 0 ? list : null}
       {shelf}
       {liked}
       {own}
@@ -290,7 +348,7 @@
   {/if}
 
   {#if error}<p class="error-box" role="alert">{error}</p>{/if}
-  {#if token}
+  {#if token && (!list || list.done)}
     <div class="end" bind:this={sentinel}>
       {#if loading}<span class="spinner" aria-label={t("Loading")}></span>{/if}
     </div>

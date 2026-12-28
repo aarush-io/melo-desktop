@@ -1,11 +1,13 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Cover from "../components/Cover.svelte";
   import { albumPin, pinEntry, pinStore } from "../lib/pins.svelte";
   import MediaTile from "../components/MediaTile.svelte";
   import Icon from "../components/Icon.svelte";
   import TrackList from "../components/TrackList.svelte";
+  import ListBar from "../components/ListBar.svelte";
+  import { SongList } from "../lib/song-list.svelte";
   import YouTubeLibrary, { libraryParts } from "../components/youtube/YouTubeLibrary.svelte";
   import { youtube } from "../lib/youtube.svelte";
   import { likes } from "../lib/likes.svelte";
@@ -42,8 +44,28 @@
 
   let tab = $state<Tab>("albums");
   let albums = $state<Album[]>([]);
-  let songs = $state<Track[]>([]);
+  let songs = $state.raw<Track[]>([]);
   let folders = $state<Folder[]>([]);
+  const listOf = (items: Track[]) =>
+    new SongList<Track>({
+      id: "local:songs",
+      first: { items, next: null },
+      fields: (s) => ({ title: s.title, artist: s.artist, album: s.album, ms: s.duration_ms }),
+      play: async (tracks, start) => {
+        play(player.playTracks(tracks.map((s) => s.id), start));
+        return null;
+      },
+    });
+  let songList = $state.raw(listOf([]));
+  $effect.pre(() => {
+    const items = songs;
+    songList = untrack(() => {
+      const next = listOf(items);
+      // A song added to the folder doesn't clear what is being looked for.
+      next.query = songList.query;
+      return next;
+    });
+  });
   let open = $state<{ album: Album; tracks: Track[] } | null>(null);
   let scan = $state<ScanProgress | null>(null);
   let error = $state<string | null>(null);
@@ -269,16 +291,8 @@
         {/each}
       </div>
     {:else if tab === "songs"}
-      <TrackList
-        tracks={songs}
-        onplay={(i) =>
-          play(
-            player.playTracks(
-              songs.map((t) => t.id),
-              i,
-            ),
-          )}
-      />
+      {#if songs.length > 1}<ListBar list={songList} label={t("Find in your songs")} />{/if}
+      <TrackList tracks={songList.shown} onplay={(i) => songList.playFrom(i)} />
     {:else}
       <div class="folders">
         {#each folders as folder (folder.id)}

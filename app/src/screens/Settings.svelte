@@ -323,6 +323,7 @@
   const inAppKeys: { keys: string; does: string }[] = [
     { keys: "Space", does: "Play or pause" },
     { keys: "/ or {ctrl} + F", does: "Search" },
+    { keys: "{ctrl} + Shift + F", does: "Find in the list that is open" },
     { keys: "L", does: "Show or hide the lyrics" },
     { keys: "Q", does: "Show or hide the queue" },
     { keys: "F", does: "Like the song playing, or take the like away" },

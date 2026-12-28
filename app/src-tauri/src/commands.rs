@@ -928,14 +928,21 @@ pub enum YouTubeAction {
     Enqueue,
 }
 
-fn hand_to_player(app: &AppHandle, tracks: Vec<Track>, start: usize, action: YouTubeAction) {
+/// Gives which filling of the queue the songs are in, so that more of the same list can follow
+/// (see [`add_rest`]); `None` when they went to a room's queue.
+fn hand_to_player(
+    app: &AppHandle,
+    tracks: Vec<Track>,
+    start: usize,
+    action: YouTubeAction,
+) -> Option<u64> {
     if tracks.is_empty() {
-        return;
+        return None;
     }
     // A listener's songs go to the room's queue; the host's player takes them from there.
     let play_next = action != YouTubeAction::Enqueue;
     if crate::together::queue_from_listener(app, &tracks, play_next) {
-        return;
+        return None;
     }
     let player = &app.state::<Playback>().player;
     let count = tracks.len();
@@ -945,6 +952,7 @@ fn hand_to_player(app: &AppHandle, tracks: Vec<Track>, start: usize, action: You
         YouTubeAction::Enqueue => player.enqueue(tracks),
     }
     info!(count, ?action, "YouTube songs handed to the player");
+    Some(player.filling())
 }
 
 /// Plays or queues YouTube songs. Each is fetched just before its turn, so this returns at
@@ -955,21 +963,45 @@ pub fn youtube_play(
     songs: Vec<YouTubeSong>,
     start: Option<usize>,
     action: YouTubeAction,
-) -> CommandResult<()> {
+) -> CommandResult<Option<u64>> {
     let tracks = songs
         .iter()
         .filter(|s| melo_youtube::is_video_id(&s.video_id))
         .map(crate::youtube::queued_track)
         .collect();
-    hand_to_player(&app, tracks, start.unwrap_or(0), action);
-    Ok(())
+    Ok(hand_to_player(&app, tracks, start.unwrap_or(0), action))
 }
 
-/// Most songs taken from one playlist or radio.
-const PLAYLIST_LIMIT: usize = 500;
+/// Adds more of a list whose first songs are in the queue. False when that queue is gone.
+#[tauri::command]
+pub fn youtube_play_rest(app: AppHandle, filling: u64, songs: Vec<YouTubeSong>) -> bool {
+    let tracks = songs
+        .iter()
+        .filter(|s| melo_youtube::is_video_id(&s.video_id))
+        .map(crate::youtube::queued_track)
+        .collect();
+    app.state::<Playback>().player.add_rest(filling, tracks)
+}
+
+/// The same for Spotify songs.
+#[tauri::command]
+pub fn spotify_play_rest(app: AppHandle, filling: u64, songs: Vec<SpotifySong>) -> bool {
+    let tracks = songs
+        .iter()
+        .filter(|s| s.uri.starts_with("spotify:track:"))
+        .map(crate::spotify::queued_track)
+        .collect();
+    app.state::<Playback>().player.add_rest(filling, tracks)
+}
+
+/// How many songs of a long playlist are added to the queue at a time, once it is playing.
+const REST: usize = 1000;
+/// Most songs a listener sends to a room's queue at once.
+const ROOM_SONGS: usize = 500;
 
 /// Plays or queues a whole album or playlist by its playlist id, as a play button gives it.
-/// `shuffle` starts from a random song with shuffle on.
+/// Its first part goes to the player at once, and the rest joins as it arrives. `shuffle`
+/// starts from a random song with shuffle on.
 #[tauri::command]
 pub async fn youtube_play_playlist(
     app: AppHandle,
@@ -977,21 +1009,80 @@ pub async fn youtube_play_playlist(
     action: YouTubeAction,
     shuffle: Option<bool>,
 ) -> CommandResult<()> {
-    let handle = app.clone();
-    let mut songs = youtube(app, "playlist", move |s| {
-        s.yt.playlist_songs(&playlist_id, PLAYLIST_LIMIT)
-    })
-    .await?;
-    handle.state::<AccountChanges>().without_removed(&mut songs);
-    let tracks: Vec<Track> = songs.iter().map(crate::youtube::queued_track).collect();
-    let mut start = 0;
-    if shuffle == Some(true) && action == YouTubeAction::Play && !tracks.is_empty() {
-        let player = &handle.state::<Playback>().player;
-        player.set_shuffle(true);
-        start = random_index(tracks.len());
+    let (started, first) = tauri::async_runtime::channel(1);
+    let mut first = first;
+    tauri::async_runtime::spawn_blocking(move || {
+        play_parts(&app, &playlist_id, action, shuffle == Some(true), &started);
+    });
+    first.recv().await.unwrap_or(Err(CommandError::Stopped))
+}
+
+fn play_parts(
+    app: &AppHandle,
+    playlist_id: &str,
+    action: YouTubeAction,
+    shuffle: bool,
+    started: &tauri::async_runtime::Sender<CommandResult<()>>,
+) {
+    // Songs that go in the middle of the queue or to a room have to be together first.
+    let whole = action == YouTubeAction::PlayNext || crate::together::following(app);
+    let mut waiting: Vec<Track> = Vec::new();
+    let mut filling = None;
+    let mut handed = false;
+    let start = |tracks: Vec<Track>| {
+        let mut at = 0;
+        if shuffle && action == YouTubeAction::Play && !tracks.is_empty() {
+            app.state::<Playback>().player.set_shuffle(true);
+            at = random_index(tracks.len());
+        }
+        let filling = hand_to_player(app, tracks, at, action);
+        let _ = started.blocking_send(Ok(()));
+        filling
+    };
+    let yt = app.state::<YouTubeService>().yt.clone();
+    let result = yt.playlist_parts(playlist_id, &mut |mut songs| {
+        app.state::<AccountChanges>().without_removed(&mut songs);
+        waiting.extend(songs.iter().map(crate::youtube::queued_track));
+        if whole {
+            return waiting.len() < ROOM_SONGS || action == YouTubeAction::PlayNext;
+        }
+        if !handed {
+            if waiting.is_empty() {
+                return true;
+            }
+            handed = true;
+            filling = start(std::mem::take(&mut waiting));
+            return filling.is_some();
+        }
+        if waiting.len() < REST {
+            return true;
+        }
+        filling.is_some_and(|f| {
+            app.state::<Playback>()
+                .player
+                .add_rest(f, std::mem::take(&mut waiting))
+        })
+    });
+    // What arrived before a failure still counts.
+    if !handed {
+        match result {
+            Err(e) if waiting.is_empty() => {
+                warn!(error = %e, "YouTube Music playlist failed");
+                let _ = started.blocking_send(Err(CommandError::Message(e.to_string())));
+            }
+            _ => {
+                start(waiting);
+            }
+        }
+        return;
     }
-    hand_to_player(&handle, tracks, start, action);
-    Ok(())
+    let there = filling.is_some_and(|f| app.state::<Playback>().player.add_rest(f, waiting));
+    if let Err(e) = result {
+        warn!(error = %e, "the rest of a YouTube Music playlist failed");
+        if there {
+            let _ = app.emit("youtube://rest-failed", ());
+        }
+    }
 }
 
 /// Plays a song known only by its video id, as a `melo://play` link gives it, followed by
@@ -1228,15 +1319,26 @@ pub async fn spotify_playlists(app: AppHandle) -> CommandResult<Vec<SpotifyPlayl
 /// A playlist and its songs.
 #[derive(Debug, Clone, Serialize)]
 pub struct SpotifyPlaylistPage {
-    pub playlist: SpotifyPlaylist,
+    /// With the first part only.
+    pub playlist: Option<SpotifyPlaylist>,
     pub songs: Vec<SpotifySong>,
+    /// The number of the song the next part starts from, when there is one.
+    pub next: Option<usize>,
 }
 
 #[tauri::command]
-pub async fn spotify_playlist(app: AppHandle, uri: String) -> CommandResult<SpotifyPlaylistPage> {
+pub async fn spotify_playlist(
+    app: AppHandle,
+    uri: String,
+    from: Option<usize>,
+) -> CommandResult<SpotifyPlaylistPage> {
     spotify(app, "playlist", move |s| {
-        let (playlist, songs) = s.session.playlist(&uri, PLAYLIST_LIMIT)?;
-        Ok(SpotifyPlaylistPage { playlist, songs })
+        let (playlist, songs, next) = s.session.playlist_part(&uri, from.unwrap_or(0))?;
+        Ok(SpotifyPlaylistPage {
+            playlist,
+            songs,
+            next,
+        })
     })
     .await
 }
@@ -1254,14 +1356,13 @@ pub fn spotify_play(
     songs: Vec<SpotifySong>,
     start: Option<usize>,
     action: YouTubeAction,
-) -> CommandResult<()> {
+) -> CommandResult<Option<u64>> {
     let tracks = songs
         .iter()
         .filter(|s| s.uri.starts_with("spotify:track:"))
         .map(crate::spotify::queued_track)
         .collect();
-    hand_to_player(&app, tracks, start.unwrap_or(0), action);
-    Ok(())
+    Ok(hand_to_player(&app, tracks, start.unwrap_or(0), action))
 }
 
 /// Whether a file from the library may go to the player: not while following a room's host,

@@ -13,7 +13,8 @@ import { emptyPlayerState, type PlayerState, type QueueView, type SimilarView } 
 
 class PlayerStore {
   state = $state<PlayerState>({ ...emptyPlayerState });
-  queue = $state<QueueView>({ tracks: [], own: 0, index: null });
+  /** Replaced whole when it changes; it can hold thousands of songs. */
+  queue = $state.raw<QueueView>({ tracks: [], own: 0, index: null });
   similar = $state<SimilarView>({ status: "waiting", like: null });
   /** Set while the user drags the seek bar, so position updates don't fight them. */
   seeking = $state(false);

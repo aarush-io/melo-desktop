@@ -7,6 +7,7 @@
   import Cover from "./Cover.svelte";
   import { songFallback } from "../lib/cover-fallback";
   import Icon from "./Icon.svelte";
+  import SongRows from "./SongRows.svelte";
 
   let {
     tracks,
@@ -26,8 +27,8 @@
   const nowId = $derived(playerStore.state.track?.id ?? null);
 </script>
 
-<div class="list">
-  {#each tracks as track, i (track.id)}
+<SongRows items={tracks}>
+  {#snippet row(track, i)}
     <div class="row" class:now={track.id === nowId}>
       <button class="main" onclick={() => onplay(i)} title={t("Play")}>
         {#if numbered}
@@ -55,8 +56,8 @@
         >
       </span>
     </div>
-  {/each}
-</div>
+  {/snippet}
+</SongRows>
 
 <style>
   .row {
@@ -128,6 +129,12 @@
   .time {
     color: var(--text-muted);
     font-size: var(--text-sm);
+  }
+
+  .row.now .artist,
+  .row.now .album,
+  .row.now .time {
+    color: var(--text-secondary);
   }
 
   .album {

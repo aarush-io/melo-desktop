@@ -14,6 +14,10 @@
 - **Playlists**: add a song to one of your YouTube Music playlists from its right-click menu,
   the player bar, the song view or the queue, or make a new playlist for it. Your own playlists
   can be renamed and deleted, and songs taken out of them, with a few seconds to undo that.
+- **Big playlists**: Play and Shuffle now take in the whole playlist, up to 10,000 songs, and
+  start at once while the rest loads. Find a song in a playlist (Ctrl+Shift+F), sort by title,
+  artist, album or length, and play just what you found. Lists of thousands scroll smoothly.
+  A song that is in a playlist twice plays twice.
 - **No internet**: a song that can't be fetched stays paused at its place, instead of Melo
   skipping through the whole queue.
 - **Files that are gone** are skipped, and the queue says which.

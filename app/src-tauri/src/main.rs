@@ -304,6 +304,8 @@ fn main() {
             commands::playlist_remove,
             commands::youtube_play,
             commands::youtube_play_playlist,
+            commands::youtube_play_rest,
+            commands::spotify_play_rest,
             commands::youtube_radio,
             commands::youtube_session,
             commands::youtube_sign_in,

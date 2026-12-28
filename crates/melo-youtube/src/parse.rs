@@ -1063,7 +1063,8 @@ fn item_key(item: &YouTubeItem) -> String {
     }
 }
 
-/// The songs in an "up next" list, such as a radio or an album played from its tile.
+/// The songs in an "up next" list, such as a radio or an album played from its tile, with
+/// a song that is there twice given twice.
 pub(crate) fn watch_queue(root: &Value) -> (Vec<YouTubeSong>, Option<String>) {
     let mut panels = Vec::new();
     collect(root, "playlistPanelRenderer", &mut panels);
@@ -1071,7 +1072,6 @@ pub(crate) fn watch_queue(root: &Value) -> (Vec<YouTubeSong>, Option<String>) {
     let Some(panel) = panels.first() else {
         return (Vec::new(), None);
     };
-    let mut seen = HashSet::new();
     let songs = panel["contents"]
         .as_array()
         .map(Vec::as_slice)
@@ -1084,7 +1084,6 @@ pub(crate) fn watch_queue(root: &Value) -> (Vec<YouTubeSong>, Option<String>) {
             })
         })
         .filter_map(queue_song)
-        .filter(|s| seen.insert(s.video_id.clone()))
         .collect();
     let next = panel["continuations"][0]
         .as_object()

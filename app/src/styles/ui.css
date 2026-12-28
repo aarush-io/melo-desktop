@@ -398,7 +398,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   opacity: 1;
 }
 

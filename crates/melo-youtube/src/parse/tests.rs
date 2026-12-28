@@ -541,3 +541,19 @@ fn only_a_playlist_with_a_header_to_edit_is_the_accounts_own() {
     ));
     assert!(!tile(serde_json::json!([])));
 }
+
+#[test]
+fn a_song_that_is_in_a_playlist_twice_comes_twice() {
+    let row = |set: &str| {
+        serde_json::json!({ "playlistPanelVideoRenderer": {
+            "videoId": "aaaaaaaaaaa", "title": { "runs": [{ "text": "Twice" }] }, "playlistSetVideoId": set
+        } })
+    };
+    let root =
+        serde_json::json!({ "playlistPanelRenderer": { "contents": [row("S1"), row("S2")] } });
+    let (songs, _) = watch_queue(&root);
+    let sets: Vec<_> = songs.iter().map(|s| s.set_video_id.as_deref()).collect();
+    assert_eq!(sets, [Some("S1"), Some("S2")]);
+    let (once, ()) = crate::once_each((songs, ()));
+    assert_eq!(once.len(), 1);
+}

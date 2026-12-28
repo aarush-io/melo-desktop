@@ -615,8 +615,11 @@ export interface SpotifySearch {
 }
 
 export interface SpotifyPlaylistPage {
-  playlist: SpotifyPlaylist;
+  /** With the first part only. */
+  playlist: SpotifyPlaylist | null;
   songs: SpotifySong[];
+  /** Where the next part starts, when there is one. */
+  next: number | null;
 }
 
 /** The side panels beside the content. */

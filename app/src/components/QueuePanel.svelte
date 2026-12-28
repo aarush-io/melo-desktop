@@ -14,6 +14,7 @@
   import { flip } from "svelte/animate";
   import { slide } from "svelte/transition";
   import { timing } from "../lib/motion";
+  import { RowWindow } from "../lib/rows.svelte";
 
   let {
     similarOn,
@@ -40,6 +41,8 @@
     });
   });
   const missing = $derived(new Set(queue.missing));
+  /** The rows drawn of the listener's own songs, which can be thousands. */
+  const own = new RowWindow(() => queue.own);
   const upNext = $derived(queue.index === null ? 0 : queue.own - queue.index - 1);
 
   // Under the heading: what the similar songs are like, or why there are none.
@@ -110,12 +113,13 @@
     const box = list.getBoundingClientRect();
     if (e.clientY < box.top + 32) list.scrollBy({ top: -12 });
     else if (e.clientY > box.bottom - 32) list.scrollBy({ top: 12 });
-    const rows = [...list.querySelectorAll("li")];
+    const rows = [...list.querySelectorAll<HTMLElement>("li")];
     const before = rows.findIndex((row) => {
       const r = row.getBoundingClientRect();
       return e.clientY < r.top + r.height / 2;
     });
-    const over = before === -1 ? rows.length : before;
+    // Rows out of view aren't drawn, so a row's place is the one it carries.
+    const over = before === -1 ? Number(rows.at(-1)?.dataset.i ?? -1) + 1 : Number(rows[before]!.dataset.i);
     // The listener's own songs stay above the heading. A similar one can cross it.
     const head = heading?.getBoundingClientRect();
     keeping = dragFrom >= queue.own && over === queue.own && !!head && e.clientY < head.top + head.height / 2;
@@ -159,12 +163,16 @@
 </script>
 
 {#snippet rows(tracks: Track[], from: number)}
-  {#each tracks as track, n (keys[from + n])}
-    {@const i = from + n}
+  {@const first = from === 0 ? own.start : 0}
+  {#each from === 0 ? tracks.slice(own.start, own.end) : tracks as track, n (keys[from + first + n])}
+    {@const i = from + first + n}
     {@const added = i >= queue.own}
     <li
-      animate:flip={timing("gentle")}
-      out:slide={timing("snappy")}
+      data-i={i}
+      aria-posinset={i - from + 1}
+      aria-setsize={tracks.length}
+      animate:flip={own.big ? { duration: 0 } : timing("gentle")}
+      out:slide={own.big ? { duration: 0 } : timing("snappy")}
       class:current={i === queue.index}
       class:played={queue.index !== null && i < queue.index}
       class:missing={missing.has(i)}
@@ -223,7 +231,13 @@
     <p class="panel-empty">{t("Play an album or song and it shows up here.")}</p>
   {:else}
     <div class="panel-body" class:sorting={dragFrom !== null} bind:this={list}>
-      <ol aria-label={t("Your queue")}>
+      <ol
+        aria-label={t("Your queue")}
+        tabindex="-1"
+        use:own.attach
+        style:padding-top={own.before}
+        style:padding-bottom={own.after}
+      >
         {@render rows(queue.tracks.slice(0, queue.own), 0)}
       </ol>
       <div class="similar" bind:this={heading}>
@@ -297,17 +311,24 @@
     background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
-  li.played {
+  /* Only the cover dims, so the words stay easy to read. */
+  li.played :global(.cover) {
     opacity: 0.55;
-  }
-
-  /* Only the cover dims, so the reason stays easy to read. */
-  li.missing {
-    opacity: 1;
   }
 
   li.missing :global(.cover) {
     opacity: 0.4;
+  }
+
+  li.current .artist,
+  li.current .time {
+    color: var(--text-secondary);
+  }
+
+  /* A song without an artist takes as much room, as long queues count on equal rows. */
+  .title:empty::before,
+  .artist:empty::before {
+    content: "\200b";
   }
 
   li.missing .artist {

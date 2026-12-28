@@ -47,7 +47,8 @@ impl Session {
             )?;
             found.extend(read_tracks(&Proto::parse(&reply)?));
         }
-        Ok(uris.iter().filter_map(|u| found.remove(u)).collect())
+        // A playlist can hold the same song twice.
+        Ok(uris.iter().filter_map(|u| found.get(u).cloned()).collect())
     }
 
     /// Liked Songs, the most recently liked first.
@@ -189,54 +190,41 @@ impl Session {
         uri::mosaic(songs.iter().filter_map(|s| s.cover.as_deref()))
     }
 
-    /// A playlist's details and its songs, in order, duplicates kept, up to `limit` songs.
-    pub fn playlist(
+    /// Part of a playlist, from its song number `from` on. The playlist's own details come
+    /// with the first part. The last value is where the next part starts, if there is one.
+    pub fn playlist_part(
         &self,
         playlist_uri: &str,
-        limit: usize,
-    ) -> Result<(SpotifyPlaylist, Vec<SpotifySong>)> {
+        from: usize,
+    ) -> Result<(Option<SpotifyPlaylist>, Vec<SpotifySong>, Option<usize>)> {
         let canonical = uri::canonical(playlist_uri)
             .filter(|u| u.starts_with("spotify:playlist:"))
             .ok_or_else(|| Error::Refused("That isn't a Spotify playlist".into()))?;
         let id = uri::id(&canonical).to_string();
-        let mut uris = Vec::new();
-        let mut details = None;
-        loop {
-            let path = format!(
-                "/playlist/v2/playlist/{id}?decorate={PLAYLIST_DECORATE}&from={}&length=100",
-                uris.len()
-            );
-            let reply = Proto::parse(&self.spclient("GET", &path, PROTOBUF, None)?)?;
-            let total = reply.uint(2).unwrap_or(0) as usize;
-            if details.is_none() {
-                details = Some(read_playlist_details(&canonical, &reply, total));
-            }
-            let page: Vec<String> = reply
-                .message(5)
-                .map(|c| c.messages(3).iter().filter_map(|i| i.text(1)).collect())
-                .unwrap_or_default();
-            if page.is_empty() {
-                break;
-            }
-            uris.extend(page);
-            if uris.len() >= total.min(limit) {
-                break;
-            }
-        }
-        uris.truncate(limit);
+        let path = format!(
+            "/playlist/v2/playlist/{id}?decorate={PLAYLIST_DECORATE}&from={from}&length=100"
+        );
+        let reply = Proto::parse(&self.spclient("GET", &path, PROTOBUF, None)?)?;
+        let total = reply.uint(2).unwrap_or(0) as usize;
+        let mut uris: Vec<String> = reply
+            .message(5)
+            .map(|c| c.messages(3).iter().filter_map(|i| i.text(1)).collect())
+            .unwrap_or_default();
+        let to = from + uris.len();
+        let next = (!uris.is_empty() && to < total).then_some(to);
         uris.retain(|u| u.starts_with("spotify:track:"));
         let songs = self.songs(&uris)?;
-        let mut details = details.unwrap_or_else(|| SpotifyPlaylist {
-            uri: canonical,
-            ..SpotifyPlaylist::default()
+        let details = (from == 0).then(|| {
+            let mut details = read_playlist_details(&canonical, &reply, total);
+            if details.cover.is_none() {
+                details.cover = uri::mosaic(songs.iter().filter_map(|s| s.cover.as_deref()));
+            }
+            if let Some(name) = details.owner.as_deref().and_then(|o| self.display_name(o)) {
+                details.owner = Some(name);
+            }
+            details
         });
-        if details.cover.is_none() {
-            details.cover = uri::mosaic(songs.iter().filter_map(|s| s.cover.as_deref()));
-        }
-        if let Some(name) = details.owner.as_deref().and_then(|o| self.display_name(o)) {
-            details.owner = Some(name);
-        }
-        Ok((details, songs))
+        Ok((details, songs, next))
     }
 
     /// Songs and playlists matching `query`.
