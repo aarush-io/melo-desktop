@@ -11,6 +11,9 @@
 - **Like songs**: a heart on every YouTube Music song, saved to your account. It is in the player
   bar, the song view, song rows and right-click menus, and on the F key. Taking a song out of
   Liked songs can be undone, also with Ctrl+Z. If YouTube Music doesn't save it, Melo says so.
+- **Playlists**: add a song to one of your YouTube Music playlists from its right-click menu,
+  the player bar, the song view or the queue, or make a new playlist for it. Your own playlists
+  can be renamed and deleted, and songs taken out of them, with a few seconds to undo that.
 - **No internet**: a song that can't be fetched stays paused at its place, instead of Melo
   skipping through the whole queue.
 - **Files that are gone** are skipped, and the queue says which.

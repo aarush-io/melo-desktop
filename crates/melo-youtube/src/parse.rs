@@ -289,6 +289,7 @@ pub(crate) fn list_item(item: &Value) -> Option<YouTubeItem> {
             explicit: explicit(&item["badges"]),
             browse: b,
             color: None,
+            own: own_playlist(&item["menu"]),
         }));
     }
 
@@ -354,6 +355,7 @@ pub(crate) fn two_row_item(item: &Value) -> Option<YouTubeItem> {
             explicit: explicit(&item["subtitleBadges"]),
             browse: b,
             color: None,
+            own: own_playlist(&item["menu"]),
         }));
     }
 
@@ -390,6 +392,7 @@ fn nav_button(item: &Value) -> Option<YouTubeItem> {
         color: item["solid"]["leftStripeColor"]
             .as_u64()
             .and_then(|c| u32::try_from(c).ok()),
+        own: false,
     }))
 }
 
@@ -460,9 +463,16 @@ pub(crate) fn queue_song(v: &Value) -> Option<YouTubeSong> {
         duration_ms: details.duration_ms,
         thumbnail: thumbnail(&v["thumbnail"]),
         explicit: explicit(&v["badges"]),
-        set_video_id: None,
+        set_video_id: v["playlistSetVideoId"].as_str().map(str::to_string),
         liked: liked_in_menu(&v["menu"]),
     })
+}
+
+/// Whether a playlist's menu offers to edit it, which it does only for the account's own.
+fn own_playlist(menu: &Value) -> bool {
+    let mut editors = Vec::new();
+    collect(menu, "playlistEditorEndpoint", &mut editors);
+    !editors.is_empty()
 }
 
 /// What YouTube Music calls the state of its thumbs-up button. A dislike is not a like.
@@ -720,6 +730,7 @@ fn responsive_header(h: &Value) -> YouTubeHeader {
         play_playlist_id: play_playlist(&h["buttons"]),
         radio_playlist_id: menu_playlist("MIX"),
         shuffle_playlist_id: menu_playlist("MUSIC_SHUFFLE"),
+        own: false,
     }
 }
 
@@ -741,6 +752,7 @@ fn immersive_header(h: &Value) -> YouTubeHeader {
         play_playlist_id: None,
         radio_playlist_id: radio,
         shuffle_playlist_id: shuffle,
+        own: false,
     }
 }
 
@@ -764,7 +776,11 @@ fn header(root: &Value, side: Option<&Value>, main: Option<&Value>) -> Option<Yo
         if let Some(h) = candidate.get("musicEditablePlaylistDetailHeaderRenderer") {
             let inner = &h["header"]["musicResponsiveHeaderRenderer"];
             if inner.is_object() {
-                return Some(responsive_header(inner));
+                // Only the account's own playlists come with a header to edit.
+                return Some(YouTubeHeader {
+                    own: true,
+                    ..responsive_header(inner)
+                });
             }
         }
     }
@@ -800,6 +816,7 @@ fn chips(list: &Value) -> Vec<YouTubeCard> {
                 play_playlist_id: None,
                 explicit: false,
                 color: None,
+                own: false,
             })
         })
         .collect()
@@ -973,6 +990,7 @@ fn top_result(v: &Value) -> Option<YouTubeShelf> {
             explicit: explicit(&v["subtitleBadges"]),
             browse: b,
             color: None,
+            own: false,
         }));
     }
     // A song or video as the top result.

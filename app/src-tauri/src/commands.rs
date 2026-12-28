@@ -4,13 +4,14 @@
 use melo_models::{
     Album, Folder, Lyrics, PlayerState, QueueView, Repeat, Settings, SpotifyPlaylist,
     SpotifySearch, SpotifySession, SpotifySignIn, SpotifySong, Track, UpdateChannel,
-    YouTubeAccount, YouTubeBrowse, YouTubeMore, YouTubePage, YouTubeSearchFilter, YouTubeSession,
-    YouTubeSong,
+    YouTubeAccount, YouTubeBrowse, YouTubeMore, YouTubePage, YouTubePlaylistChoice, YouTubePrivacy,
+    YouTubeSearchFilter, YouTubeSession, YouTubeSong,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tracing::{info, warn};
 
+use crate::account::{AccountChanges, Problem};
 use crate::library::LibraryService;
 use crate::playback::Playback;
 use crate::spotify::SpotifyService;
@@ -800,7 +801,7 @@ pub async fn youtube_more(
 /// `youtube://like`.
 #[tauri::command]
 pub fn youtube_like(app: AppHandle, video_id: String, liked: bool) {
-    app.state::<crate::account::AccountChanges>()
+    app.state::<AccountChanges>()
         .like(&app, melo_youtube::Wish { video_id, liked });
 }
 
@@ -812,6 +813,109 @@ pub async fn youtube_liked(app: AppHandle, video_id: String) -> CommandResult<Op
         None => Ok(None),
     })
     .await
+}
+
+/// Makes a change to the account in its turn, off the UI thread.
+async fn change<T: Send + 'static>(
+    app: AppHandle,
+    what: &'static str,
+    f: impl FnOnce(&melo_youtube::YouTube, &melo_youtube::Auth) -> melo_youtube::Result<T>
+    + Send
+    + 'static,
+) -> Result<T, Problem> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AccountChanges>().change(&app, what, f)
+    })
+    .await
+    .unwrap_or(Err(Problem::NoAnswer))
+}
+
+/// The playlists a song can be added to, last used first.
+#[tauri::command]
+pub async fn playlist_choices(
+    app: AppHandle,
+    video_id: String,
+) -> CommandResult<Vec<YouTubePlaylistChoice>> {
+    youtube(app, "playlists to add to", move |s| match s.yt.auth() {
+        Some(auth) => s.yt.playlist_choices(&auth, &video_id),
+        None => Ok(Vec::new()),
+    })
+    .await
+}
+
+/// Adds a song to a playlist. Gives the new row's id, when known, for undoing it.
+#[tauri::command]
+pub async fn playlist_add(
+    app: AppHandle,
+    playlist_id: String,
+    video_id: String,
+) -> Result<Option<String>, Problem> {
+    change(app, "add to playlist", move |yt, auth| {
+        yt.add_to_playlist(auth, &playlist_id, &video_id)
+    })
+    .await
+}
+
+/// Makes a playlist, with a song in it if one is given.
+#[tauri::command]
+pub async fn playlist_create(
+    app: AppHandle,
+    name: String,
+    privacy: YouTubePrivacy,
+    video_id: Option<String>,
+) -> Result<melo_youtube::Made, Problem> {
+    change(app, "new playlist", move |yt, auth| {
+        yt.create_playlist(auth, name.trim(), privacy, video_id.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_rename(
+    app: AppHandle,
+    playlist_id: String,
+    name: String,
+) -> Result<(), Problem> {
+    change(app, "rename playlist", move |yt, auth| {
+        yt.rename_playlist(auth, &playlist_id, name.trim())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn playlist_delete(app: AppHandle, playlist_id: String) -> Result<(), Problem> {
+    // A song waiting to be taken out goes first, whichever playlist it is in.
+    app.state::<AccountChanges>().send_removal(&app, None);
+    change(app, "delete playlist", move |yt, auth| {
+        yt.delete_playlist(auth, &playlist_id)
+    })
+    .await
+}
+
+/// Takes a song out of a playlist after a wait that the screen keeps. News comes as
+/// `youtube://removal`.
+#[tauri::command]
+pub fn playlist_hold_removal(app: AppHandle, entry: melo_youtube::Entry) {
+    app.state::<AccountChanges>().hold_removal(&app, entry);
+}
+
+/// Undoes a removal that still waits. False when it has been sent.
+#[tauri::command]
+pub fn playlist_keep(app: AppHandle, entry: melo_youtube::Entry) -> bool {
+    app.state::<AccountChanges>().keep(&entry)
+}
+
+/// The wait is over.
+#[tauri::command]
+pub fn playlist_send_removal(app: AppHandle, entry: melo_youtube::Entry) {
+    app.state::<AccountChanges>()
+        .send_removal(&app, Some(&entry));
+}
+
+/// Takes a song out at once, as undoing an addition does.
+#[tauri::command]
+pub fn playlist_remove(app: AppHandle, entry: melo_youtube::Entry) {
+    app.state::<AccountChanges>().remove(&app, entry);
 }
 
 /// What to do with YouTube songs.
@@ -874,10 +978,11 @@ pub async fn youtube_play_playlist(
     shuffle: Option<bool>,
 ) -> CommandResult<()> {
     let handle = app.clone();
-    let songs = youtube(app, "playlist", move |s| {
+    let mut songs = youtube(app, "playlist", move |s| {
         s.yt.playlist_songs(&playlist_id, PLAYLIST_LIMIT)
     })
     .await?;
+    handle.state::<AccountChanges>().without_removed(&mut songs);
     let tracks: Vec<Track> = songs.iter().map(crate::youtube::queued_track).collect();
     let mut start = 0;
     if shuffle == Some(true) && action == YouTubeAction::Play && !tracks.is_empty() {
@@ -959,7 +1064,12 @@ pub async fn youtube_use_account(
     app: AppHandle,
     account: YouTubeAccount,
 ) -> CommandResult<YouTubeSession> {
+    let handle = app.clone();
     youtube(app, "account switch", move |s| {
+        // Changes already made belong to the account being left.
+        handle
+            .state::<AccountChanges>()
+            .finish(&handle, crate::account::LAST_CHANGES);
         crate::youtube_session::use_account(s, &account);
         Ok(crate::youtube_session::session(s))
     })

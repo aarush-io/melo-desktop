@@ -7,6 +7,7 @@
   import Tile from "./Tile.svelte";
   import { youtubeMore } from "../../lib/api";
   import { likes } from "../../lib/likes.svelte";
+  import { playlists } from "../../lib/playlists.svelte";
   import { plainSong, youtube } from "../../lib/youtube.svelte";
   import type { YouTubeCard, YouTubeItem, YouTubeShelf, YouTubeSong } from "../../lib/types";
 
@@ -17,6 +18,7 @@
     heading = true,
     badge = null,
     liked = false,
+    own = null,
   }: {
     shelf: YouTubeShelf;
     /** Number the songs, as on an album. */
@@ -27,6 +29,8 @@
     badge?: string | null;
     /** Part of the list of liked songs: one that stops being liked leaves it. */
     liked?: boolean;
+    /** The id of the account's own playlist this lists, whose songs can be taken out. */
+    own?: string | null;
   } = $props();
 
   // Items loaded with "Show more" are added here, so the page's own copy stays as it came.
@@ -44,7 +48,11 @@
   });
 
   const items = $derived(
-    [...shelf.items, ...extra].filter((i) => !liked || i.type !== "song" || likes.of(i.video_id, true)),
+    [...shelf.items, ...extra].filter((i) =>
+      i.type === "song"
+        ? !playlists.isGone(i.set_video_id) && (!liked || likes.of(i.video_id, true))
+        : !playlists.isDeleted(i.browse.browse_id),
+    ),
   );
   const songs = $derived(
     items.filter((i): i is YouTubeItem & { type: "song" } => i.type === "song").map(plainSong),
@@ -124,6 +132,7 @@
             {showAlbum}
             onplay={() => playFrom(item)}
             onunlike={liked ? () => likes.removeWithUndo({ id: item.video_id, title: item.title }) : undefined}
+            onremove={own && item.set_video_id ? () => playlists.remove(own, item) : undefined}
           />
         {:else}
           <CardRow card={item} />

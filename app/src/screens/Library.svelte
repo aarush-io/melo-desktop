@@ -8,6 +8,8 @@
   import TrackList from "../components/TrackList.svelte";
   import YouTubeLibrary, { libraryParts } from "../components/youtube/YouTubeLibrary.svelte";
   import { youtube } from "../lib/youtube.svelte";
+  import { likes } from "../lib/likes.svelte";
+  import { playlists } from "../lib/playlists.svelte";
   import SpotifyLibrary, { spotifyParts } from "../components/spotify/SpotifyLibrary.svelte";
   import SpotifyPlaylistView from "../components/spotify/SpotifyPlaylistView.svelte";
   import { spotify } from "../lib/spotify.svelte";
@@ -215,6 +217,17 @@
         {/if}
       </div>
     </div>
+
+    {#if tab === "youtube" && part === 0 && youtube.session.signed_in}
+      <div>
+        <button
+          class="secondary"
+          disabled={likes.offline}
+          title={likes.offline ? t("Playlists need the network") : undefined}
+          onclick={() => (playlists.creating = true)}><Icon name="plus" size={18} /> {t("New playlist")}</button
+        >
+      </div>
+    {/if}
 
     {#if scan}
       <p class="scan" role="status">

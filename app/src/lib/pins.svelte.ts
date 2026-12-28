@@ -103,6 +103,17 @@ class PinStore {
     await this.attempt(() => (this.has(p.key) ? unpin(p.key) : pin(p.key, p.item)));
   }
 
+  /** Gives a pin a new name, when there is one. */
+  async rename(key: string, title: string) {
+    const p = this.list.find((p) => p.key === key);
+    if (p) await this.attempt(() => pin(key, { ...p.item, title }));
+  }
+
+  /** Takes a pin away, when there is one. */
+  async drop(key: string) {
+    if (this.has(key)) await this.attempt(() => unpin(key));
+  }
+
   async move(key: string, to: number) {
     await this.attempt(() => movePin(key, to));
   }

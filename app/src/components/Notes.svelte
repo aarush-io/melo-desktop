@@ -14,6 +14,15 @@
     onfocusout={() => notes.start(note.id)}
   >
     <span class="grow">{note.text}</span>
+    {#if note.open}
+      <button
+        class="secondary"
+        onclick={() => {
+          note.open?.();
+          notes.close(note.id);
+        }}>{t("Open")}</button
+      >
+    {/if}
     {#if note.action}
       <button
         class="secondary"

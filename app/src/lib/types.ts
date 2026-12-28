@@ -442,6 +442,32 @@ export interface LikeAnswer {
 /** Why a change to the account didn't go through. */
 export type AccountProblem = "no_answer" | "signed_out" | "refused";
 
+/** One of the account's playlists, as "Add to playlist" lists it. */
+export interface PlaylistChoice {
+  playlist_id: string;
+  title: string;
+  subtitle: string | null;
+  thumbnail: string | null;
+  /** The song being added is in it already. */
+  has_song: boolean;
+}
+
+export type YouTubePrivacy = "private" | "unlisted" | "public";
+
+/** A song's place in a playlist; the same song can be in it twice. */
+export interface PlaylistEntry {
+  playlist_id: string;
+  video_id: string;
+  set_video_id: string;
+}
+
+export interface RemovalNews {
+  entry: PlaylistEntry;
+  /** "sent" means too late to undo; "failed" that the song is still there. */
+  state: "sent" | "done" | "failed";
+  problem: AccountProblem | null;
+}
+
 export type YouTubeCardKind =
   | "album"
   | "artist"
@@ -461,6 +487,8 @@ export interface YouTubeCard {
   explicit: boolean;
   /** A mood's accent colour, as 0xAARRGGBB. */
   color: number | null;
+  /** A playlist of the account's own, which it can rename and delete. */
+  own?: boolean;
 }
 
 export type YouTubeItem =
@@ -486,6 +514,8 @@ export interface YouTubeHeader {
   play_playlist_id: string | null;
   radio_playlist_id: string | null;
   shuffle_playlist_id: string | null;
+  /** A playlist of the account's own. */
+  own?: boolean;
 }
 
 export type YouTubePageKind =

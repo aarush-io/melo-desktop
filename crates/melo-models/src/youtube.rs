@@ -81,6 +81,31 @@ pub struct YouTubeCard {
     pub explicit: bool,
     /// The accent colour YouTube Music gives a mood or genre, as 0xAARRGGBB.
     pub color: Option<u32>,
+    /// A playlist of the account's own, which it can rename and delete.
+    #[serde(default)]
+    pub own: bool,
+}
+
+/// One of the account's playlists, as the "Add to playlist" box lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct YouTubePlaylistChoice {
+    pub playlist_id: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub thumbnail: Option<String>,
+    /// The song being added is in it already.
+    pub has_song: bool,
+}
+
+/// Who can see a playlist.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum YouTubePrivacy {
+    #[default]
+    Private,
+    /// Anyone with the link.
+    Unlisted,
+    Public,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +158,10 @@ pub struct YouTubeHeader {
     /// An artist's mix of their songs, or a radio.
     pub radio_playlist_id: Option<String>,
     pub shuffle_playlist_id: Option<String>,
+    /// A playlist of the account's own: its songs, name and existence are the listener's to
+    /// change.
+    #[serde(default)]
+    pub own: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

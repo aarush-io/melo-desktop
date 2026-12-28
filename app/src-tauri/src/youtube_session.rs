@@ -306,7 +306,7 @@ pub fn use_account(service: &YouTubeService, account: &YouTubeAccount) {
 pub fn sign_out(app: &AppHandle) {
     // Changes already made belong to this account, so they go first.
     app.state::<crate::account::AccountChanges>()
-        .finish(crate::account::LAST_CHANGES);
+        .finish(app, crate::account::LAST_CHANGES);
     let service = app.state::<YouTubeService>();
     service.yt.set_auth(None);
     service.store.clear();

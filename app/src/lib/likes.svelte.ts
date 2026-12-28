@@ -36,6 +36,8 @@ class LikeStore {
   offline = $state(false);
   /** The song whose heart was clicked while signed out: the offer to sign in is open. */
   asking = $state<Likeable | null>(null);
+  /** What the offer leads to once signed in, when that isn't liking the song. */
+  then = $state<(() => void) | null>(null);
   private waiting = new Map<string, Waiting>();
   private changedAt = new Map<string, number>();
 
@@ -85,10 +87,16 @@ class LikeStore {
       return;
     }
     if (!youtube.session.signed_in) {
-      this.asking = song;
+      this.ask(song);
       return;
     }
     this.set(song, !this.of(song.id, said));
+  }
+
+  /** Offers to sign in, to like the song or to do `then`. */
+  ask(song: Likeable, then: (() => void) | null = null) {
+    this.then = then;
+    this.asking = song;
   }
 
   set(song: Likeable, liked: boolean, note: number | null = null) {
@@ -150,6 +158,7 @@ class LikeStore {
     const song = this.asking;
     if (song && youtube.session.signed_in) {
       this.asking = null;
+      if (this.then) return this.then();
       this.set(song, true);
       notes.show(t("Saved “{title}” to your Liked songs.", { title: song.title }));
     }
@@ -169,7 +178,7 @@ class LikeStore {
   }
 
   async connect(): Promise<() => void> {
-    youtube.onaccount = () => this.accountChanged();
+    youtube.onaccount.push(() => this.accountChanged());
     onSongsRead((found, asked) => this.learn(found, asked));
     return onYouTubeLike((answer) => this.answered(answer));
   }

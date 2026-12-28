@@ -508,3 +508,36 @@ fn the_song_playing_says_whether_it_is_liked() {
     assert_eq!(song_liked(&old, "aaaaaaaaaaa"), Some(true));
     assert_eq!(song_liked(&old, "bbbbbbbbbbb"), None);
 }
+
+#[test]
+fn only_a_playlist_with_a_header_to_edit_is_the_accounts_own() {
+    let header = serde_json::json!({ "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Mine" }] } } });
+    let at = |first: serde_json::Value| {
+        let root = serde_json::json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [first] } } } }
+        ] } } });
+        page(&root, "VLPLx").header.unwrap()
+    };
+    assert!(!at(header.clone()).own);
+    let mine = at(
+        serde_json::json!({ "musicEditablePlaylistDetailHeaderRenderer": { "header": header } }),
+    );
+    assert!(mine.own);
+    assert_eq!(mine.title, "Mine");
+
+    let tile = |menu: serde_json::Value| {
+        let item = serde_json::json!({
+            "title": { "runs": [{ "text": "Mine" }] },
+            "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLx" } },
+            "menu": { "menuRenderer": { "items": menu } }
+        });
+        match two_row_item(&item) {
+            Some(YouTubeItem::Card(c)) => c.own,
+            _ => panic!("a card"),
+        }
+    };
+    assert!(tile(
+        serde_json::json!([{ "menuNavigationItemRenderer": { "navigationEndpoint": { "playlistEditorEndpoint": { "playlistId": "PLx" } } } }])
+    ));
+    assert!(!tile(serde_json::json!([])));
+}

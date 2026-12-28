@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playlists } from "../lib/playlists.svelte";
   // The song playing, big, with its lyrics. In the window it fills the page area, with the
   // title bar, sidebar and player bar still there; Expand takes the whole screen with only
   // the cover, the names and the lyrics. Always on its own solid, dark background.
@@ -166,7 +167,7 @@
   function more(e: MouseEvent) {
     menu.show(e, [
       { label: full ? t("Leave full screen") : t("Full screen"), icon: full ? "collapse" : "expand", run: () => void appWindow.setFullscreen(!full) },
-      ...(track ? [{ ...likes.entry(likeable(track)), divider: false }] : []),
+      ...(track ? [{ ...likes.entry(likeable(track)), divider: false }, playlists.entry(likeable(track))] : []),
       { label: t("Queue"), icon: "queue", run: onqueue },
       { label: t("Lyrics in the side panel"), icon: "lyrics", run: onlyrics },
       { label: t("Close (Esc)"), icon: "down", divider: true, run: onclose },

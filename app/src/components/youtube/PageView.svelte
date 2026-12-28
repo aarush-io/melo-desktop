@@ -6,6 +6,9 @@
   import { youtubeMore } from "../../lib/api";
   import { youtube } from "../../lib/youtube.svelte";
   import { likes } from "../../lib/likes.svelte";
+  import { playlistOf, playlists } from "../../lib/playlists.svelte";
+  import { menu, type MenuEntry } from "../../lib/menu.svelte";
+  import { pinEntry, youtubePin } from "../../lib/pins.svelte";
   import { downloads, youtubeId } from "../../lib/downloads.svelte";
   import type { YouTubeBrowse, YouTubeCard, YouTubePage, YouTubeShelf } from "../../lib/types";
 
@@ -14,6 +17,7 @@
     selectedChip = null,
     onchip,
     liked = false,
+    browse = null,
   }: {
     page: YouTubePage;
     selectedChip?: string | null;
@@ -21,6 +25,8 @@
     onchip?: (chip: YouTubeBrowse) => void;
     /** This is the list of liked songs: one that stops being liked leaves it. */
     liked?: boolean;
+    /** Where the page came from. */
+    browse?: YouTubeBrowse | null;
   } = $props();
 
   let extra = $state<YouTubeShelf[]>([]);
@@ -48,13 +54,65 @@
   const pageSongs = $derived(
     page.kind === "artist"
       ? []
-      : shelves.flatMap((s) => s.items.flatMap((i) => (i.type === "song" && !(liked && !likes.of(i.video_id, true)) ? [i] : []))),
+      : shelves.flatMap((s) => s.items.flatMap((i) => (i.type === "song" && !playlists.isGone(i.set_video_id) && !(liked && !likes.of(i.video_id, true)) ? [i] : []))),
   );
   // How many of them are saved, or still saving.
   const pageSaves = $derived(pageSongs.map((song) => downloads.of(youtubeId(song.video_id))));
   const savedCount = $derived(pageSaves.filter((d) => d?.state === "done").length);
   const savingCount = $derived(pageSaves.filter((d) => d?.state === "queued").length);
   const kindLabel: Record<string, string> = { album: "Album", artist: "Artist", playlist: "Playlist" };
+
+  /** The id of the playlist shown, when it is the account's own. */
+  const own = $derived(header?.own && browse ? playlistOf(browse.browse_id) : null);
+  const title = $derived(browse && header ? playlists.name(browse.browse_id, header.title) : (header?.title ?? ""));
+  const renaming = $derived(own !== null && playlists.renaming === own);
+  /** The line with the number of songs, less those just taken out. */
+  const size = $derived.by(() => {
+    const said = header?.second_subtitle ?? null;
+    const out = shelves.flatMap((s) => s.items).filter((i) => i.type === "song" && playlists.isGone(i.set_video_id)).length;
+    const count = said?.match(/([\d.,]+) (?:songs?|tracks?)\b/);
+    if (!said || !out || !count) return said;
+    const left = Math.max(0, Number(count[1]!.replace(/\D/g, "")) - out);
+    return left === 1 ? t("1 song") : t("{count} songs", { count: left });
+  });
+
+  let name = $state("");
+  function startRename(box: HTMLInputElement) {
+    name = title;
+    box.value = title;
+    box.focus();
+    box.select();
+  }
+  function endRename(save: boolean) {
+    if (!own || !renaming) return;
+    if (save && name.trim()) void playlists.rename({ id: own, title }, name);
+    else playlists.renaming = null;
+  }
+  // Leaving the page leaves the name as it is.
+  $effect(() => () => {
+    playlists.renaming = null;
+  });
+
+  function options(e: MouseEvent) {
+    if (!browse || !header) return;
+    const list: MenuEntry[] = [];
+    const id = own;
+    const dimmed = likes.offline ? t("Playlists need the network") : undefined;
+    if (id) list.push({ label: t("Rename"), icon: "pencil", dimmed, run: () => (playlists.renaming = id) });
+    const pin = youtubePin({
+      kind: "playlist",
+      title,
+      subtitle: header.subtitle,
+      thumbnail: header.thumbnail,
+      browse,
+      play_playlist_id: header.play_playlist_id,
+      explicit: false,
+      color: null,
+    });
+    if (pin) list.push(pinEntry(pin, false));
+    if (id) list.push({ label: t("Delete playlist"), icon: "trash", divider: true, dimmed, run: () => (playlists.deleting = { id, title }) });
+    menu.show(e, list);
+  }
 
   async function more() {
     if (!token || loading) return;
@@ -114,7 +172,26 @@
       {/if}
       <div class="detail-info">
         {#if kindLabel[page.kind]}<span class="kind-label">{t(kindLabel[page.kind]!)}</span>{/if}
-        <h1>{header.title}</h1>
+        {#if renaming}
+          <!-- Enter saves, Esc or going elsewhere with nothing typed puts the old name back. -->
+          <input
+            class="rename"
+            type="text"
+            maxlength="150"
+            aria-label={t("Name")}
+            aria-invalid={!name.trim()}
+            use:startRename
+            bind:value={name}
+            onkeydown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter" && name.trim()) endRename(true);
+              else if (e.key === "Escape") endRename(false);
+            }}
+            onblur={() => endRename(true)}
+          />
+        {:else}
+          <h1>{title}</h1>
+        {/if}
         {#if header.artists.length > 0}
           <p class="detail-by">
             {#each header.artists as artist, i (i)}
@@ -130,7 +207,7 @@
           </p>
         {/if}
         {#if header.subtitle}<p class="detail-sub">{header.subtitle}</p>{/if}
-        {#if header.second_subtitle}<p class="detail-sub">{header.second_subtitle}</p>{/if}
+        {#if size}<p class="detail-sub">{size}</p>{/if}
         {#if header.description}<p class="description">{header.description}</p>{/if}
         <div class="detail-actions">
           {#if header.play_playlist_id}
@@ -175,6 +252,11 @@
               >
             {/if}
           {/if}
+          {#if page.kind === "playlist" && browse}
+            <button class="secondary" title={t("More")} aria-label={t("More")} aria-haspopup="menu" onclick={options}
+              ><Icon name="more" size={18} /></button
+            >
+          {/if}
         </div>
       </div>
     </header>
@@ -197,6 +279,7 @@
     <Shelf
       {shelf}
       {liked}
+      {own}
       numbered={page.kind === "album"}
       showAlbum={page.kind !== "album"}
     />
@@ -229,6 +312,13 @@
 
   .art.round {
     border-radius: var(--radius-round);
+  }
+
+  .rename {
+    width: 100%;
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
   }
 
   .description {

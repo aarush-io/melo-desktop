@@ -165,6 +165,10 @@ fn main() {
                     .is_some_and(|s| s.close_to_tray);
                 if to_tray {
                     api.prevent_close();
+                    // Nobody is looking at its Undo any more.
+                    let app = window.app_handle();
+                    app.state::<account::AccountChanges>()
+                        .send_removal(app, None);
                     let _ = window.hide();
                 }
             }
@@ -289,6 +293,15 @@ fn main() {
             commands::youtube_more,
             commands::youtube_like,
             commands::youtube_liked,
+            commands::playlist_choices,
+            commands::playlist_add,
+            commands::playlist_create,
+            commands::playlist_rename,
+            commands::playlist_delete,
+            commands::playlist_hold_removal,
+            commands::playlist_keep,
+            commands::playlist_send_removal,
+            commands::playlist_remove,
             commands::youtube_play,
             commands::youtube_play_playlist,
             commands::youtube_radio,
@@ -306,7 +319,7 @@ fn main() {
                 // First: telling the live count goes over the network, and can be slow.
                 queue_state::close(app);
                 app.state::<account::AccountChanges>()
-                    .finish(account::LAST_CHANGES);
+                    .finish(app, account::LAST_CHANGES);
                 stats::leave(app);
             }
         }),

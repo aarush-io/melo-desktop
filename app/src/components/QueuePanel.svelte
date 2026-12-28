@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playlists } from "../lib/playlists.svelte";
   import { t } from "../lib/i18n.svelte";
   import { player } from "../lib/api";
   import { duration } from "../lib/format";
@@ -78,7 +79,7 @@
     return [
       ...(i >= queue.own ? [{ label: t("Keep in queue"), icon: "plus" as const, run: () => void player.keep(i) }] : []),
       { label: t("Remove from queue"), icon: "close" as const, run: () => void player.remove(i) },
-      ...(track ? [likes.entry(likeable(track))] : []),
+      ...(track ? [likes.entry(likeable(track)), playlists.entry(likeable(track))] : []),
     ];
   }
 

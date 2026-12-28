@@ -15,6 +15,7 @@ mod http;
 mod likes;
 mod music;
 mod parse;
+mod playlists;
 pub mod stream;
 
 use std::fs;
@@ -32,6 +33,7 @@ use tracing::{debug, info, warn};
 pub use error::{Error, Result};
 pub use likes::{Likes, Wish};
 pub use music::Auth;
+pub use playlists::{Entry, Made};
 pub use stream::Quality;
 
 use http::Http;

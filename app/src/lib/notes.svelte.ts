@@ -10,6 +10,8 @@ export interface Note {
   text: string;
   error: boolean;
   action: { label: string; run: () => void; undo: boolean } | null;
+  /** Shows what the note is about. */
+  open: (() => void) | null;
   /** Runs once when the note goes away without its action being used. */
   onclose: (() => void) | null;
 }
@@ -24,7 +26,7 @@ class NoteStore {
 
   show(
     text: string,
-    with_: { error?: boolean; undo?: () => void; again?: () => void; onclose?: () => void } = {},
+    with_: { error?: boolean; undo?: () => void; open?: () => void; again?: () => void; onclose?: () => void } = {},
   ): number {
     const id = this.next++;
     const action = with_.undo
@@ -32,7 +34,7 @@ class NoteStore {
       : with_.again
         ? { label: t("Try again"), run: with_.again, undo: false }
         : null;
-    this.list = [...this.list, { id, text, error: with_.error ?? false, action, onclose: with_.onclose ?? null }];
+    this.list = [...this.list, { id, text, error: with_.error ?? false, action, open: with_.open ?? null, onclose: with_.onclose ?? null }];
     this.start(id);
     return id;
   }
@@ -53,6 +55,11 @@ class NoteStore {
 
   close(id: number) {
     this.take(id)?.onclose?.();
+  }
+
+  /** Takes a note away without a word to its `onclose`. */
+  drop(id: number) {
+    this.take(id);
   }
 
   act(id: number) {

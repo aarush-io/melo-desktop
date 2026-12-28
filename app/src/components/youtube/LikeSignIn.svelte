@@ -28,9 +28,11 @@
 {#if likes.asking}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class="offer" role="dialog" aria-labelledby="like-offer" aria-describedby="like-offer-why" tabindex="-1" {onkeydown}>
-    <strong id="like-offer">{t("Keep the songs you like")}</strong>
+    <strong id="like-offer">{likes.then ? t("Put songs in your playlists") : t("Keep the songs you like")}</strong>
     <p id="like-offer-why">
-      {t("Sign in to YouTube Music and Melo saves “{title}” to your Liked songs.", { title: likes.asking.title })}
+      {likes.then
+        ? t("Sign in to YouTube Music and pick a playlist for “{title}”.", { title: likes.asking.title })
+        : t("Sign in to YouTube Music and Melo saves “{title}” to your Liked songs.", { title: likes.asking.title })}
     </p>
     <div class="acts">
       <button class="primary" bind:this={first} onclick={() => likes.signIn()}>{t("Sign in")}</button>

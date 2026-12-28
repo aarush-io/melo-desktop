@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { t } from "../../lib/i18n.svelte";
   import PageView from "./PageView.svelte";
   import { youtubeBrowse } from "../../lib/api";
   import { Reconnect, unreachable } from "../../lib/reconnect";
   import { youtube } from "../../lib/youtube.svelte";
+  import { playlists } from "../../lib/playlists.svelte";
   import type { YouTubeBrowse, YouTubePage } from "../../lib/types";
 
   /** Loads a YouTube Music page and shows it. Chips swap the page in place. */
@@ -55,6 +57,15 @@
     };
   });
 
+  // Its playlist was changed here: read it again, with the old copy up meanwhile.
+  const changed = $derived(playlists.changes[browse.browse_id] ?? 0);
+  let seen = untrack(() => changed);
+  $effect(() => {
+    if (changed === seen) return;
+    seen = changed;
+    untrack(() => void load(shown ?? browse, true));
+  });
+
   const selectedChip = $derived(
     shown && shown.params && shown.browse_id === browse.browse_id
       ? `${shown.browse_id}:${shown.params}`
@@ -76,7 +87,7 @@
 {/if}
 {#if page}
   <div class:dim={loading}>
-    <PageView liked={shown?.browse_id === "VLLM"} {page} {selectedChip} {onchip} />
+    <PageView browse={shown} liked={shown?.browse_id === "VLLM"} {page} {selectedChip} {onchip} />
   </div>
 {:else if loading}
   <div class="loading"><span class="spinner" aria-label={t("Loading")}></span></div>

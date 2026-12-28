@@ -8,6 +8,7 @@
   import { downloads, youtubeId } from "../../lib/downloads.svelte";
   import Heart from "../Heart.svelte";
   import { likes, type Likeable } from "../../lib/likes.svelte";
+  import { playlists } from "../../lib/playlists.svelte";
   import { copy, menu, type MenuEntry } from "../../lib/menu.svelte";
   import type { YouTubeSong } from "../../lib/types";
 
@@ -25,6 +26,7 @@
     ondownload = undefined,
     likeId = undefined,
     onunlike = undefined,
+    onremove = undefined,
   }: {
     song: YouTubeSong;
     /** Shown in place of the cover, as on an album. */
@@ -48,6 +50,8 @@
     likeId?: string | null;
     /** Takes the like away in place of the heart's plain change. */
     onunlike?: () => void;
+    /** Takes the song out of the playlist it is listed in, for the account's own. */
+    onremove?: () => void;
   } = $props();
 
   const heart = $derived.by((): Likeable | null => {
@@ -94,7 +98,8 @@
     }
     const like = likes.entry(heart, song.liked);
     if (liked && onunlike) like.run = onunlike;
-    list.push(like);
+    list.push(like, playlists.entry(heart));
+    if (onremove) list.push({ label: t("Remove from this playlist"), icon: "close", dimmed: likes.offline ? t("Playlists need the network") : undefined, run: onremove });
     const artist = song.artists.find((a) => a.browse_id);
     if (artist?.browse_id) {
       const id = artist.browse_id;
@@ -121,6 +126,9 @@
     if (e.key === "Enter") {
       e.preventDefault();
       onplay();
+    } else if (e.key === "Delete" && onremove && !likes.offline) {
+      e.preventDefault();
+      onremove();
     }
   }
 </script>

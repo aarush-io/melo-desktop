@@ -14,6 +14,9 @@
   import { lyricsStore, NUDGE_MS } from "./lib/lyrics.svelte";
   import Notes from "./components/Notes.svelte";
   import LikeSignIn from "./components/youtube/LikeSignIn.svelte";
+  import PlaylistPicker from "./components/youtube/PlaylistPicker.svelte";
+  import DeletePlaylist from "./components/youtube/DeletePlaylist.svelte";
+  import { playlists } from "./lib/playlists.svelte";
   import { likeable, likes } from "./lib/likes.svelte";
   import { notes } from "./lib/notes.svelte";
   import NowPlaying from "./components/NowPlaying.svelte";
@@ -282,6 +285,8 @@
       .catch(() => {});
     const disconnect = Promise.all([
       playerStore.connect(),
+      // Before likes, which may open the picker once signed in.
+      playlists.connect(),
       likes.connect(),
       youtube.connect(),
       spotify.refreshSession().then(() => () => {}),
@@ -522,6 +527,7 @@
       run: () => void player.setShuffle(!playerStore.state.shuffle),
     },
     { id: "like", label: "Like the song playing, or take the like away", words: "heart favourite", keys: "F", run: likePlaying },
+    { id: "playlist-add", label: "Add the song playing to a playlist", run: () => playerStore.state.track && playlists.pick(likeable(playerStore.state.track)) },
     { id: "queue", label: "Show the queue", keys: "Q", run: () => show("queue") },
     { id: "lyrics", label: "Show the lyrics", keys: "L", run: () => show("lyrics") },
     { id: "stage", label: "Show the song full screen", run: () => (stage = true) },
@@ -723,6 +729,8 @@
 </div>
 
 <LikeSignIn />
+<PlaylistPicker />
+<DeletePlaylist />
 <ContextMenu />
 
 {#if ownControls}

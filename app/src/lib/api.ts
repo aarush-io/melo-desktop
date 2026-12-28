@@ -5,7 +5,12 @@ import { DESKTOP_LYRICS, type DesktopLyrics } from "./desktop-lyrics";
 import {
   defaultSettings,
   emptyPlayerState,
+  type AccountProblem,
   type Album,
+  type PlaylistChoice,
+  type PlaylistEntry,
+  type RemovalNews,
+  type YouTubePrivacy,
   type AppInfo,
   type BetaStatus,
   type CrashInfo,
@@ -436,6 +441,62 @@ export async function youtubeLiked(videoId: string): Promise<boolean | null> {
 
 export function onYouTubeLike(handler: (answer: LikeAnswer) => void): Promise<UnlistenFn> {
   return isTauri() ? listen<LikeAnswer>("youtube://like", (e) => handler(e.payload)) : noop();
+}
+
+/** Why a change to the account failed, from what its command threw. */
+export function accountProblem(e: unknown): AccountProblem {
+  return e === "signed_out" || e === "refused" ? e : "no_answer";
+}
+
+/** The playlists a song can be added to, last used first. */
+export async function playlistChoices(videoId: string): Promise<PlaylistChoice[]> {
+  return isTauri() ? invoke<PlaylistChoice[]>("playlist_choices", { videoId }) : [];
+}
+
+/** Adds a song. Gives the new row's own id, when YouTube Music says it. */
+export async function playlistAdd(playlistId: string, videoId: string): Promise<string | null> {
+  return isTauri() ? invoke<string | null>("playlist_add", { playlistId, videoId }) : null;
+}
+
+/** Makes a playlist; `added` is null when no song was to go in. */
+export async function playlistCreate(
+  name: string,
+  privacy: YouTubePrivacy,
+  videoId: string | null,
+): Promise<{ playlist_id: string; added: boolean | null }> {
+  if (!isTauri()) return { playlist_id: "PLdemo", added: videoId ? true : null };
+  return invoke("playlist_create", { name, privacy, videoId });
+}
+
+export async function playlistRename(playlistId: string, name: string): Promise<void> {
+  if (isTauri()) await invoke("playlist_rename", { playlistId, name });
+}
+
+export async function playlistDelete(playlistId: string): Promise<void> {
+  if (isTauri()) await invoke("playlist_delete", { playlistId });
+}
+
+/** Leaves a row out and waits: `playlistKeep` undoes it, `playlistSendRemoval` sends it. */
+export async function playlistHoldRemoval(entry: PlaylistEntry): Promise<void> {
+  if (isTauri()) await invoke("playlist_hold_removal", { entry });
+}
+
+/** False when the removal has been sent already. */
+export async function playlistKeep(entry: PlaylistEntry): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("playlist_keep", { entry }) : true;
+}
+
+export async function playlistSendRemoval(entry: PlaylistEntry): Promise<void> {
+  if (isTauri()) await invoke("playlist_send_removal", { entry });
+}
+
+/** Takes a row out at once. */
+export async function playlistRemove(entry: PlaylistEntry): Promise<void> {
+  if (isTauri()) await invoke("playlist_remove", { entry });
+}
+
+export function onPlaylistRemoval(handler: (news: RemovalNews) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<RemovalNews>("youtube://removal", (e) => handler(e.payload)) : noop();
 }
 
 export async function youtubeSuggestions(input: string): Promise<string[]> {

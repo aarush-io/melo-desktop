@@ -29,7 +29,7 @@ class YouTubeStore {
   /** Bumped whenever the account changes, so screens can load again. */
   accountChanges = $state(0);
   /** Told of an account change before the screens are. */
-  onaccount: (() => void) | null = null;
+  onaccount: (() => void)[] = [];
   private readonly reconnect = new Reconnect(() => void this.refreshSession());
 
   async refreshSession() {
@@ -49,7 +49,7 @@ class YouTubeStore {
       this.session = next;
       if (changed) {
         // First, so what is known of the old account is gone before screens load again.
-        this.onaccount?.();
+        this.onaccount.forEach((told) => told());
         this.accountChanges++;
       }
     } catch (e) {
