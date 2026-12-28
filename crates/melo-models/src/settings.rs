@@ -262,6 +262,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Open with the queue from last time, paused where it was.
     pub remember_queue: bool,
+    /// Play songs like the last one when the queue ends.
+    pub similar_songs: bool,
     /// Show the current track in Discord.
     pub discord_presence: bool,
     /// UI language as a BCP 47 tag, or `None` to follow the system.
@@ -332,6 +334,7 @@ impl Default for Settings {
             stream_quality: StreamQuality::High,
             close_to_tray: false,
             remember_queue: true,
+            similar_songs: true,
             discord_presence: false,
             language: None,
             volume: 100,

@@ -7,12 +7,23 @@
   import { songFallback } from "../lib/cover-fallback";
   import Icon from "./Icon.svelte";
   import PanelTabs from "./PanelTabs.svelte";
-  import type { Panel } from "../lib/types";
+  import type { Panel, Track } from "../lib/types";
+  import { isMenuKey, menu } from "../lib/menu.svelte";
   import { flip } from "svelte/animate";
   import { slide } from "svelte/transition";
   import { timing } from "../lib/motion";
 
-  let { onclose, onpick }: { onclose: () => void; onpick: (panel: Panel) => void } = $props();
+  let {
+    similarOn,
+    onsimilar,
+    onclose,
+    onpick,
+  }: {
+    similarOn: boolean;
+    onsimilar: (on: boolean) => void;
+    onclose: () => void;
+    onpick: (panel: Panel) => void;
+  } = $props();
 
   const queue = $derived(playerStore.queue);
   // Each row keeps its key when the queue is reordered, so rows can glide to their new place.
@@ -27,7 +38,46 @@
     });
   });
   const missing = $derived(new Set(queue.missing));
-  const upNext = $derived(queue.index === null ? 0 : queue.tracks.length - queue.index - 1);
+  const upNext = $derived(queue.index === null ? 0 : queue.own - queue.index - 1);
+
+  // Under the heading: what the similar songs are like, or why there are none.
+  const similar = $derived(playerStore.similar);
+  const lastPlays = $derived(upNext <= 0);
+  const note = $derived.by(() => {
+    switch (similar.status) {
+      case "off":
+        return lastPlays ? t("Melo stops after this song.") : t("Melo stops after your last song.");
+      case "room":
+        return t("Similar songs are off in rooms.");
+      case "offline":
+        return lastPlays
+          ? t("You're in Offline mode, so Melo stops after this song.")
+          : t("You're in Offline mode, so Melo stops after your last song.");
+      case "repeat":
+        return t("Repeat is on, so your queue has no end.");
+      case "sleep":
+        return t("The sleep timer stops after this song.");
+      case "file":
+        return t("Melo can't find songs like a file on this computer.");
+      case "looking":
+        return t("Looking for similar songs…");
+      case "failed":
+        return t("Couldn't reach YouTube Music. Melo will try again.");
+      case "nothing":
+        return t("No similar songs found.");
+      case "ready":
+        return similar.like ? t("Like {title}", { title: similar.like }) : "";
+      default:
+        return similar.like ? t("Songs like {title} play after yours.", { title: similar.like }) : "";
+    }
+  });
+
+  function entries(i: number) {
+    return [
+      { label: t("Keep in queue"), icon: "plus" as const, run: () => void player.keep(i) },
+      { label: t("Remove from queue"), icon: "close" as const, run: () => void player.remove(i) },
+    ];
+  }
 
   // Dragging is done with pointer events rather than the web's drag and drop, which the
   // Windows webview doesn't always deliver inside the queue.
@@ -35,7 +85,10 @@
   let dragOver = $state<number | null>(null);
   let press: { index: number; y: number } | null = null;
   let justDragged = false;
-  let list: HTMLOListElement | undefined = $state();
+  /** A similar song is held over the listener's own, at their end. */
+  let keeping = $state(false);
+  let list: HTMLElement | undefined = $state();
+  let heading: HTMLElement | undefined = $state();
 
   function onpointerdown(e: PointerEvent, index: number) {
     if (e.button !== 0) return;
@@ -53,24 +106,31 @@
     const box = list.getBoundingClientRect();
     if (e.clientY < box.top + 32) list.scrollBy({ top: -12 });
     else if (e.clientY > box.bottom - 32) list.scrollBy({ top: 12 });
-    const rows = [...list.children] as HTMLElement[];
+    const rows = [...list.querySelectorAll("li")];
     const before = rows.findIndex((row) => {
       const r = row.getBoundingClientRect();
       return e.clientY < r.top + r.height / 2;
     });
-    dragOver = before === -1 ? rows.length : before;
+    const over = before === -1 ? rows.length : before;
+    // The listener's own songs stay above the heading. A similar one can cross it.
+    const head = heading?.getBoundingClientRect();
+    keeping = dragFrom >= queue.own && over === queue.own && !!head && e.clientY < head.top + head.height / 2;
+    dragOver = dragFrom < queue.own ? Math.min(over, queue.own) : over;
   }
 
   function onpointerup() {
     const from = dragFrom;
     const before = dragOver;
-    press = null;
-    dragFrom = null;
-    dragOver = null;
+    const keep = keeping;
+    cancel();
     if (from === null || before === null) return;
     // The click that ends a drag doesn't also play the song.
     justDragged = true;
     setTimeout(() => (justDragged = false), 0);
+    if (keep) {
+      void player.keep(from);
+      return;
+    }
     const to = from < before ? before - 1 : before;
     if (to !== from) void player.move(from, to);
   }
@@ -79,8 +139,68 @@
     press = null;
     dragFrom = null;
     dragOver = null;
+    keeping = false;
+  }
+
+  /** The line under the last row of a part, where a song dropped there goes. */
+  function dropAfter(i: number): boolean {
+    if (dragFrom === null || dragOver !== i + 1) return false;
+    if (i === queue.own - 1) return dragFrom < queue.own || keeping;
+    return i === queue.tracks.length - 1;
+  }
+
+  function dropBefore(i: number): boolean {
+    return dragOver === i && !(i === queue.own && (keeping || (dragFrom ?? 0) < queue.own));
   }
 </script>
+
+{#snippet rows(tracks: Track[], from: number)}
+  {#each tracks as track, n (keys[from + n])}
+    {@const i = from + n}
+    {@const added = i >= queue.own}
+    <li
+      animate:flip={timing("gentle")}
+      out:slide={timing("snappy")}
+      class:current={i === queue.index}
+      class:played={queue.index !== null && i < queue.index}
+      class:missing={missing.has(i)}
+      class:dragging={dragFrom === i}
+      class:drop-before={dropBefore(i)}
+      class:drop-after={dropAfter(i)}
+      oncontextmenu={added ? (e) => menu.show(e, entries(i)) : undefined}
+    >
+      <button
+        class="row"
+        onclick={() => {
+          if (!justDragged) void player.jump(i);
+        }}
+        title={t("Play")}
+        onpointerdown={(e) => onpointerdown(e, i)}
+        onkeydown={(e) => {
+          if (added && isMenuKey(e)) menu.show(e, entries(i));
+        }}
+      >
+        <Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size={36} />
+        <span class="meta">
+          <span class="title">{track.title}</span>
+          <span class="artist">{missing.has(i) ? t("File not found, skipped") : track.artist}</span>
+        </span>
+        <span class="time">{track.duration_ms ? duration(track.duration_ms) : ""}</span>
+      </button>
+      {#if added}
+        <button
+          class="icon-button act"
+          title={t("Keep in queue")}
+          aria-label={t("Keep {title} in queue", { title: track.title })}
+          onclick={() => player.keep(i)}><Icon name="plus" size={16} /></button
+        >
+      {/if}
+      <button class="icon-button act" title={t("Remove from queue")} onclick={() => player.remove(i)}
+        ><Icon name="close" size={16} /></button
+      >
+    </li>
+  {/each}
+{/snippet}
 
 <!-- Followed on the window, so the drag goes on if the queue redraws under the pointer. -->
 <svelte:window {onpointermove} {onpointerup} onpointercancel={cancel} onblur={cancel} />
@@ -98,39 +218,28 @@
   {#if queue.tracks.length === 0}
     <p class="panel-empty">{t("Play an album or song and it shows up here.")}</p>
   {:else}
-    <ol class="panel-body" class:sorting={dragFrom !== null} bind:this={list}>
-      {#each queue.tracks as track, i (keys[i])}
-        <li
-          animate:flip={timing("gentle")}
-          out:slide={timing("snappy")}
-          class:current={i === queue.index}
-          class:played={queue.index !== null && i < queue.index}
-          class:missing={missing.has(i)}
-          class:dragging={dragFrom === i}
-          class:drop-before={dragOver === i}
-          class:drop-after={dragOver === queue.tracks.length && i === queue.tracks.length - 1}
-        >
-          <button
-            class="row"
-            onclick={() => {
-              if (!justDragged) void player.jump(i);
-            }}
-            title={t("Play")}
-            onpointerdown={(e) => onpointerdown(e, i)}
-          >
-            <Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size={36} />
-            <span class="meta">
-              <span class="title">{track.title}</span>
-              <span class="artist">{missing.has(i) ? t("File not found, skipped") : track.artist}</span>
-            </span>
-            <span class="time">{track.duration_ms ? duration(track.duration_ms) : ""}</span>
-          </button>
-          <button class="icon-button remove" title={t("Remove from queue")} onclick={() => player.remove(i)}
-            ><Icon name="close" size={16} /></button
-          >
-        </li>
-      {/each}
-    </ol>
+    <div class="panel-body" class:sorting={dragFrom !== null} bind:this={list}>
+      <ol aria-label={t("Your queue")}>
+        {@render rows(queue.tracks.slice(0, queue.own), 0)}
+      </ol>
+      <div class="similar" bind:this={heading}>
+        <label>
+          <span>{t("Similar songs")}</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={similarOn}
+            onchange={(e) => onsimilar(e.currentTarget.checked)}
+          />
+        </label>
+        <p role="status">{note}</p>
+      </div>
+      {#if queue.tracks.length > queue.own}
+        <ol aria-label={t("Similar songs")}>
+          {@render rows(queue.tracks.slice(queue.own), queue.own)}
+        </ol>
+      {/if}
+    </div>
   {/if}
 </aside>
 
@@ -143,7 +252,31 @@
   ol {
     list-style: none;
     margin: 0;
-    padding: 0 var(--space-2) var(--space-4);
+    padding: 0 var(--space-2);
+  }
+
+  .panel-body {
+    padding-bottom: var(--space-4);
+  }
+
+  .similar {
+    padding: var(--space-4) var(--space-4) var(--space-2);
+  }
+
+  .similar label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .similar p {
+    margin: var(--space-1) 0 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
 
   li {
@@ -251,13 +384,13 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .remove {
+  .act {
     visibility: hidden;
     margin-right: var(--space-1);
   }
 
-  li:hover .remove,
-  .remove:focus-visible {
+  li:hover .act,
+  li:focus-within .act {
     visibility: visible;
   }
 

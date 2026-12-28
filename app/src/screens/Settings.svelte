@@ -135,6 +135,7 @@
     | "bit_perfect"
     | "close_to_tray"
     | "remember_queue"
+    | "similar_songs"
     | "discord_presence"
     | "live_count"
     | "check_updates"
@@ -275,6 +276,11 @@
       key: "remember_queue",
       label: "Remember the queue",
       hint: "Open Melo with the same songs, paused where you stopped. Turning this off deletes the saved queue",
+    },
+    {
+      key: "similar_songs",
+      label: "Keep playing similar songs",
+      hint: "When your queue ends, carry on with songs like the last one. Sends that song to YouTube Music",
     },
     {
       key: "offline_mode",

@@ -12,6 +12,10 @@ const RATE: u32 = 48_000;
 const FRAMES: u64 = 12_000;
 
 fn write_track(dir: &Path, id: i64) -> Track {
+    write_long_track(dir, id, FRAMES)
+}
+
+fn write_long_track(dir: &Path, id: i64, frames: u64) -> Track {
     let path = dir.join(format!("{id}.wav"));
     let spec = hound::WavSpec {
         channels: 2,
@@ -20,7 +24,7 @@ fn write_track(dir: &Path, id: i64) -> Track {
         sample_format: hound::SampleFormat::Float,
     };
     let mut w = hound::WavWriter::create(&path, spec).unwrap();
-    for i in 0..FRAMES {
+    for i in 0..frames {
         let s = ((i as f32) * 0.05).sin() * 0.25;
         w.write_sample(s).unwrap();
         w.write_sample(s).unwrap();
@@ -591,4 +595,66 @@ fn without_a_network_the_song_stays_paused_at_its_place() {
     rig.wait_until("both play once the network is back", |s| {
         s.queue_index == Some(1) && s.status == PlaybackStatus::Playing
     });
+}
+
+#[test]
+fn similar_songs_carry_on_after_the_queue_and_become_part_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    // Written before any of them plays, so none is read half written.
+    let songs = album(dir.path(), [1, 2, 3]);
+    rig.player.play_tracks(songs[..1].to_vec(), 0);
+    // The one already queued is left out.
+    assert_eq!(rig.player.add_similar(songs), 2);
+    let queue = rig.player.queue();
+    assert_eq!((queue.tracks.len(), queue.own), (3, 1));
+    assert_eq!(rig.player.song_ids(), vec![1]);
+    rig.wait_until("the similar song plays", |s| s.queue_index == Some(1));
+    assert_eq!(rig.player.queue().own, 2);
+    assert_eq!(rig.player.ending().chosen.unwrap().1.id, 1);
+    rig.wait_until("it stops", |s| s.status == PlaybackStatus::Stopped);
+    assert_eq!(rig.started(), vec![1, 2, 3]);
+    // The queue the screen was last sent is the one that is there.
+    let events = rig.events.lock().unwrap();
+    let shown = events.iter().rev().find_map(|e| match e {
+        PlayerEvent::Queue(q) => Some(q.own),
+        _ => None,
+    });
+    assert_eq!(shown, Some(3));
+}
+
+#[test]
+fn taking_similar_songs_out_late_still_stops_after_the_last_song() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    // Short enough for the engine to have run on into the second, long enough for that not to
+    // be heard yet on a busy computer.
+    let first = write_long_track(dir.path(), 1, 8 * FRAMES);
+    rig.player.play_tracks(vec![first], 0);
+    rig.player.add_similar(album(dir.path(), [2]));
+    let start = Instant::now();
+    let ran_on = || {
+        let p = rig.player.lock();
+        p.decoding != p.loaded
+    };
+    while !ran_on() {
+        assert!(start.elapsed() < Duration::from_secs(5), "never ran on");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(rig.player.queue().index, Some(0));
+    rig.player.drop_similar();
+    rig.wait_until("it stops", |s| s.status == PlaybackStatus::Stopped);
+    assert_eq!(rig.started(), vec![1]);
+    assert_eq!(rig.player.queue().tracks.len(), 1);
+}
+
+#[test]
+fn repeat_leaves_no_place_for_similar_songs() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.play_tracks(album(dir.path(), [1]), 0);
+    rig.player.add_similar(album(dir.path(), [2]));
+    rig.player.set_repeat(Repeat::All);
+    assert_eq!(rig.player.queue().tracks.len(), 1);
+    assert_eq!(rig.player.add_similar(album(dir.path(), [3])), 0);
 }

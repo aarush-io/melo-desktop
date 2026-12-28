@@ -98,6 +98,12 @@ pub fn apply_sound(player: &Player, settings: &Settings) {
     }));
 }
 
+fn similar_changed(app: &AppHandle) {
+    if let Some(similar) = app.try_state::<crate::similar::SimilarSongs>() {
+        similar.player_changed();
+    }
+}
+
 fn on_event(app: &AppHandle, event: PlayerEvent) {
     match event {
         PlayerEvent::State(state) => {
@@ -112,6 +118,7 @@ fn on_event(app: &AppHandle, event: PlayerEvent) {
             }
             let _ = app.emit("player://state", &*state);
             crate::together::player_changed(app);
+            similar_changed(app);
         }
         PlayerEvent::Queue(queue) => {
             let _ = app.emit("player://queue", queue);
@@ -119,6 +126,7 @@ fn on_event(app: &AppHandle, event: PlayerEvent) {
                 kept.queue_changed();
             }
             crate::together::player_changed(app);
+            similar_changed(app);
         }
         PlayerEvent::Position { position_ms } => {
             let _ = app.emit("player://position", position_ms);

@@ -444,9 +444,16 @@ fn follow(
     }
 }
 
+/// The queue without the similar songs Melo adds, which a room never gets.
+fn own_queue(player: &melo_player::Player) -> melo_models::QueueView {
+    let mut queue = player.queue();
+    queue.tracks.truncate(queue.own);
+    queue
+}
+
 fn deck(player: &melo_player::Player) -> Deck {
     let state = player.state();
-    let queue = player.queue();
+    let queue = own_queue(player);
     let upcoming = match queue.index {
         Some(i) => queue.tracks[i + 1..]
             .iter()
@@ -465,7 +472,7 @@ fn deck(player: &melo_player::Player) -> Deck {
 
 fn host_view(player: &melo_player::Player) -> HostView {
     let state = player.state();
-    let queue = player.queue();
+    let queue = own_queue(player);
     let from = queue.index.unwrap_or(0);
     let shared: Vec<RoomTrack> = queue
         .tracks
@@ -494,7 +501,7 @@ fn adopt_guest_additions(
         let Some(new) = player_track(&track) else {
             continue;
         };
-        let queue = player.queue();
+        let queue = own_queue(player);
         let from = queue.index.unwrap_or(0);
         let at = before
             .and_then(|id| {

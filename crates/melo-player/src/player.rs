@@ -8,6 +8,7 @@ use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, SavedQueue, Sl
 use tracing::{debug, info, warn};
 
 use crate::queue::{Entry, Queue};
+use crate::similar::Ending;
 
 /// Pressing previous later than this into a track starts it again instead.
 const RESTART_AFTER_MS: u64 = 3_000;
@@ -230,10 +231,13 @@ impl Player {
         (p.queue.index(), p.position_now())
     }
 
-    /// The ids of the songs queued, in play order.
+    /// The ids of the listener's own songs in the queue, in play order.
     pub fn song_ids(&self) -> Vec<i64> {
         let p = self.lock();
-        p.queue.entries().iter().map(|e| e.track.id).collect()
+        p.queue.entries()[..p.queue.own()]
+            .iter()
+            .map(|e| e.track.id)
+            .collect()
     }
 
     /// Puts a saved queue back, paused at its place, unless something is queued already.
@@ -256,6 +260,65 @@ impl Player {
         p.emit_queue();
         p.emit_state();
         true
+    }
+
+    /// How the queue ends, for deciding on similar songs.
+    pub fn ending(&self) -> Ending {
+        let p = self.lock();
+        let pair = |e: &Entry| (e.key, e.track.clone());
+        let len = p.queue.len();
+        Ending {
+            playing: p.status == PlaybackStatus::Playing,
+            left: p.queue.index().map_or(len, |i| len - i - 1),
+            similar: len - p.queue.own(),
+            repeat: p.queue.repeat() != Repeat::Off,
+            stops: matches!(p.sleep, Some(Sleep::EndOfTrack)),
+            chosen: p.queue.last_chosen().map(pair),
+            last: p.queue.entries().last().map(pair),
+        }
+    }
+
+    /// Adds similar songs after everything queued, leaving out those already there. Returns
+    /// how many were added: none with repeat on, or without a queue to follow.
+    pub fn add_similar(&self, tracks: Vec<Track>) -> usize {
+        let mut p = self.lock();
+        if p.queue.is_empty() || p.queue.repeat() != Repeat::Off {
+            return 0;
+        }
+        let mut seen: HashSet<i64> = p.queue.entries().iter().map(|e| e.track.id).collect();
+        let videos: HashSet<String> = p
+            .queue
+            .entries()
+            .iter()
+            .filter_map(|e| e.track.video_id.clone())
+            .collect();
+        let new: Vec<Track> = tracks
+            .into_iter()
+            .filter(|t| t.video_id.as_ref().is_none_or(|v| !videos.contains(v)))
+            .filter(|t| seen.insert(t.id))
+            .collect();
+        let added = new.len();
+        if added > 0 {
+            p.queue.add_similar(new);
+            p.after_queue_change();
+        }
+        added
+    }
+
+    /// Takes the similar songs out of the queue. One that is playing stays.
+    pub fn drop_similar(&self) {
+        let mut p = self.lock();
+        if p.queue.drop_similar() {
+            p.after_queue_change();
+        }
+    }
+
+    /// Moves a similar song to the end of the listener's own.
+    pub fn keep_similar(&self, index: usize) {
+        let mut p = self.lock();
+        if p.queue.keep(index) {
+            p.after_queue_change();
+        }
     }
 
     /// Whether sound is actually coming out: playing, fetched and started.
@@ -372,7 +435,8 @@ impl Player {
     /// Plays the track at `index` in the queue.
     pub fn jump(&self, index: usize) {
         let mut p = self.act();
-        if p.queue.jump(index).is_some() {
+        if index < p.queue.len() {
+            p.jump(index);
             p.load_current(0, true);
         }
     }
@@ -430,7 +494,7 @@ impl Player {
         let mut p = self.act();
         match p.queue.manual_next() {
             Some(i) => {
-                p.queue.jump(i);
+                p.jump(i);
                 let play = p.status != PlaybackStatus::Paused;
                 p.load_current(0, play);
             }
@@ -496,8 +560,12 @@ impl Player {
 
     pub fn set_repeat(&self, repeat: Repeat) {
         let mut p = self.lock();
+        let before = p.queue.len();
         p.queue.set_repeat(repeat);
         p.sync_next();
+        if p.queue.len() != before {
+            p.emit_queue();
+        }
         p.emit_state();
     }
 
@@ -612,6 +680,7 @@ impl Inner {
                 .iter()
                 .map(|e| e.track.clone())
                 .collect(),
+            own: self.queue.own(),
             index: self.queue.index(),
             missing: self
                 .queue
@@ -621,6 +690,30 @@ impl Inner {
                 .filter(|(_, e)| self.missing.contains(&e.key))
                 .map(|(i, _)| i)
                 .collect(),
+        }
+    }
+
+    /// Makes `index` current. A similar song that starts becomes the listener's own, which the
+    /// queue shows.
+    fn jump(&mut self, index: usize) {
+        let own = self.queue.own();
+        self.queue.jump(index);
+        if self.queue.own() != own {
+            self.emit_queue();
+        }
+    }
+
+    /// Plays what comes after the current track, or stops at the end of the queue.
+    fn go_on(&mut self) {
+        match self.upcoming() {
+            Some(i) => {
+                self.jump(i);
+                self.load_current(0, true);
+            }
+            None => {
+                self.stop_engine();
+                self.emit_state();
+            }
         }
     }
 
@@ -841,16 +934,7 @@ impl Inner {
                 self.failed.insert(key);
                 if waiting.is_some() {
                     self.set_error(format!("Couldn't play {title}: {message}"));
-                    match self.upcoming() {
-                        Some(i) => {
-                            self.queue.jump(i);
-                            self.load_current(0, true);
-                        }
-                        None => {
-                            self.stop_engine();
-                            self.emit_state();
-                        }
-                    }
+                    self.go_on();
                 } else {
                     self.sync_next();
                 }
@@ -906,6 +990,11 @@ impl Inner {
         match event {
             EngineEvent::TrackStarted { id } => {
                 let Some(pos) = self.queue.position_of(id) else {
+                    // The engine had already run on into a track that was then taken out of
+                    // the queue: play what comes next instead.
+                    if self.decoding == Some(id) && self.loaded.is_some_and(|l| l != id) {
+                        self.go_on();
+                    }
                     return;
                 };
                 // The engine had already run on into this track when "stop after this track"
@@ -915,12 +1004,12 @@ impl Inner {
                 {
                     info!("sleep timer: stopping after the track");
                     self.sleep = None;
-                    self.queue.jump(pos);
+                    self.jump(pos);
                     self.stop_engine();
                     self.emit_state();
                     return;
                 }
-                self.queue.jump(pos);
+                self.jump(pos);
                 self.loaded = Some(id);
                 // A file that was gone has come back.
                 if self.missing.remove(&id) {
@@ -954,7 +1043,7 @@ impl Inner {
                 // Something may have been queued too late for the engine to run straight on.
                 match self.upcoming() {
                     Some(i) => {
-                        self.queue.jump(i);
+                        self.jump(i);
                         self.load_current(0, true);
                     }
                     None if matches!(self.sleep, Some(Sleep::EndOfTrack)) => {
@@ -963,7 +1052,7 @@ impl Inner {
                         // Stay on the next track, so play carries on from there tomorrow.
                         if let Some(i) = self.queue.auto_next_from(self.queue.index().unwrap_or(0))
                         {
-                            self.queue.jump(i);
+                            self.jump(i);
                         }
                         self.stop_engine();
                         self.emit_state();
@@ -1003,16 +1092,7 @@ impl Inner {
                 }
                 if self.loaded == Some(id) && !self.started {
                     // It never started, so the engine has nothing to run on into.
-                    match self.upcoming() {
-                        Some(i) => {
-                            self.queue.jump(i);
-                            self.load_current(0, true);
-                        }
-                        None => {
-                            self.stop_engine();
-                            self.emit_state();
-                        }
-                    }
+                    self.go_on();
                 } else {
                     // The engine moves on by itself; prepare what follows the failed track.
                     if self.next == Some(id) {

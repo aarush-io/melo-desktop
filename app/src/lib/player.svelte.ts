@@ -1,11 +1,20 @@
 // The player as the UI sees it: kept up to date from the Rust side's events.
 
-import { onPlayerPosition, onPlayerQueue, onPlayerState, playerQueue, playerState } from "./api";
-import { emptyPlayerState, type PlayerState, type QueueView } from "./types";
+import {
+  onPlayerPosition,
+  onPlayerQueue,
+  onPlayerState,
+  onSimilarSongs,
+  playerQueue,
+  playerState,
+  similarSongs,
+} from "./api";
+import { emptyPlayerState, type PlayerState, type QueueView, type SimilarView } from "./types";
 
 class PlayerStore {
   state = $state<PlayerState>({ ...emptyPlayerState });
-  queue = $state<QueueView>({ tracks: [], index: null });
+  queue = $state<QueueView>({ tracks: [], own: 0, index: null });
+  similar = $state<SimilarView>({ status: "waiting", like: null });
   /** Set while the user drags the seek bar, so position updates don't fight them. */
   seeking = $state(false);
 
@@ -21,11 +30,16 @@ class PlayerStore {
         }
       }),
       onPlayerQueue((q) => (this.queue = q)),
+      onSimilarSongs((s) => (this.similar = s)),
       onPlayerPosition((ms) => {
         if (!this.seeking) this.state.position_ms = ms;
       }),
     ]);
-    [this.state, this.queue] = await Promise.all([playerState(), playerQueue()]);
+    [this.state, this.queue, this.similar] = await Promise.all([
+      playerState(),
+      playerQueue(),
+      similarSongs(),
+    ]);
     return () => unlisten.forEach((u) => u());
   }
 }

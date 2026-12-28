@@ -63,6 +63,8 @@ pub struct PlayerState {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct QueueView {
     pub tracks: Vec<Track>,
+    /// How many of `tracks` are the listener's own. The rest are similar songs Melo added.
+    pub own: usize,
     pub index: Option<usize>,
     /// Places in `tracks` whose file is gone from this computer, which are skipped.
     #[serde(default)]
@@ -80,4 +82,41 @@ pub struct SavedQueue {
     pub index: Option<usize>,
     /// How far into the current song.
     pub position_ms: u64,
+}
+
+/// What similar songs are doing, or why there are none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimilarStatus {
+    /// Switched off.
+    #[default]
+    Off,
+    /// A Together room plays only what people add.
+    Room,
+    /// Offline mode is on.
+    Offline,
+    /// Repeat is on, so the queue has no end.
+    Repeat,
+    /// The sleep timer stops the music after this song.
+    Sleep,
+    /// The last song is a file, which nothing similar can be looked up for.
+    File,
+    /// The queue isn't near its end yet.
+    Waiting,
+    Looking,
+    /// They are in the queue.
+    Ready,
+    /// The lookup failed, and is tried again.
+    Failed,
+    /// There were none.
+    Nothing,
+}
+
+/// The similar songs part of the queue, as the UI shows it. The songs themselves are in
+/// [`QueueView::tracks`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimilarView {
+    pub status: SimilarStatus,
+    /// The title of the song they are like.
+    pub like: Option<String>,
 }

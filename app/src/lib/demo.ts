@@ -163,7 +163,7 @@ export const demoPlayerState: PlayerState = {
   sleep_timer: null,
 };
 
-export const demoQueue: QueueView = { tracks: demoTracks, index: nowIndex };
+export const demoQueue: QueueView = { tracks: demoTracks, own: demoTracks.length, index: nowIndex };
 
 // Two verses with an instrumental gap between them, two singers and a background vocal, so
 // the demo shows each way lyrics can be laid out.

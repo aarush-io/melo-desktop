@@ -5,6 +5,9 @@
 - **Carry on where you left off**: Melo opens with the queue from last time, shuffled order and
   all, paused at the same second. Nothing plays until you press play. Together rooms aren't
   kept: the queue from before the room comes back. Settings, Playback can turn this off.
+- **Keep playing similar songs**: when your queue is about to end, Melo adds songs like your last
+  one below it, under their own heading. Keep the ones you want, or switch it off in the queue
+  or in Settings, Playback.
 - **No internet**: a song that can't be fetched stays paused at its place, instead of Melo
   skipping through the whole queue.
 - **Files that are gone** are skipped, and the queue says which.
