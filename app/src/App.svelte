@@ -10,6 +10,7 @@
   import LyricsPanel from "./components/LyricsPanel.svelte";
   import LyricsPicker from "./components/LyricsPicker.svelte";
   import ShareCard from "./components/ShareCard.svelte";
+  import SignInRefused from "./components/youtube/SignInRefused.svelte";
   import { lyricsStore, NUDGE_MS } from "./lib/lyrics.svelte";
   import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
@@ -557,6 +558,7 @@
   <SettingsDialog {settings} onchange={updateSettings} onexportlogs={sendLogs} />
   <LyricsPicker />
   <ShareCard latin={settings.lyrics_stage.latin} />
+  <SignInRefused />
 
   <TitleBar {searchFocus} onpalette={() => (palette = true)} />
 

@@ -481,6 +481,11 @@ export function onYouTubeSession(handler: () => void): Promise<UnlistenFn> {
   return isTauri() ? listen("youtube://session", () => handler()) : noop();
 }
 
+/** Sent when Google turned the sign-in away; its window has closed by then. */
+export function onYouTubeRefused(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("youtube://sign-in-refused", () => handler()) : noop();
+}
+
 export function onYouTubeDownload(
   handler: (p: DownloadProgress) => void,
 ): Promise<UnlistenFn> {

@@ -6,14 +6,16 @@
 //! there is none, in a file only this user can read), so the session lasts across restarts.
 
 use std::path::Path;
+use std::time::Duration;
 
 use melo_models::{YouTubeAccount, YouTubeSession};
 use melo_youtube::Auth;
 use serde_json::json;
 use tauri::{
-    AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder, webview::PageLoadEvent,
+    AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
+    webview::PageLoadEvent,
 };
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::secret_store::SecretStore;
 use crate::youtube::YouTubeService;
@@ -22,9 +24,13 @@ const SIGN_IN_WINDOW: &str = "youtube-sign-in";
 const REFRESH_WINDOW: &str = "youtube-refresh";
 const MUSIC_URL: &str = "https://music.youtube.com/";
 const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
-/// Google turns away sign-ins from pages it thinks are embedded in an app, so the window says
-/// it is a desktop browser.
-const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36 Edg/138.0.0.0";
+/// Makes Google's windows give another browser name, to find out which ones Google accepts.
+/// Only for testing: normally each window gives the name of the web view it really is. A name
+/// that doesn't fit the web view (Edge on Windows, said by a Mac) is itself a reason for Google
+/// to turn a sign-in away.
+const AGENT_OVERRIDE: &str = "MELO_SIGN_IN_AGENT";
+/// How often the sign-in window's address is looked at, to notice when Google refuses.
+const ADDRESS_CHECK: Duration = Duration::from_millis(400);
 const KEYCHAIN_ENTRY: &str = "YouTube Music session key";
 /// Marks the session file's format.
 const MAGIC: &[u8] = b"MELOYT1";
@@ -106,8 +112,7 @@ pub fn open_sign_in(app: &AppHandle) -> tauri::Result<()> {
     if let Some(main) = app.get_webview_window("main") {
         builder = builder.parent(&main)?;
     }
-    builder
-        .user_agent(BROWSER_USER_AGENT)
+    let window = with_agent(builder)
         .on_navigation(|url| url.scheme() == "https")
         .on_page_load(|window, payload| {
             if payload.event() == PageLoadEvent::Finished && is_music(payload.url()) {
@@ -124,7 +129,63 @@ pub fn open_sign_in(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build()?;
+    watch_for_refusal(window);
     Ok(())
+}
+
+/// Gives the window the browser name being tested, if there is one.
+fn with_agent(
+    builder: WebviewWindowBuilder<'_, Wry, AppHandle>,
+) -> WebviewWindowBuilder<'_, Wry, AppHandle> {
+    match std::env::var(AGENT_OVERRIDE) {
+        Ok(agent) if !agent.trim().is_empty() => {
+            info!(
+                agent,
+                "Google's windows give a browser name picked for testing"
+            );
+            builder.user_agent(agent.trim())
+        }
+        _ => builder,
+    }
+}
+
+/// Follows the sign-in window's address until it closes. If Google turns the sign-in away, the
+/// window closes and the main one explains. Google changes the address without loading a new
+/// page, so page loads alone would miss it. Only the address is read, never the page.
+fn watch_for_refusal(window: WebviewWindow) {
+    std::thread::spawn(move || {
+        let app = window.app_handle().clone();
+        let mut last = String::new();
+        loop {
+            std::thread::sleep(ADDRESS_CHECK);
+            if app.get_webview_window(SIGN_IN_WINDOW).is_none() {
+                return;
+            }
+            // There is no address for a moment while a page is being opened.
+            let Ok(url) = window.url() else { continue };
+            // Without the rest of the address, which can say who is signing in.
+            let place = format!("{}{}", url.host_str().unwrap_or_default(), url.path());
+            if place != last {
+                debug!(place, "the sign-in window moved");
+                last = place;
+            }
+            if is_refused(&url) {
+                break;
+            }
+        }
+        warn!(place = last, "Google turned the sign-in away");
+        // The sign-in window always stays in front of the main one, so it has to go before the
+        // main one can explain.
+        if let Err(e) = window.close() {
+            warn!(error = %e, "could not close the sign-in window");
+        }
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.unminimize();
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
+        let _ = app.emit("youtube://sign-in-refused", ());
+    });
 }
 
 /// Loads YouTube Music out of sight, so Google can renew the session's cookies.
@@ -135,10 +196,10 @@ fn open_hidden_refresh(app: &AppHandle) -> tauri::Result<()> {
     let url: Url = MUSIC_URL
         .parse()
         .map_err(|_| tauri::Error::InvalidWebviewUrl("music"))?;
-    WebviewWindowBuilder::new(app, REFRESH_WINDOW, WebviewUrl::External(url))
+    let builder = WebviewWindowBuilder::new(app, REFRESH_WINDOW, WebviewUrl::External(url))
         .visible(false)
-        .skip_taskbar(true)
-        .user_agent(BROWSER_USER_AGENT)
+        .skip_taskbar(true);
+    with_agent(builder)
         .on_navigation(|url| url.scheme() == "https")
         .on_page_load(|window, payload| {
             if payload.event() == PageLoadEvent::Finished && is_music(payload.url()) {
@@ -157,6 +218,17 @@ fn open_hidden_refresh(app: &AppHandle) -> tauri::Result<()> {
 
 fn is_music(url: &Url) -> bool {
     url.scheme() == "https" && url.host_str() == Some("music.youtube.com")
+}
+
+/// Whether this is Google's "This browser or app may not be secure" page, such as
+/// `accounts.google.com/v3/signin/rejected`.
+fn is_refused(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("accounts.google.com")
+        && url
+            .path()
+            .trim_end_matches('/')
+            .ends_with("/signin/rejected")
 }
 
 /// Reads the window's cookies for YouTube Music and, if they hold a session, uses and saves
@@ -247,4 +319,38 @@ pub fn sign_out(app: &AppHandle) {
         Err(e) => warn!(error = %e, "could not clear Google's cookies"),
     }
     info!("signed out of YouTube Music");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn refused(url: &str) -> bool {
+        is_refused(&url.parse().unwrap())
+    }
+
+    #[test]
+    fn googles_refusal_page_is_recognised() {
+        assert!(refused(
+            "https://accounts.google.com/v3/signin/rejected?continue=https%3A%2F%2Fmusic.youtube.com%2F&rrk=46"
+        ));
+        assert!(refused("https://accounts.google.com/signin/rejected"));
+        assert!(refused("https://accounts.google.com/v3/signin/rejected/"));
+    }
+
+    #[test]
+    fn other_pages_are_not_a_refusal() {
+        assert!(!refused(SIGN_IN_URL));
+        assert!(!refused(MUSIC_URL));
+        // A wrong password or a second step is Google's to explain.
+        assert!(!refused(
+            "https://accounts.google.com/v3/signin/challenge/pwd"
+        ));
+        // Only the page itself counts, not an address that mentions it.
+        assert!(!refused(
+            "https://accounts.google.com/v3/signin/identifier?continue=/signin/rejected"
+        ));
+        assert!(!refused("https://example.com/v3/signin/rejected"));
+        assert!(!refused("http://accounts.google.com/v3/signin/rejected"));
+    }
 }
