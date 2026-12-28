@@ -23,6 +23,7 @@ mod playback;
 mod queue_state;
 mod scrobble;
 mod secret_store;
+mod similar;
 mod spotify;
 mod state;
 mod stats;
@@ -107,6 +108,7 @@ fn main() {
                 data_dir.join("downloads"),
             ));
             queue_state::start(app.handle());
+            similar::start(app.handle());
             app.state::<together::TogetherService>().restore();
             youtube_session::restore(app.handle());
             app.state::<youtube::YouTubeService>().prepare_in_background();
@@ -227,6 +229,8 @@ fn main() {
             commands::remove_from_queue,
             commands::move_in_queue,
             commands::clear_queue,
+            commands::similar_songs,
+            commands::keep_similar,
             commands::jump_to,
             commands::toggle_play,
             commands::next_track,

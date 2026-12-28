@@ -1,6 +1,6 @@
 //! The play queue: what plays, in which order, and what comes next.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use melo_models::{Repeat, SavedQueue, Track};
 
@@ -16,9 +16,16 @@ pub struct Entry {
 
 #[derive(Debug, Default)]
 pub struct Queue {
-    /// Play order. With shuffle on, this is the shuffled order.
+    /// Play order: the listener's own tracks, then the similar ones Melo added. With shuffle
+    /// on, the listener's own are in the shuffled order.
     entries: Vec<Entry>,
-    /// The order the tracks were added in, kept so shuffle can be turned off again.
+    /// How many of `entries` are the listener's own. The current track always is: a similar
+    /// one becomes theirs as it starts.
+    own: usize,
+    /// Tracks Melo picked that became the listener's by playing, not by being asked for.
+    picked: HashSet<i64>,
+    /// The order the listener's own tracks were added in, kept so shuffle can be turned off
+    /// again.
     original: Vec<i64>,
     index: Option<usize>,
     shuffle: bool,
@@ -65,6 +72,63 @@ impl Queue {
         self.entries.is_empty()
     }
 
+    /// How many tracks are the listener's own. Similar ones come after them.
+    pub fn own(&self) -> usize {
+        self.own
+    }
+
+    /// The track the listener added last, leaving out those Melo picked.
+    pub fn last_chosen(&self) -> Option<&Entry> {
+        let key = self
+            .original
+            .iter()
+            .rev()
+            .find(|k| !self.picked.contains(k))?;
+        self.entries.iter().find(|e| e.key == *key)
+    }
+
+    /// Adds similar tracks after everything else.
+    pub fn add_similar(&mut self, tracks: Vec<Track>) {
+        let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
+        self.entries.extend(new);
+        self.adopt();
+    }
+
+    /// Takes out the similar tracks that haven't played. True when there were any.
+    pub fn drop_similar(&mut self) -> bool {
+        let any = self.entries.len() > self.own;
+        self.entries.truncate(self.own);
+        any
+    }
+
+    /// Makes the similar track at `index` the last of the listener's own.
+    pub fn keep(&mut self, index: usize) -> bool {
+        if index < self.own || index >= self.entries.len() {
+            return false;
+        }
+        let entry = self.entries.remove(index);
+        self.original.push(entry.key);
+        self.entries.insert(self.own, entry);
+        self.own += 1;
+        true
+    }
+
+    /// Makes the similar tracks up to the current one the listener's own.
+    fn adopt(&mut self) {
+        while self.index.is_some_and(|i| i >= self.own) {
+            let key = self.entries[self.own].key;
+            self.original.push(key);
+            self.picked.insert(key);
+            self.own += 1;
+        }
+    }
+
+    /// Forgets marks of tracks that are gone.
+    fn tidy(&mut self) {
+        let original = &self.original;
+        self.picked.retain(|k| original.contains(k));
+    }
+
     /// Recently played tracks, newest first.
     pub fn history(&self) -> impl Iterator<Item = &Track> {
         self.history.iter()
@@ -96,23 +160,22 @@ impl Queue {
     pub fn set(&mut self, tracks: Vec<Track>, start: usize) {
         self.entries = tracks.into_iter().map(|t| self.entry(t)).collect();
         self.original = self.entries.iter().map(|e| e.key).collect();
+        self.own = self.entries.len();
+        self.picked.clear();
         self.index = (!self.entries.is_empty()).then(|| start.min(self.entries.len() - 1));
         if self.shuffle {
             self.shuffle_after_current();
         }
     }
 
-    /// The queue as it can be kept between runs. The place in the song is the player's to fill
-    /// in.
+    /// The queue as it can be kept between runs, without the similar tracks: those are looked
+    /// up again. The place in the song is the player's to fill in.
     pub fn save(&self) -> SavedQueue {
-        let places: std::collections::HashMap<i64, usize> = self
-            .entries
-            .iter()
-            .enumerate()
-            .map(|(i, e)| (e.key, i))
-            .collect();
+        let own = &self.entries[..self.own];
+        let places: std::collections::HashMap<i64, usize> =
+            own.iter().enumerate().map(|(i, e)| (e.key, i)).collect();
         SavedQueue {
-            tracks: self.entries.iter().map(|e| e.track.clone()).collect(),
+            tracks: own.iter().map(|e| e.track.clone()).collect(),
             original: self
                 .original
                 .iter()
@@ -130,6 +193,8 @@ impl Queue {
         let want_shuffle = self.shuffle;
         self.entries = saved.tracks.into_iter().map(|t| self.entry(t)).collect();
         let count = self.entries.len();
+        self.own = count;
+        self.picked.clear();
         let mut places = saved.original.clone();
         places.sort_unstable();
         let whole = places.iter().copied().eq(0..count);
@@ -148,7 +213,7 @@ impl Queue {
         self.set_shuffle(want_shuffle);
     }
 
-    /// Adds tracks at the end.
+    /// Adds tracks at the end of the listener's own.
     pub fn append(&mut self, tracks: Vec<Track>) {
         let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
         self.original.extend(new.iter().map(|e| e.key));
@@ -156,11 +221,14 @@ impl Queue {
             // Mix the new tracks in among those still to come.
             let from = self.index.map_or(0, |i| i + 1);
             for entry in new {
-                let at = from + self.rng.below(self.entries.len() - from + 1);
+                let at = from + self.rng.below(self.own - from + 1);
                 self.entries.insert(at, entry);
+                self.own += 1;
             }
         } else {
-            self.entries.extend(new);
+            let count = new.len();
+            self.entries.splice(self.own..self.own, new);
+            self.own += count;
         }
     }
 
@@ -175,13 +243,14 @@ impl Queue {
         for (offset, entry) in new.into_iter().enumerate() {
             self.original.insert(original_at + offset, entry.key);
             self.entries.insert(at + offset, entry);
+            self.own += 1;
         }
     }
 
-    /// Adds tracks at `index` in the play order, or at the end past it. A track put before the
-    /// current one moves the current index along with it.
+    /// Adds tracks at `index` in the play order, or at the end of the listener's
+    /// own past them. A track put before the current one moves the current index along with it.
     pub fn insert_at(&mut self, index: usize, tracks: Vec<Track>) {
-        let at = index.min(self.entries.len());
+        let at = index.min(self.own);
         let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
         let count = new.len();
         let original_at = self
@@ -192,6 +261,7 @@ impl Queue {
         for (offset, entry) in new.into_iter().enumerate() {
             self.original.insert(original_at + offset, entry.key);
             self.entries.insert(at + offset, entry);
+            self.own += 1;
         }
         match self.index {
             Some(i) if at <= i => self.index = Some(i + count),
@@ -209,6 +279,8 @@ impl Queue {
         let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
         self.original.extend(new.iter().map(|e| e.key));
         self.entries.extend(new);
+        self.own = self.entries.len();
+        self.tidy();
         if self.index.is_none() && !self.entries.is_empty() {
             self.index = Some(0);
         }
@@ -222,25 +294,43 @@ impl Queue {
         }
         let entry = self.entries.remove(index);
         self.original.retain(|k| *k != entry.key);
+        self.picked.remove(&entry.key);
+        if index < self.own {
+            self.own -= 1;
+        }
         self.index = match self.index {
             _ if self.entries.is_empty() => None,
             Some(i) if index < i => Some(i - 1),
             Some(i) if index == i => Some(i.min(self.entries.len() - 1)),
             other => other,
         };
+        self.adopt();
         Some(entry)
     }
 
-    /// Moves a track to another place in the play order.
+    /// Moves a track to another place in the play order. A similar track moved in among the
+    /// listener's own becomes theirs; one of theirs goes no further than their last.
     pub fn move_entry(&mut self, from: usize, to: usize) {
-        if from >= self.entries.len() || to >= self.entries.len() || from == to {
+        if from >= self.entries.len() || to >= self.entries.len() {
+            return;
+        }
+        let to = if from < self.own {
+            to.min(self.own - 1)
+        } else {
+            to
+        };
+        if from == to {
             return;
         }
         let current = self.current().map(|e| e.key);
         let entry = self.entries.remove(from);
+        if from >= self.own && to < self.own {
+            self.original.push(entry.key);
+            self.own += 1;
+        }
         self.entries.insert(to, entry);
         if !self.shuffle {
-            self.original = self.entries.iter().map(|e| e.key).collect();
+            self.original = self.entries[..self.own].iter().map(|e| e.key).collect();
         }
         self.index = current.and_then(|k| self.position_of(k));
     }
@@ -248,6 +338,8 @@ impl Queue {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.original.clear();
+        self.own = 0;
+        self.picked.clear();
         self.index = None;
     }
 
@@ -255,6 +347,7 @@ impl Queue {
     pub fn jump(&mut self, index: usize) -> Option<&Entry> {
         if index < self.entries.len() {
             self.index = Some(index);
+            self.adopt();
         }
         self.current()
     }
@@ -306,11 +399,16 @@ impl Queue {
         }
     }
 
+    /// Changes repeat. Repeating the listener's own tracks leaves no place for similar ones.
     pub fn set_repeat(&mut self, repeat: Repeat) {
         self.repeat = repeat;
+        if repeat != Repeat::Off {
+            self.drop_similar();
+        }
     }
 
-    /// Turns shuffle on or off. The current track keeps playing either way.
+    /// Turns shuffle on or off. The current track keeps playing either way, and similar tracks
+    /// stay after the listener's own.
     pub fn set_shuffle(&mut self, on: bool) {
         if on == self.shuffle {
             return;
@@ -320,6 +418,7 @@ impl Queue {
             self.shuffle_after_current();
         } else {
             let current = self.current().map(|e| e.key);
+            let similar = self.entries.split_off(self.own);
             let mut by_key: std::collections::HashMap<i64, Entry> =
                 self.entries.drain(..).map(|e| (e.key, e)).collect();
             self.entries = self
@@ -327,11 +426,12 @@ impl Queue {
                 .iter()
                 .filter_map(|k| by_key.remove(k))
                 .collect();
+            self.entries.extend(similar);
             self.index = current.and_then(|k| self.position_of(k));
         }
     }
 
-    /// Puts the current track first and shuffles everything else after it.
+    /// Puts the current track first and shuffles the rest of the listener's own after it.
     fn shuffle_after_current(&mut self) {
         if let Some(i) = self.index {
             let current = self.entries.remove(i);
@@ -339,7 +439,7 @@ impl Queue {
             self.index = Some(0);
         }
         let from = usize::from(self.index.is_some());
-        let rest = &mut self.entries[from..];
+        let rest = &mut self.entries[from..self.own];
         for i in (1..rest.len()).rev() {
             let j = self.rng.below(i + 1);
             rest.swap(i, j);
@@ -588,5 +688,96 @@ mod tests {
         q.record_played();
         let heard: Vec<_> = q.history().map(|t| t.id).collect();
         assert_eq!(heard, [3, 1]);
+    }
+
+    /// The listener's own tracks, and the similar ones.
+    fn parts(q: &Queue) -> (Vec<i64>, Vec<i64>) {
+        let all = ids(q);
+        (all[..q.own()].to_vec(), all[q.own()..].to_vec())
+    }
+
+    #[test]
+    fn similar_tracks_stay_after_the_listeners_own() {
+        let mut q = Queue::new(7);
+        q.set(tracks(1..=2), 0);
+        q.add_similar(tracks([50, 51]));
+        q.append(tracks([3]));
+        q.insert_next(tracks([4]));
+        q.insert_at(99, tracks([5]));
+        assert_eq!(parts(&q), (vec![1, 4, 2, 3, 5], vec![50, 51]));
+
+        q.set_shuffle(true);
+        q.append(tracks(6..=20));
+        let (mut own, similar) = parts(&q);
+        own.sort_unstable();
+        assert_eq!(own, (1..=20).collect::<Vec<_>>());
+        assert_eq!(similar, vec![50, 51]);
+        q.set_shuffle(false);
+        assert_eq!(parts(&q).0[..5], [1, 4, 2, 3, 5]);
+        assert_eq!(parts(&q).1, vec![50, 51]);
+    }
+
+    #[test]
+    fn a_similar_track_becomes_the_listeners_as_it_plays() {
+        let mut q = Queue::new(7);
+        q.set(tracks([1]), 0);
+        q.add_similar(tracks([50, 51, 52]));
+        assert_eq!(q.auto_next(), Some(1));
+        q.jump(2);
+        assert_eq!(parts(&q), (vec![1, 50, 51], vec![52]));
+        // The listener still added only the first.
+        assert_eq!(q.last_chosen().unwrap().track.id, 1);
+        q.append(tracks([2]));
+        assert_eq!(q.last_chosen().unwrap().track.id, 2);
+        assert_eq!(parts(&q), (vec![1, 50, 51, 2], vec![52]));
+    }
+
+    #[test]
+    fn a_similar_track_can_be_kept_or_dragged_in() {
+        let mut q = Queue::new(7);
+        q.set(tracks(1..=2), 0);
+        q.add_similar(tracks([50, 51, 52]));
+        assert!(q.keep(3));
+        assert_eq!(parts(&q), (vec![1, 2, 51], vec![50, 52]));
+        assert_eq!(q.last_chosen().unwrap().track.id, 51);
+        assert!(!q.keep(0));
+        q.move_entry(4, 1);
+        assert_eq!(parts(&q), (vec![1, 52, 2, 51], vec![50]));
+        // One of the listener's own goes no further than their last.
+        q.move_entry(1, 4);
+        assert_eq!(parts(&q), (vec![1, 2, 51, 52], vec![50]));
+        q.set_shuffle(true);
+        q.set_shuffle(false);
+        assert_eq!(parts(&q), (vec![1, 2, 51, 52], vec![50]));
+    }
+
+    #[test]
+    fn removing_the_last_own_track_moves_on_to_a_similar_one() {
+        let mut q = Queue::new(7);
+        q.set(tracks([1]), 0);
+        q.add_similar(tracks([50, 51]));
+        q.remove(2);
+        assert_eq!(parts(&q), (vec![1], vec![50]));
+        q.remove(0);
+        assert_eq!(parts(&q), (vec![50], vec![]));
+        assert_eq!(q.current().unwrap().track.id, 50);
+    }
+
+    #[test]
+    fn similar_tracks_are_not_saved_and_repeat_and_clear_drop_them() {
+        let mut q = Queue::new(7);
+        q.set(tracks(1..=2), 1);
+        q.add_similar(tracks([50]));
+        let saved = q.save();
+        assert_eq!(saved.tracks.len(), 2);
+        assert_eq!(saved.original, vec![0, 1]);
+        q.set_repeat(Repeat::All);
+        assert_eq!(parts(&q), (vec![1, 2], vec![]));
+        assert_eq!(q.auto_next(), Some(0));
+        q.set_repeat(Repeat::Off);
+        q.add_similar(tracks([51]));
+        q.clear();
+        assert!(q.is_empty());
+        assert_eq!(q.own(), 0);
     }
 }

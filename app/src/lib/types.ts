@@ -47,6 +47,8 @@ export interface Settings {
   close_to_tray: boolean;
   /** Open with the queue from last time, paused where it was. */
   remember_queue: boolean;
+  /** Play songs like the last one when the queue ends. */
+  similar_songs: boolean;
   discord_presence: boolean;
   language: string | null;
   /** 0 to 100. */
@@ -155,6 +157,7 @@ export const defaultSettings: Settings = {
   stream_quality: "high",
   close_to_tray: false,
   remember_queue: true,
+  similar_songs: true,
   discord_presence: false,
   language: null,
   volume: 100,
@@ -293,9 +296,29 @@ export type SleepTimer =
 
 export interface QueueView {
   tracks: Track[];
+  /** How many of `tracks` are the listener's own. The rest are similar songs Melo added. */
+  own: number;
   index: number | null;
   /** Places in `tracks` whose file is gone from this computer. */
   missing?: number[];
+}
+
+/** What similar songs are doing, or why there are none. */
+export interface SimilarView {
+  status:
+    | "off"
+    | "room"
+    | "offline"
+    | "repeat"
+    | "sleep"
+    | "file"
+    | "waiting"
+    | "looking"
+    | "ready"
+    | "failed"
+    | "nothing";
+  /** The title of the song they are like. */
+  like: string | null;
 }
 
 export const emptyPlayerState: PlayerState = {

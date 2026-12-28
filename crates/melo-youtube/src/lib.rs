@@ -324,6 +324,20 @@ impl YouTube {
         self.with_client(|c| Ok(parse::watch_queue(&c.next(video_id, playlist_id)?)))
     }
 
+    /// Songs like `video_id`, as YouTube Music's radio picks them, or with the token of an
+    /// earlier answer, the ones after those.
+    pub fn radio(
+        &self,
+        video_id: &str,
+        token: Option<&str>,
+    ) -> Result<(Vec<YouTubeSong>, Option<String>)> {
+        let list = format!("RDAMVM{video_id}");
+        self.with_client(|c| {
+            let root = c.next_part(Some(video_id), Some(&list), token)?;
+            Ok(parse::watch_queue(&root))
+        })
+    }
+
     /// Every song in a playlist or album, following its pages to the end, up to `limit`.
     pub fn playlist_songs(&self, playlist_id: &str, limit: usize) -> Result<Vec<YouTubeSong>> {
         let (mut songs, mut token) = self.queue(None, Some(playlist_id))?;

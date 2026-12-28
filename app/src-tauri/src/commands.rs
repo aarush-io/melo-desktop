@@ -327,6 +327,22 @@ pub fn move_in_queue(app: AppHandle, playback: State<'_, Playback>, from: usize,
     }
 }
 
+/// What similar songs are doing, or why there are none.
+#[tauri::command]
+pub fn similar_songs(app: AppHandle) -> melo_models::SimilarView {
+    app.try_state::<crate::similar::SimilarSongs>()
+        .map(|s| s.view())
+        .unwrap_or_default()
+}
+
+/// Makes a similar song the last of the listener's own.
+#[tauri::command]
+pub fn keep_similar(app: AppHandle, playback: State<'_, Playback>, index: usize) {
+    if allow(&app, Op::Skip) {
+        playback.player.keep_similar(index);
+    }
+}
+
 #[tauri::command]
 pub fn clear_queue(app: AppHandle, playback: State<'_, Playback>) {
     if allow(&app, Op::Skip) {
@@ -864,10 +880,7 @@ pub async fn youtube_play_id(app: AppHandle, video_id: String) -> CommandResult<
     }
     let handle = app.clone();
     let id = video_id.clone();
-    let (songs, _) = youtube(app, "radio", move |s| {
-        s.yt.queue(Some(&id), Some(&format!("RDAMVM{id}")))
-    })
-    .await?;
+    let (songs, _) = youtube(app, "radio", move |s| s.yt.radio(&id, None)).await?;
     let start = songs
         .iter()
         .position(|s| s.video_id == video_id)
@@ -882,10 +895,7 @@ pub async fn youtube_play_id(app: AppHandle, video_id: String) -> CommandResult<
 pub async fn youtube_radio(app: AppHandle, song: YouTubeSong) -> CommandResult<()> {
     let handle = app.clone();
     let video_id = song.video_id.clone();
-    let (mut songs, _) = youtube(app, "radio", move |s| {
-        s.yt.queue(Some(&video_id), Some(&format!("RDAMVM{video_id}")))
-    })
-    .await?;
+    let (mut songs, _) = youtube(app, "radio", move |s| s.yt.radio(&video_id, None)).await?;
     if !songs.iter().any(|s| s.video_id == song.video_id) {
         songs.insert(0, song);
     }

@@ -593,7 +593,12 @@
         onresize={(px) => layout.setPanelWidth(px)}
       />
       {#if panel === "queue"}
-        <QueuePanel onclose={() => (panel = null)} onpick={(p) => (panel = p)} />
+        <QueuePanel
+          similarOn={settings.similar_songs}
+          onsimilar={(on) => updateSettings({ ...settings, similar_songs: on })}
+          onclose={() => (panel = null)}
+          onpick={(p) => (panel = p)}
+        />
       {:else}
         <LyricsPanel
           look={settings.lyrics_panel}

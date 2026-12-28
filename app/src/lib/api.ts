@@ -21,6 +21,7 @@ import {
   type Folder,
   type PlayerState,
   type QueueView,
+  type SimilarView,
   type Repeat,
   type ScanProgress,
   type Settings,
@@ -172,7 +173,11 @@ export async function playerQueue(): Promise<QueueView> {
     ? invoke<QueueView>("player_queue")
     : demo
       ? demoQueue
-      : { tracks: [], index: null };
+      : { tracks: [], own: 0, index: null };
+}
+
+export async function similarSongs(): Promise<SimilarView> {
+  return isTauri() ? invoke<SimilarView>("similar_songs") : { status: "waiting", like: null };
 }
 
 function call(cmd: string, args?: Record<string, unknown>): Promise<void> {
@@ -189,6 +194,8 @@ export const player = {
   remove: (index: number) => call("remove_from_queue", { index }),
   move: (from: number, to: number) => call("move_in_queue", { from, to }),
   clear: () => call("clear_queue"),
+  /** Moves a similar song to the end of the listener's own. */
+  keep: (index: number) => call("keep_similar", { index }),
   jump: (index: number) => call("jump_to", { index }),
   toggle: () => call("toggle_play"),
   next: () => call("next_track"),
@@ -370,6 +377,14 @@ export function onPlayerQueue(
 ): Promise<UnlistenFn> {
   return isTauri()
     ? listen<QueueView>("player://queue", (e) => handler(e.payload))
+    : noop();
+}
+
+export function onSimilarSongs(
+  handler: (s: SimilarView) => void,
+): Promise<UnlistenFn> {
+  return isTauri()
+    ? listen<SimilarView>("player://similar", (e) => handler(e.payload))
     : noop();
 }
 
