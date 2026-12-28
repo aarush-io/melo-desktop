@@ -601,9 +601,11 @@ fn without_a_network_the_song_stays_paused_at_its_place() {
 fn similar_songs_carry_on_after_the_queue_and_become_part_of_it() {
     let dir = tempfile::tempdir().unwrap();
     let rig = Rig::new();
-    rig.player.play_tracks(album(dir.path(), [1]), 0);
+    // Written before any of them plays, so none is read half written.
+    let songs = album(dir.path(), [1, 2, 3]);
+    rig.player.play_tracks(songs[..1].to_vec(), 0);
     // The one already queued is left out.
-    assert_eq!(rig.player.add_similar(album(dir.path(), [1, 2, 3])), 2);
+    assert_eq!(rig.player.add_similar(songs), 2);
     let queue = rig.player.queue();
     assert_eq!((queue.tracks.len(), queue.own), (3, 1));
     assert_eq!(rig.player.song_ids(), vec![1]);
