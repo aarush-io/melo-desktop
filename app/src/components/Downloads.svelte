@@ -26,6 +26,7 @@
       thumbnail: artUrl(d.art) ?? d.art_url,
       explicit: false,
       set_video_id: null,
+      liked: null,
     };
   }
 
@@ -61,6 +62,7 @@
         <SongRow
           song={shown(d)}
           saveId={d.id}
+          likeId={d.spotify_uri ? null : d.video_id}
           playing={now(d)}
           onplay={() => downloads.play(ids, i)}
           onplaynext={() => downloads.play([d.id], 0, "play_next")}
@@ -79,6 +81,7 @@
           <SongRow
             song={shown(d)}
             saveId={d.id}
+            likeId={d.spotify_uri ? null : d.video_id}
             playing={false}
             onplay={() => {}}
             onplaynext={() => {}}

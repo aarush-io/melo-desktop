@@ -12,6 +12,10 @@
   import ShareCard from "./components/ShareCard.svelte";
   import SignInRefused from "./components/youtube/SignInRefused.svelte";
   import { lyricsStore, NUDGE_MS } from "./lib/lyrics.svelte";
+  import Notes from "./components/Notes.svelte";
+  import LikeSignIn from "./components/youtube/LikeSignIn.svelte";
+  import { likeable, likes } from "./lib/likes.svelte";
+  import { notes } from "./lib/notes.svelte";
   import NowPlaying from "./components/NowPlaying.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
   import QueuePanel from "./components/QueuePanel.svelte";
@@ -278,6 +282,7 @@
       .catch(() => {});
     const disconnect = Promise.all([
       playerStore.connect(),
+      likes.connect(),
       youtube.connect(),
       spotify.refreshSession().then(() => () => {}),
       together.connect(),
@@ -339,6 +344,18 @@
     }
   }
 
+  // Hearts need the network. The one for the song playing may have to ask whether it is liked.
+  let online = $state(navigator.onLine);
+  $effect(() => {
+    likes.offline = settings.offline_mode || !online;
+  });
+  $effect(() => {
+    const song = likeable(playerStore.state.track);
+    void youtube.accountChanges;
+    void likes.offline;
+    if (song) untrack(() => void likes.look(song.id));
+  });
+
   $effect(() => applyMotion(settings.motion));
   $effect(() => void applyFont(settings.font));
 
@@ -376,6 +393,11 @@
       return;
     }
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+    // Ctrl+Z does what the newest note's Undo does. In a text box it belongs to the text.
+    if (mod && !e.shiftKey && e.key.toLowerCase() === "z") {
+      if (!target?.closest("input, textarea, [contenteditable]") && notes.undo()) e.preventDefault();
+      return;
+    }
     // Ctrl+K opens the command palette, Ctrl+B folds the sidebar, Ctrl+, opens Settings.
     if (mod && e.key.toLowerCase() === "k") {
       e.preventDefault();
@@ -435,6 +457,11 @@
       togglePanel("lyrics");
       return;
     }
+    if (e.key === "f" || e.key === "F") {
+      e.preventDefault();
+      likePlaying();
+      return;
+    }
     if (e.key === "q" || e.key === "Q") {
       e.preventDefault();
       togglePanel("queue");
@@ -470,6 +497,11 @@
     e.preventDefault();
   }
 
+  function likePlaying() {
+    const track = playerStore.state.track;
+    if (track) likes.toggle(likeable(track));
+  }
+
   function show(which: Panel) {
     stage = false;
     panel = which;
@@ -489,6 +521,7 @@
       label: "Turn shuffle on or off",
       run: () => void player.setShuffle(!playerStore.state.shuffle),
     },
+    { id: "like", label: "Like the song playing, or take the like away", words: "heart favourite", keys: "F", run: likePlaying },
     { id: "queue", label: "Show the queue", keys: "Q", run: () => show("queue") },
     { id: "lyrics", label: "Show the lyrics", keys: "L", run: () => show("lyrics") },
     { id: "stage", label: "Show the song full screen", run: () => (stage = true) },
@@ -528,6 +561,8 @@
 <svelte:window
   {onkeydown}
   {onmouseup}
+  ononline={() => (online = true)}
+  onoffline={() => (online = false)}
   onpointerdown={() => (pointing = true)}
   onresize={() => (layout.windowWidth = window.innerWidth)}
 />
@@ -625,7 +660,7 @@
         <button class="text-button" onclick={undoResize}>{t("Undo")}</button>
       </div>
     {/if}
-    <div class="notices" aria-live="polite">
+    <div class="notices" class:beside={panel !== null} aria-live="polite">
     {#if crash}
       <div class="error-box" role="alert">
         <span class="grow">{t("Melo closed unexpectedly last time. Exporting the logs helps find out why.")}</span>
@@ -681,11 +716,13 @@
         <button class="text-button" onclick={() => (spotify.error = null)}>{t("Dismiss")}</button>
       </div>
     {/if}
+    <Notes />
   </div>
 
   <PlayerBar {panel} {stage} onpanel={togglePanel} onexpand={() => withTransition(() => (stage = !stage), "stage")} />
 </div>
 
+<LikeSignIn />
 <ContextMenu />
 
 {#if ownControls}
@@ -840,6 +877,12 @@
     gap: var(--space-2);
     width: min(440px, calc(100vw - var(--sidebar-width) - var(--space-7)));
     pointer-events: none;
+  }
+
+  /* Left of an open side panel, not over it. */
+  .notices.beside {
+    right: calc(var(--panel-now) + var(--space-5));
+    width: min(440px, calc(100vw - var(--panel-now) - var(--space-7)));
   }
 
   .notices > :global(*) {

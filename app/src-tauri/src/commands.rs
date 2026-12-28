@@ -796,6 +796,24 @@ pub async fn youtube_more(
     youtube(app, "list", move |s| s.yt.more(from, &token)).await
 }
 
+/// Likes a song on YouTube Music, or takes the like away. How it went comes as
+/// `youtube://like`.
+#[tauri::command]
+pub fn youtube_like(app: AppHandle, video_id: String, liked: bool) {
+    app.state::<crate::account::AccountChanges>()
+        .like(&app, melo_youtube::Wish { video_id, liked });
+}
+
+/// Whether the account likes a song, for one that came without saying.
+#[tauri::command]
+pub async fn youtube_liked(app: AppHandle, video_id: String) -> CommandResult<Option<bool>> {
+    youtube(app, "like state", move |s| match s.yt.auth() {
+        Some(auth) => s.yt.liked(&auth, &video_id),
+        None => Ok(None),
+    })
+    .await
+}
+
 /// What to do with YouTube songs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]

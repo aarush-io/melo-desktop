@@ -6,6 +6,7 @@
   import SongRow from "./SongRow.svelte";
   import Tile from "./Tile.svelte";
   import { youtubeMore } from "../../lib/api";
+  import { likes } from "../../lib/likes.svelte";
   import { plainSong, youtube } from "../../lib/youtube.svelte";
   import type { YouTubeCard, YouTubeItem, YouTubeShelf, YouTubeSong } from "../../lib/types";
 
@@ -15,6 +16,7 @@
     showAlbum = true,
     heading = true,
     badge = null,
+    liked = false,
   }: {
     shelf: YouTubeShelf;
     /** Number the songs, as on an album. */
@@ -23,6 +25,8 @@
     heading?: boolean;
     /** Where the shelf comes from, shown by its title. */
     badge?: string | null;
+    /** Part of the list of liked songs: one that stops being liked leaves it. */
+    liked?: boolean;
   } = $props();
 
   // Items loaded with "Show more" are added here, so the page's own copy stays as it came.
@@ -39,7 +43,9 @@
     error = null;
   });
 
-  const items = $derived([...shelf.items, ...extra]);
+  const items = $derived(
+    [...shelf.items, ...extra].filter((i) => !liked || i.type !== "song" || likes.of(i.video_id, true)),
+  );
   const songs = $derived(
     items.filter((i): i is YouTubeItem & { type: "song" } => i.type === "song").map(plainSong),
   );
@@ -117,6 +123,7 @@
             number={numbered ? i + 1 : null}
             {showAlbum}
             onplay={() => playFrom(item)}
+            onunlike={liked ? () => likes.removeWithUndo({ id: item.video_id, title: item.title }) : undefined}
           />
         {:else}
           <CardRow card={item} />

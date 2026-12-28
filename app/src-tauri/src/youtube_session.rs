@@ -84,6 +84,11 @@ impl SessionStore {
 /// background.
 pub fn restore(app: &AppHandle) {
     let service = app.state::<YouTubeService>();
+    if let Some(auth) = Auth::for_test_server() {
+        warn!("using a stand-in for YouTube Music");
+        service.yt.set_auth(Some(auth));
+        return;
+    }
     let Some(auth) = service.store.load() else {
         return;
     };
@@ -96,6 +101,10 @@ pub fn restore(app: &AppHandle) {
 
 /// Opens Google's sign-in page in its own window.
 pub fn open_sign_in(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(auth) = Auth::for_test_server() {
+        app.state::<YouTubeService>().yt.set_auth(Some(auth));
+        return app.emit("youtube://session", ());
+    }
     if let Some(window) = app.get_webview_window(SIGN_IN_WINDOW) {
         window.unminimize()?;
         return window.set_focus();
@@ -295,6 +304,9 @@ pub fn use_account(service: &YouTubeService, account: &YouTubeAccount) {
 
 /// Forgets the session and removes Google's cookies from Melo's web views.
 pub fn sign_out(app: &AppHandle) {
+    // Changes already made belong to this account, so they go first.
+    app.state::<crate::account::AccountChanges>()
+        .finish(crate::account::LAST_CHANGES);
     let service = app.state::<YouTubeService>();
     service.yt.set_auth(None);
     service.store.clear();

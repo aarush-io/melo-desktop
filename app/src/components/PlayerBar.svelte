@@ -9,7 +9,9 @@
   import PlayPause from "./PlayPause.svelte";
   import { fly } from "svelte/transition";
   import { timing } from "../lib/motion";
+  import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
+  import { likeable } from "../lib/likes.svelte";
   import SleepTimerMenu from "./SleepTimerMenu.svelte";
 
   let {
@@ -155,6 +157,7 @@
           {#if track.quality}<span class="quality" title={track.quality}>{track.quality}</span>{/if}
         </div>
       {/key}
+      <span class="like"><Heart song={likeable(track)} title={track.title} keys="F" /></span>
     {:else}
       <span class="muted">{t("Nothing playing")}</span>
     {/if}
@@ -324,6 +327,15 @@
   .muted {
     color: var(--text-muted);
     font-size: var(--text-sm);
+  }
+
+  .like {
+    flex: none;
+    color: var(--text-secondary);
+  }
+
+  .like:has(:global([aria-pressed="true"])) {
+    color: var(--text-primary);
   }
 
   .centre {

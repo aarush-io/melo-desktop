@@ -2,6 +2,7 @@
   import MediaTile from "../MediaTile.svelte";
   import { plainSong, youtube } from "../../lib/youtube.svelte";
   import { t } from "../../lib/i18n.svelte";
+  import { likes } from "../../lib/likes.svelte";
   import { copy, type MenuEntry } from "../../lib/menu.svelte";
   import { pinEntry, youtubePin } from "../../lib/pins.svelte";
   import type { YouTubeItem } from "../../lib/types";
@@ -51,6 +52,7 @@
       list.push({ label: t("Play next"), icon: "playNext", run: () => void youtube.play([song], "play_next") });
       list.push({ label: t("Add to queue"), icon: "plus", run: () => void youtube.play([song], "enqueue") });
       list.push({ label: t("Start a radio from this song"), icon: "radio", run: () => void youtube.radio(song) });
+      list.push(likes.entry({ id: song.video_id, title: song.title }, song.liked));
       list.push({
         label: t("Copy link"),
         icon: "link",

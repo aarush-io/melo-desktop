@@ -5,6 +5,7 @@
   import Shelf from "./Shelf.svelte";
   import { youtubeMore } from "../../lib/api";
   import { youtube } from "../../lib/youtube.svelte";
+  import { likes } from "../../lib/likes.svelte";
   import { downloads, youtubeId } from "../../lib/downloads.svelte";
   import type { YouTubeBrowse, YouTubeCard, YouTubePage, YouTubeShelf } from "../../lib/types";
 
@@ -12,11 +13,14 @@
     page,
     selectedChip = null,
     onchip,
+    liked = false,
   }: {
     page: YouTubePage;
     selectedChip?: string | null;
     /** A filter chip was picked, such as "Relax" on Home. */
     onchip?: (chip: YouTubeBrowse) => void;
+    /** This is the list of liked songs: one that stops being liked leaves it. */
+    liked?: boolean;
   } = $props();
 
   let extra = $state<YouTubeShelf[]>([]);
@@ -44,7 +48,7 @@
   const pageSongs = $derived(
     page.kind === "artist"
       ? []
-      : shelves.flatMap((s) => s.items.flatMap((i) => (i.type === "song" ? [i] : []))),
+      : shelves.flatMap((s) => s.items.flatMap((i) => (i.type === "song" && !(liked && !likes.of(i.video_id, true)) ? [i] : []))),
   );
   // How many of them are saved, or still saving.
   const pageSaves = $derived(pageSongs.map((song) => downloads.of(youtubeId(song.video_id))));
@@ -192,6 +196,7 @@
   {#each shelves as shelf, i (i)}
     <Shelf
       {shelf}
+      {liked}
       numbered={page.kind === "album"}
       showAlbum={page.kind !== "album"}
     />

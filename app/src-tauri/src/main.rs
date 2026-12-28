@@ -4,6 +4,7 @@
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
 mod addons;
 mod commands;
 mod crash;
@@ -107,6 +108,7 @@ fn main() {
                 app.handle().clone(),
                 data_dir.join("downloads"),
             ));
+            account::start(app.handle());
             queue_state::start(app.handle());
             similar::start(app.handle());
             app.state::<together::TogetherService>().restore();
@@ -285,6 +287,8 @@ fn main() {
             commands::youtube_suggestions,
             commands::youtube_browse,
             commands::youtube_more,
+            commands::youtube_like,
+            commands::youtube_liked,
             commands::youtube_play,
             commands::youtube_play_playlist,
             commands::youtube_radio,
@@ -301,6 +305,8 @@ fn main() {
             if let RunEvent::Exit = event {
                 // First: telling the live count goes over the network, and can be slow.
                 queue_state::close(app);
+                app.state::<account::AccountChanges>()
+                    .finish(account::LAST_CHANGES);
                 stats::leave(app);
             }
         }),

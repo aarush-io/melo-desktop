@@ -49,6 +49,9 @@ pub struct YouTubeSong {
     /// The song's entry id in a playlist you can edit, needed to remove it.
     #[serde(default)]
     pub set_video_id: Option<String>,
+    /// Whether it is in the account's liked songs. `None` when YouTube Music didn't say.
+    #[serde(default)]
+    pub liked: Option<bool>,
 }
 
 /// What a card opens.

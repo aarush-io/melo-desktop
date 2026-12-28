@@ -425,7 +425,22 @@ export interface YouTubeSong {
   thumbnail: string | null;
   explicit: boolean;
   set_video_id: string | null;
+  /** Whether it is in the account's liked songs; null when YouTube Music didn't say. */
+  liked: boolean | null;
 }
+
+/** How a like sent to YouTube Music went. */
+export interface LikeAnswer {
+  video_id: string;
+  /** What was asked for. */
+  wanted: boolean;
+  /** Whether the song is liked now; null when nobody could say. */
+  liked: boolean | null;
+  problem: AccountProblem | null;
+}
+
+/** Why a change to the account didn't go through. */
+export type AccountProblem = "no_answer" | "signed_out" | "refused";
 
 export type YouTubeCardKind =
   | "album"

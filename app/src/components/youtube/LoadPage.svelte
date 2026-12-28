@@ -76,7 +76,7 @@
 {/if}
 {#if page}
   <div class:dim={loading}>
-    <PageView {page} {selectedChip} {onchip} />
+    <PageView liked={shown?.browse_id === "VLLM"} {page} {selectedChip} {onchip} />
   </div>
 {:else if loading}
   <div class="loading"><span class="spinner" aria-label={t("Loading")}></span></div>

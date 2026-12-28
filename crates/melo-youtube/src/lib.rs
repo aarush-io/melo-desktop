@@ -12,6 +12,7 @@ mod cipher;
 mod download;
 mod error;
 mod http;
+mod likes;
 mod music;
 mod parse;
 pub mod stream;
@@ -29,6 +30,7 @@ use melo_models::{
 use tracing::{debug, info, warn};
 
 pub use error::{Error, Result};
+pub use likes::{Likes, Wish};
 pub use music::Auth;
 pub use stream::Quality;
 
@@ -195,13 +197,50 @@ impl YouTube {
 
     /// Runs `f` with a client for the current session.
     fn with_client<T>(&self, f: impl FnOnce(&Client<'_>) -> Result<T>) -> Result<T> {
+        self.with_client_as(self.auth().as_ref(), f)
+    }
+
+    /// Runs `f` with a client for `auth`, whoever is signed in by the time it runs.
+    fn with_client_as<T>(
+        &self,
+        auth: Option<&Auth>,
+        f: impl FnOnce(&Client<'_>) -> Result<T>,
+    ) -> Result<T> {
         let config = self.web_config();
-        let auth = self.auth();
         f(&Client {
             http: &self.http,
             config: &config,
-            auth: auth.as_ref(),
+            auth,
         })
+    }
+
+    /// Whether the account likes a song. `None` when YouTube Music doesn't say.
+    pub fn liked(&self, auth: &Auth, video_id: &str) -> Result<Option<bool>> {
+        if !is_video_id(video_id) {
+            return Ok(None);
+        }
+        self.with_client_as(Some(auth), |c| {
+            Ok(parse::song_liked(&c.next(Some(video_id), None)?, video_id))
+        })
+    }
+
+    /// Likes a song, or takes the like away. When that fails, the song is looked up to see
+    /// whether the change arrived after all; it is never sent twice. Gives what is known of
+    /// the song's state now, and the error if the change isn't there.
+    pub fn set_liked(&self, auth: &Auth, wish: &Wish) -> (Option<bool>, Result<()>) {
+        if !is_video_id(&wish.video_id) {
+            let e = Error::Parse(format!("{:?} is not a song", wish.video_id));
+            return (None, Err(e));
+        }
+        likes::settle(
+            wish.liked,
+            || {
+                self.with_client_as(Some(auth), |c| {
+                    c.set_liked(&wish.video_id, wish.liked).map(drop)
+                })
+            },
+            || self.liked(auth, &wish.video_id),
+        )
     }
 
     /// Songs on YouTube Music matching `query`, best match first.

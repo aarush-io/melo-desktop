@@ -58,7 +58,16 @@
 </script>
 
 <script lang="ts">
-  let { name, size = 20 }: { name: IconName; size?: number } = $props();
+  let {
+    name,
+    size = 20,
+    full = false,
+  }: {
+    name: IconName;
+    size?: number;
+    /** Filled in, for a heart that is on. */
+    full?: boolean;
+  } = $props();
   const fill = $derived(filled.includes(name));
 </script>
 
@@ -67,7 +76,7 @@
   height={size}
   viewBox="0 0 24 24"
   aria-hidden="true"
-  fill={fill ? "currentColor" : "none"}
+  fill={fill || full ? "currentColor" : "none"}
   stroke={fill ? "none" : "currentColor"}
   style:stroke-width="var(--icon-stroke)"
   stroke-linecap="round"

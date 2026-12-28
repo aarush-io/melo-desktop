@@ -33,6 +33,7 @@ import {
   type SpotifySession,
   type SpotifySignIn,
   type SpotifySong,
+  type LikeAnswer,
   type YouTubeAccount,
   type YouTubeAction,
   type YouTubeBrowse,
@@ -400,13 +401,41 @@ export function onPlayerPosition(
 
 const emptyMore: YouTubeMore = { shelves: [], items: [], continuation: null };
 
+let onRead: (found: YouTubePage | YouTubeMore, asked: number) => void = () => {};
+
+/** Hears about every page and list as it comes in, with when it was asked for. */
+export function onSongsRead(handler: typeof onRead) {
+  onRead = handler;
+}
+
+async function reading<T extends YouTubePage | YouTubeMore>(ask: Promise<T>): Promise<T> {
+  const asked = Date.now();
+  const found = await ask;
+  onRead(found, asked);
+  return found;
+}
+
 export async function youtubeSearch(
   query: string,
   filter: YouTubeSearchFilter | null,
 ): Promise<YouTubeMore> {
   return isTauri()
-    ? invoke<YouTubeMore>("youtube_search", { query, filter })
+    ? reading(invoke<YouTubeMore>("youtube_search", { query, filter }))
     : emptyMore;
+}
+
+/** Likes a song, or takes the like away. How it went comes to `onYouTubeLike`. */
+export async function youtubeLike(videoId: string, liked: boolean): Promise<void> {
+  if (isTauri()) await invoke("youtube_like", { videoId, liked });
+}
+
+/** Whether the account likes a song; null when YouTube Music doesn't say. */
+export async function youtubeLiked(videoId: string): Promise<boolean | null> {
+  return isTauri() ? invoke<boolean | null>("youtube_liked", { videoId }) : null;
+}
+
+export function onYouTubeLike(handler: (answer: LikeAnswer) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<LikeAnswer>("youtube://like", (e) => handler(e.payload)) : noop();
 }
 
 export async function youtubeSuggestions(input: string): Promise<string[]> {
@@ -422,7 +451,7 @@ export async function youtubeBrowse(page: YouTubeBrowse): Promise<YouTubePage> {
       shelves: [],
       continuation: null,
     };
-  return invoke<YouTubePage>("youtube_browse", { page });
+  return reading(invoke<YouTubePage>("youtube_browse", { page }));
 }
 
 /** The rest of a long list, from a token a search or a page gave. */
@@ -431,7 +460,7 @@ export async function youtubeMore(
   token: string,
 ): Promise<YouTubeMore> {
   return isTauri()
-    ? invoke<YouTubeMore>("youtube_more", { from, token })
+    ? reading(invoke<YouTubeMore>("youtube_more", { from, token }))
     : emptyMore;
 }
 

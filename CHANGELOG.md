@@ -8,6 +8,9 @@
 - **Keep playing similar songs**: when your queue is about to end, Melo adds songs like your last
   one below it, under their own heading. Keep the ones you want, or switch it off in the queue
   or in Settings, Playback.
+- **Like songs**: a heart on every YouTube Music song, saved to your account. It is in the player
+  bar, the song view, song rows and right-click menus, and on the F key. Taking a song out of
+  Liked songs can be undone, also with Ctrl+Z. If YouTube Music doesn't save it, Melo says so.
 - **No internet**: a song that can't be fetched stays paused at its place, instead of Melo
   skipping through the whole queue.
 - **Files that are gone** are skipped, and the queue says which.

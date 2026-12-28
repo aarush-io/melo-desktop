@@ -8,7 +8,8 @@
   import Icon from "./Icon.svelte";
   import PanelTabs from "./PanelTabs.svelte";
   import type { Panel, Track } from "../lib/types";
-  import { isMenuKey, menu } from "../lib/menu.svelte";
+  import { likeable, likes } from "../lib/likes.svelte";
+  import { isMenuKey, menu, type MenuEntry } from "../lib/menu.svelte";
   import { flip } from "svelte/animate";
   import { slide } from "svelte/transition";
   import { timing } from "../lib/motion";
@@ -72,10 +73,12 @@
     }
   });
 
-  function entries(i: number) {
+  function entries(i: number): MenuEntry[] {
+    const track = queue.tracks[i];
     return [
-      { label: t("Keep in queue"), icon: "plus" as const, run: () => void player.keep(i) },
+      ...(i >= queue.own ? [{ label: t("Keep in queue"), icon: "plus" as const, run: () => void player.keep(i) }] : []),
       { label: t("Remove from queue"), icon: "close" as const, run: () => void player.remove(i) },
+      ...(track ? [likes.entry(likeable(track))] : []),
     ];
   }
 
@@ -167,7 +170,7 @@
       class:dragging={dragFrom === i}
       class:drop-before={dropBefore(i)}
       class:drop-after={dropAfter(i)}
-      oncontextmenu={added ? (e) => menu.show(e, entries(i)) : undefined}
+      oncontextmenu={(e) => menu.show(e, entries(i))}
     >
       <button
         class="row"
@@ -177,7 +180,7 @@
         title={t("Play")}
         onpointerdown={(e) => onpointerdown(e, i)}
         onkeydown={(e) => {
-          if (added && isMenuKey(e)) menu.show(e, entries(i));
+          if (isMenuKey(e)) menu.show(e, entries(i));
         }}
       >
         <Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size={36} />

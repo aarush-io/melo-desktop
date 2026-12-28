@@ -54,7 +54,7 @@ impl WebConfig {
 
     pub fn fetch(http: &Http) -> Result<Self> {
         let page = http.get_text(
-            &format!("{ORIGIN}/"),
+            &format!("{}/", base()),
             &[
                 ("Cookie", CONSENT_COOKIE),
                 ("Accept-Language", "en-US,en;q=0.9"),
@@ -133,6 +133,23 @@ impl Auth {
         })
     }
 
+    /// A made-up session for the stand-in server, when a debug build is pointed at one.
+    pub fn for_test_server() -> Option<Self> {
+        test_server().map(|_| Self {
+            cookies: "SAPISID=test".into(),
+            sapisid: "test".into(),
+            auth_user: 0,
+            page_id: None,
+        })
+    }
+
+    /// Whether `other` is the same account, even if its cookies were refreshed since.
+    pub fn same_account(&self, other: &Self) -> bool {
+        self.sapisid == other.sapisid
+            && self.auth_user == other.auth_user
+            && self.page_id == other.page_id
+    }
+
     /// The `Authorization` header YouTube Music's web app sends: a hash of the time, the
     /// SAPISID cookie and the origin.
     pub fn authorization(&self, now_secs: u64) -> String {
@@ -208,7 +225,7 @@ impl Client<'_> {
             headers.push(("Authorization", authorization.as_str()));
             headers.push(("X-Goog-AuthUser", user.as_str()));
         }
-        let url = format!("{ORIGIN}/youtubei/v1/{endpoint}?prettyPrint=false{query}");
+        let url = format!("{}/youtubei/v1/{endpoint}?prettyPrint=false{query}", base());
         let root = self.http.post_json(&url, &headers, &body)?;
         if root.get("error").is_some() && root.get("contents").is_none() {
             let message = root["error"]["message"].as_str().unwrap_or("unknown error");
@@ -285,9 +302,44 @@ impl Client<'_> {
         )
     }
 
+    /// Adds a song to the account's liked songs, or takes it out. Safe to repeat.
+    pub fn set_liked(&self, video_id: &str, liked: bool) -> Result<Value> {
+        let endpoint = if liked {
+            "like/like"
+        } else {
+            "like/removelike"
+        };
+        self.call(endpoint, "", json!({ "target": { "videoId": video_id } }))
+    }
+
     pub fn accounts(&self) -> Result<Value> {
         self.call("account/accounts_list", "", json!({}))
     }
+}
+
+/// Where requests go. Debug builds can be pointed at a stand-in for YouTube Music on this
+/// computer with `MELO_TEST_MUSIC=http://127.0.0.1:PORT`, so changes to an account can be
+/// tried without one. Release builds always use the real one.
+fn base() -> &'static str {
+    test_server().unwrap_or(ORIGIN)
+}
+
+#[cfg(debug_assertions)]
+fn test_server() -> Option<&'static str> {
+    static SERVER: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    SERVER
+        .get_or_init(|| {
+            std::env::var("MELO_TEST_MUSIC").ok().filter(|s| {
+                s.strip_prefix("http://127.0.0.1:")
+                    .is_some_and(|port| port.parse::<u16>().is_ok())
+            })
+        })
+        .as_deref()
+}
+
+#[cfg(not(debug_assertions))]
+fn test_server() -> Option<&'static str> {
+    None
 }
 
 /// Percent-encodes a token for the address.

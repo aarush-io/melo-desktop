@@ -7,9 +7,13 @@ export interface MenuEntry {
   /** Already translated. */
   label: string;
   icon?: IconName;
+  /** Draws the icon filled in. */
+  full?: boolean;
   run: () => void;
   /** Draws a line above this entry, to group the ones below it. */
   divider?: boolean;
+  /** Why this can't be used now, already translated. The entry stays, dimmed, and says so. */
+  dimmed?: string;
 }
 
 class MenuStore {

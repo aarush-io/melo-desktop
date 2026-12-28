@@ -60,6 +60,7 @@
             thumbnail: track.art_url ?? null,
             explicit: false,
             set_video_id: null,
+            liked: null,
           }),
       });
     }

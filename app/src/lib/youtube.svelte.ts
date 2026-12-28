@@ -28,6 +28,8 @@ class YouTubeStore {
   pages = $state<YouTubeBrowse[]>([]);
   /** Bumped whenever the account changes, so screens can load again. */
   accountChanges = $state(0);
+  /** Told of an account change before the screens are. */
+  onaccount: (() => void) | null = null;
   private readonly reconnect = new Reconnect(() => void this.refreshSession());
 
   async refreshSession() {
@@ -45,7 +47,11 @@ class YouTubeStore {
         next.account?.auth_user !== this.session.account?.auth_user ||
         next.account?.page_id !== this.session.account?.page_id;
       this.session = next;
-      if (changed) this.accountChanges++;
+      if (changed) {
+        // First, so what is known of the old account is gone before screens load again.
+        this.onaccount?.();
+        this.accountChanges++;
+      }
     } catch (e) {
       this.error = t("Could not check your YouTube Music account: {error}", { error: String(e) });
     }

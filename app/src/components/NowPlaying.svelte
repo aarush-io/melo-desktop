@@ -15,7 +15,9 @@
   import { appWindow } from "../lib/window.svelte";
   import Cover from "./Cover.svelte";
   import { songFallback } from "../lib/cover-fallback";
+  import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
+  import { likeable, likes } from "../lib/likes.svelte";
   import LyricsView from "./LyricsView.svelte";
   import LyricsOptions from "./LyricsOptions.svelte";
   import Cassette from "./scenes/Cassette.svelte";
@@ -164,6 +166,7 @@
   function more(e: MouseEvent) {
     menu.show(e, [
       { label: full ? t("Leave full screen") : t("Full screen"), icon: full ? "collapse" : "expand", run: () => void appWindow.setFullscreen(!full) },
+      ...(track ? [{ ...likes.entry(likeable(track)), divider: false }] : []),
       { label: t("Queue"), icon: "queue", run: onqueue },
       { label: t("Lyrics in the side panel"), icon: "lyrics", run: onlyrics },
       { label: t("Close (Esc)"), icon: "down", divider: true, run: onclose },
@@ -233,7 +236,10 @@
         {/if}
         <div class="names">
           <h1>{track.title}</h1>
-          <p class="artist">{track.artist}</p>
+          <div class="by">
+            <p class="artist">{track.artist}</p>
+            <Heart song={likeable(track)} title={track.title} size={22} keys="F" />
+          </div>
           {#if wordless}
             <p class="note">{lyricsStore.lyrics?.instrumental ? t("Instrumental") : t("No lyrics for this song")}</p>
           {/if}
@@ -518,6 +524,13 @@
     flex-direction: column;
     gap: var(--space-1);
     min-width: 0;
+    max-width: 100%;
+  }
+
+  .by {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     max-width: 100%;
   }
 
