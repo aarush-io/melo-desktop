@@ -5,6 +5,8 @@
 - **Signing in to YouTube Music**: the sign-in window no longer says it is Edge on Windows on
   every computer, which is likely why Google turned some people away. If Google still refuses,
   Melo says so, and offers to try again or carry on without an account.
+- **Songs made for kids play again**, without signing in, and so does anything else that needs
+  YouTube's TV app. These take about five seconds to start, since YouTube holds them back at first.
 
 ## 1.0.0-beta.3
 

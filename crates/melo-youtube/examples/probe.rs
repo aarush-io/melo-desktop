@@ -3,9 +3,10 @@
 //!
 //! `cargo run -p melo-youtube --example probe -- "101 seedhe maut" [out-dir]`
 //!
-//! Used by the YouTube live check in CI, since YouTube changes without notice. YouTube asks
-//! servers such as CI runners to sign in before it hands out audio, so that refusal is reported
-//! as a warning there rather than a failure; search and parsing are still checked.
+//! Used by the YouTube live check in CI, since YouTube changes without notice. YouTube won't
+//! hand out audio to servers such as CI runners, so there a refusal is reported as a warning
+//! rather than a failure, but only once two well-known videos are refused the same way;
+//! search and parsing are still checked.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -63,8 +64,8 @@ fn main() -> ExitCode {
         &AtomicBool::new(false),
     ) {
         Ok(a) => a,
-        Err(Error::BotCheck) => {
-            println!("::warning::YouTube asked this network to sign in, so audio wasn't checked");
+        Err(e) if network_blocked(&yt, &e) => {
+            println!("::warning::YouTube refuses this network ({e}), so audio wasn't checked");
             return ExitCode::SUCCESS;
         }
         Err(e) => {
@@ -115,6 +116,12 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+/// Whether a song failed because YouTube turns this whole network away, rather than because
+/// of the song or of something Melo has to fix.
+fn network_blocked(yt: &YouTube, e: &Error) -> bool {
+    e.may_be_a_block() && yt.refuses_every_song()
 }
 
 fn songs_in(page: &YouTubePage) -> usize {
@@ -230,10 +237,8 @@ fn locked(yt: &YouTube, query: &str) -> Result<(), String> {
             }
             decode(&path).map_err(|e| format!("TV app: {e}"))?;
         }
-        Err(e @ (Error::BotCheck | Error::Unplayable(_))) => {
-            println!(
-                "::warning::The TV app refused this network ({e}), so its download wasn't checked"
-            );
+        Err(e) if network_blocked(yt, &e) => {
+            println!("::warning::YouTube refuses this network ({e}), so the TV app wasn't checked");
         }
         Err(e) => return Err(format!("TV app: {e}")),
     }
