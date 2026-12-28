@@ -1,11 +1,13 @@
 // YouTube Music as the UI sees it: the signed-in account, songs being fetched, and the
 // pages the user has opened, kept outside the screens so they survive switching screens.
 
+import { demoView } from "./demo";
 import { t } from "./i18n.svelte";
 import { Reconnect } from "./reconnect";
 
 import {
   onYouTubeDownload,
+  onYouTubeRefused,
   onYouTubeSession,
   youtubePlay,
   youtubePlayPlaylist,
@@ -18,6 +20,8 @@ class YouTubeStore {
   session = $state<YouTubeSession>({ signed_in: false, account: null });
   /** Songs being downloaded, with how far along each is, 0 to 1, or null when unknown. */
   progress = $state<Record<string, number | null>>({});
+  /** Google turned the last sign-in away, and the message about it is open. */
+  refused = $state(demoView() === "refused");
   /** The last thing that went wrong, shown on whichever screen is open. */
   error = $state<string | null>(null);
   /** The pages opened from Home, Search or the Library, the last one showing. */
@@ -50,6 +54,7 @@ class YouTubeStore {
   async connect(): Promise<() => void> {
     const unlisten = await Promise.all([
       onYouTubeSession(() => void this.refreshSession()),
+      onYouTubeRefused(() => (this.refused = true)),
       onYouTubeDownload((p) => {
         if (p.total != null && p.received >= p.total) {
           delete this.progress[p.video_id];
