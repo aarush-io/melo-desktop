@@ -16,7 +16,7 @@ pub use download::{Download, DownloadState};
 pub use library::{AddonRef, Album, Folder, ScanProgress, Track};
 pub use link::MeloLink;
 pub use lyrics::{LyricLine, LyricWord, Lyrics, LyricsCandidate, LyricsSource};
-pub use player::{PlaybackStatus, PlayerState, QueueView, Repeat, SleepTimer};
+pub use player::{PlaybackStatus, PlayerState, QueueView, Repeat, SavedQueue, SleepTimer};
 pub use settings::{Hotkeys, Settings, StreamQuality, Style, Theme, UpdateChannel};
 pub use spotify::{SpotifyPlaylist, SpotifySearch, SpotifySession, SpotifySignIn, SpotifySong};
 pub use youtube::{

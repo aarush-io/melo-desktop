@@ -91,6 +91,11 @@ impl TogetherService {
         }
     }
 
+    /// Whether the app is in a room, or coming back into the one from last time.
+    pub fn in_room(&self) -> bool {
+        self.client.state().in_room() || self.stored.lock().is_ok_and(|s| s.saved.is_some())
+    }
+
     /// Uses the name from the settings, if there is one, from the next join on.
     pub fn set_name(&self, name: &str) {
         let device_id = self

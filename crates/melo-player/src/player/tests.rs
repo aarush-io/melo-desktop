@@ -438,3 +438,157 @@ fn seeking_past_the_end_moves_on_and_the_player_keeps_working() {
     let heard: Vec<_> = rig.player.history().iter().map(|t| t.id).collect();
     assert_eq!(heard[0], 3);
 }
+
+#[test]
+fn a_saved_queue_comes_back_paused_at_its_place_and_plays_from_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let saved = SavedQueue {
+        tracks: album(dir.path(), 1..=3),
+        original: vec![0, 1, 2],
+        shuffle: false,
+        index: Some(1),
+        position_ms: 200,
+    };
+    assert!(rig.player.restore(saved.clone()));
+    std::thread::sleep(Duration::from_millis(100));
+    let state = rig.player.state();
+    assert_eq!(state.status, PlaybackStatus::Paused);
+    assert_eq!(state.position_ms, 200);
+    assert!(!state.loading, "nothing is opened until play");
+    assert_eq!(rig.player.save(), saved, "saving again changes nothing");
+
+    let start = Instant::now();
+    rig.player.play();
+    rig.wait_until("the next track plays", |s| s.queue_index == Some(2));
+    assert!(
+        start.elapsed() < Duration::from_millis(240),
+        "it played on from its place, not from the start: {:?}",
+        start.elapsed()
+    );
+    assert!(!rig.player.restore(saved), "a queue in use is left alone");
+}
+
+#[test]
+fn an_online_song_is_saved_without_its_cached_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let online = Track {
+        video_id: Some("abc".into()),
+        ..write_track(dir.path(), 1)
+    };
+    let own = write_track(dir.path(), 2);
+    rig.player
+        .load_tracks(vec![online, own.clone()], 0, 0, false);
+    let saved = rig.player.save();
+    assert_eq!(saved.tracks[0].path, "");
+    assert_eq!(saved.tracks[1].path, own.path);
+}
+
+#[test]
+fn removing_the_song_melo_opened_on_starts_the_next_at_its_beginning() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    rig.player.restore(SavedQueue {
+        tracks: album(dir.path(), 1..=2),
+        original: vec![0, 1],
+        index: Some(0),
+        position_ms: 200,
+        ..Default::default()
+    });
+    rig.player.remove(0);
+    let state = rig.player.state();
+    assert_eq!(state.position_ms, 0);
+    assert_eq!(state.status, PlaybackStatus::Paused);
+    rig.player.remove(0);
+    assert_eq!(rig.player.state().status, PlaybackStatus::Stopped);
+}
+
+#[test]
+fn a_file_that_is_gone_is_skipped_and_marked_until_it_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let tracks = album(dir.path(), 1..=2);
+    let (gone, kept) = (tracks[0].path.clone(), dir.path().join("kept"));
+    std::fs::rename(&gone, &kept).unwrap();
+    rig.player.play_tracks(tracks, 0);
+    rig.wait_until("the second plays", |s| {
+        s.queue_index == Some(1) && s.error.is_some()
+    });
+    assert_eq!(
+        rig.player.state().error.as_deref(),
+        Some("Track 1 is no longer on this computer. Playing the next song.")
+    );
+    assert_eq!(rig.player.queue().missing, [0]);
+    std::fs::rename(&kept, &gone).unwrap();
+    rig.player.jump(0);
+    rig.wait_until("the first plays", |_| rig.player.queue().missing.is_empty());
+}
+
+#[test]
+fn nothing_left_to_play_is_said_so() {
+    let rig = Rig::new();
+    rig.player
+        .play_tracks(vec![track(1, Path::new("/nowhere/1.wav"))], 0);
+    rig.wait_until("it stops", |s| {
+        s.status == PlaybackStatus::Stopped && s.error.is_some()
+    });
+    assert_eq!(
+        rig.player.state().error.as_deref(),
+        Some("Track 1 is no longer on this computer. There is nothing left to play.")
+    );
+}
+
+/// Has no network until told otherwise.
+struct Unplugged {
+    fetcher: FakeFetcher,
+    online: AtomicBool,
+}
+
+impl Preparer for Unplugged {
+    fn ready(&self, track: &Track) -> bool {
+        self.fetcher.ready(track)
+    }
+
+    fn prepare(&self, track: Track, done: Box<dyn FnOnce(Prepared) + Send>) {
+        if self.online.load(Ordering::Relaxed) {
+            self.fetcher.prepare(track, done);
+        } else {
+            std::thread::spawn(move || done(Err(PrepareError::NoNetwork)));
+        }
+    }
+}
+
+#[test]
+fn without_a_network_the_song_stays_paused_at_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let preparer = Arc::new(Unplugged {
+        fetcher: FakeFetcher {
+            dir: dir.path().to_path_buf(),
+            asked: Mutex::default(),
+        },
+        online: AtomicBool::new(false),
+    });
+    rig.player.set_preparer(preparer.clone());
+    rig.player.restore(SavedQueue {
+        tracks: vec![lazy(1), lazy(3)],
+        original: vec![0, 1],
+        index: Some(0),
+        position_ms: 100,
+        ..Default::default()
+    });
+    rig.player.play();
+    rig.wait_until("it pauses again", |s| {
+        s.status == PlaybackStatus::Paused && s.error.is_some()
+    });
+    let state = rig.player.state();
+    assert_eq!((state.queue_index, state.position_ms), (Some(0), 100));
+    assert!(!state.loading);
+
+    preparer.online.store(true, Ordering::Relaxed);
+    rig.player.play();
+    rig.wait_until("both play once the network is back", |s| {
+        s.queue_index == Some(1) && s.status == PlaybackStatus::Playing
+    });
+}

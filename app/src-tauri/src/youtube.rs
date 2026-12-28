@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use melo_models::{StreamQuality, Track, YouTubeSong};
-use melo_player::{Prepared, Preparer};
+use melo_player::{PrepareError, Prepared, Preparer};
 use melo_youtube::{Audio, Quality, YouTube};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -93,6 +93,9 @@ pub fn queued_track(song: &YouTubeSong) -> Track {
     }
 }
 
+/// A song ready to play, or why it can't be had.
+type Fetched = Result<Track, String>;
+
 struct Fetcher {
     yt: Arc<YouTube>,
     art_dir: PathBuf,
@@ -109,6 +112,16 @@ impl Preparer for Fetcher {
         let yt = self.yt.clone();
         let art_dir = self.art_dir.clone();
         let app = self.app.clone();
+        let asked_from = self.app.clone();
+        let done = Box::new(move |result: Fetched| {
+            done(result.map_err(|message| {
+                if offline_mode(&asked_from) || crate::network::reachable() {
+                    PrepareError::Failed(message)
+                } else {
+                    PrepareError::NoNetwork
+                }
+            }));
+        });
         let spawned = std::thread::Builder::new()
             .name("melo-youtube-fetch".into())
             .spawn(move || fetch(&yt, &art_dir, &app, track, done));
@@ -116,6 +129,11 @@ impl Preparer for Fetcher {
             warn!(error = %e, "could not start a download");
         }
     }
+}
+
+fn offline_mode(app: &AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .is_some_and(|s| s.settings().offline_mode)
 }
 
 /// Downloads the song (or takes it from the cache) and its cover. The song is handed to the
@@ -126,7 +144,7 @@ fn fetch(
     art_dir: &std::path::Path,
     app: &AppHandle,
     track: Track,
-    done: Box<dyn FnOnce(Prepared) + Send>,
+    done: Box<dyn FnOnce(Fetched) + Send>,
 ) {
     // A saved song plays from disk, with or without the network.
     if let Some(saved) = crate::downloads::saved(app, &track) {
@@ -135,17 +153,14 @@ fn fetch(
             ..saved
         }));
     }
-    if app
-        .try_state::<AppState>()
-        .is_some_and(|s| s.settings().offline_mode)
-    {
+    if offline_mode(app) {
         return done(Err(
             "Melo is in offline mode and this song isn't downloaded.".into(),
         ));
     }
     // The player hears once: when the song can start, or else when it's whole or failed.
     let done = Mutex::new(Some(done));
-    let finish = |result: Prepared| {
+    let finish = |result: Fetched| {
         if let Some(done) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
             done(result);
         }
@@ -206,7 +221,7 @@ fn fetch_one(
     app: &AppHandle,
     track: &Track,
     video_id: &str,
-    finish: &(dyn Fn(Prepared) + Sync),
+    finish: &(dyn Fn(Fetched) + Sync),
 ) -> Result<(), String> {
     let quality = app
         .try_state::<AppState>()

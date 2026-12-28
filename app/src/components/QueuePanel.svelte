@@ -26,6 +26,7 @@
       return `${id}#${n}`;
     });
   });
+  const missing = $derived(new Set(queue.missing));
   const upNext = $derived(queue.index === null ? 0 : queue.tracks.length - queue.index - 1);
 
   // Dragging is done with pointer events rather than the web's drag and drop, which the
@@ -104,6 +105,7 @@
           out:slide={timing("snappy")}
           class:current={i === queue.index}
           class:played={queue.index !== null && i < queue.index}
+          class:missing={missing.has(i)}
           class:dragging={dragFrom === i}
           class:drop-before={dragOver === i}
           class:drop-after={dragOver === queue.tracks.length && i === queue.tracks.length - 1}
@@ -119,7 +121,7 @@
             <Cover art={track.art} url={track.art_url} fallback={songFallback(track)} size={36} />
             <span class="meta">
               <span class="title">{track.title}</span>
-              <span class="artist">{track.artist}</span>
+              <span class="artist">{missing.has(i) ? t("File not found, skipped") : track.artist}</span>
             </span>
             <span class="time">{track.duration_ms ? duration(track.duration_ms) : ""}</span>
           </button>
@@ -160,6 +162,19 @@
 
   li.played {
     opacity: 0.55;
+  }
+
+  /* Only the cover dims, so the reason stays easy to read. */
+  li.missing {
+    opacity: 1;
+  }
+
+  li.missing :global(.cover) {
+    opacity: 0.4;
+  }
+
+  li.missing .artist {
+    color: var(--text-secondary);
   }
 
   li {

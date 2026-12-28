@@ -134,6 +134,7 @@
     | "eq_enabled"
     | "bit_perfect"
     | "close_to_tray"
+    | "remember_queue"
     | "discord_presence"
     | "live_count"
     | "check_updates"
@@ -270,6 +271,11 @@
   ]);
   const playbackToggles: ToggleRow[] = [
     { key: "close_to_tray", label: "Close to tray", hint: "Keep playing when the window is closed" },
+    {
+      key: "remember_queue",
+      label: "Remember the queue",
+      hint: "Open Melo with the same songs, paused where you stopped. Turning this off deletes the saved queue",
+    },
     {
       key: "offline_mode",
       label: "Offline mode",

@@ -4,8 +4,10 @@
 //! hands it to the engine early so albums run on without a gap, and sends a [`PlayerEvent`]
 //! whenever something the UI or the OS media controls show has changed.
 
+mod keeper;
 mod player;
 mod queue;
 
-pub use player::{Player, PlayerEvent, Prepared, Preparer, SleepRequest};
+pub use keeper::{Keeper, Save};
+pub use player::{Player, PlayerEvent, PrepareError, Prepared, Preparer, SleepRequest};
 pub use queue::{Entry, Queue};

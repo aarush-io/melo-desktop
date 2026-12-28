@@ -76,11 +76,18 @@ pub fn save_settings<R: Runtime>(
     let before = db.settings().ok();
     db.save_settings(&settings)
         .inspect_err(|e| warn!(error = %e, "saving settings failed"))?;
-    let keys_changed = before.is_none_or(|b| {
+    let keys_changed = before.as_ref().is_none_or(|b| {
         b.global_hotkeys != settings.global_hotkeys || b.hotkeys != settings.hotkeys
     });
     if keys_changed {
         crate::hotkeys::apply(&app, &settings);
+    }
+    if !settings.remember_queue {
+        db.clear_saved_queue()?;
+    } else if before.is_some_and(|b| !b.remember_queue)
+        && let Some(kept) = app.try_state::<crate::queue_state::QueueState>()
+    {
+        kept.queue_changed();
     }
     info!(theme = ?settings.theme, "settings saved");
     let _ = app.emit("settings://changed", ());

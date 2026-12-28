@@ -35,6 +35,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { group: "themes", label: "Install a theme from a folder", words: "theme pack local import" },
   { group: "playback", label: "Streaming quality", words: "bitrate opus audio quality youtube data" },
   { group: "playback", label: "Close to tray", words: "background minimize system tray keep playing" },
+  { group: "playback", label: "Remember the queue", words: "resume carry on continue restore last song startup" },
   { group: "playback", label: "Offline mode", words: "no internet network downloads airplane" },
   { group: "playback", label: "Crossfade", words: "fade gapless transition mix" },
   { group: "playback", label: "Normalize volume", words: "loudness replaygain level" },

@@ -29,6 +29,13 @@ pub fn play_key(track: &Track) -> String {
     }
 }
 
+/// Marks a song as logged, for one that carries on from the last time Melo ran.
+pub fn already_logged(key: String) {
+    if let Ok(mut last) = LAST_LOGGED.lock() {
+        *last = Some(key);
+    }
+}
+
 /// Logs the song playing when it is a different one from the last logged.
 fn log_play(app: &AppHandle, state: &PlayerState) {
     let Some(track) = state.track.as_ref() else {
@@ -96,6 +103,9 @@ fn on_event(app: &AppHandle, event: PlayerEvent) {
         PlayerEvent::State(state) => {
             media_controls::update(app, &state);
             log_play(app, &state);
+            if let Some(kept) = app.try_state::<crate::queue_state::QueueState>() {
+                kept.player_changed(&state);
+            }
             crate::tray::update(app, state.status == PlaybackStatus::Playing);
             if let Some(discord) = app.try_state::<crate::discord::Discord>() {
                 discord.update(&state);
@@ -105,6 +115,9 @@ fn on_event(app: &AppHandle, event: PlayerEvent) {
         }
         PlayerEvent::Queue(queue) => {
             let _ = app.emit("player://queue", queue);
+            if let Some(kept) = app.try_state::<crate::queue_state::QueueState>() {
+                kept.queue_changed();
+            }
             crate::together::player_changed(app);
         }
         PlayerEvent::Position { position_ms } => {

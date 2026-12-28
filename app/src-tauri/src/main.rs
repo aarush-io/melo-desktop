@@ -17,8 +17,10 @@ mod logging;
 mod lyrics;
 mod media_controls;
 mod mini;
+mod network;
 mod packs;
 mod playback;
+mod queue_state;
 mod scrobble;
 mod secret_store;
 mod spotify;
@@ -104,6 +106,7 @@ fn main() {
                 app.handle().clone(),
                 data_dir.join("downloads"),
             ));
+            queue_state::start(app.handle());
             app.state::<together::TogetherService>().restore();
             youtube_session::restore(app.handle());
             app.state::<youtube::YouTubeService>().prepare_in_background();
@@ -292,6 +295,8 @@ fn main() {
     match app {
         Ok(app) => app.run(|app, event| {
             if let RunEvent::Exit = event {
+                // First: telling the live count goes over the network, and can be slow.
+                queue_state::close(app);
                 stats::leave(app);
             }
         }),
