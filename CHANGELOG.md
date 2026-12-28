@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Signing in to YouTube Music**: the sign-in window no longer says it is Edge on Windows on
+  every computer, which is likely why Google turned some people away. If Google still refuses,
+  Melo says so, and offers to try again or carry on without an account.
+
 ## 1.0.0-beta.3
 
 **Looks**
