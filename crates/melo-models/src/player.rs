@@ -64,4 +64,20 @@ pub struct PlayerState {
 pub struct QueueView {
     pub tracks: Vec<Track>,
     pub index: Option<usize>,
+    /// Places in `tracks` whose file is gone from this computer, which are skipped.
+    #[serde(default)]
+    pub missing: Vec<usize>,
+}
+
+/// The queue as it is kept between runs, so Melo opens where it was closed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedQueue {
+    /// In play order, which is the shuffled one with shuffle on.
+    pub tracks: Vec<Track>,
+    /// Places in `tracks`, in the order the songs were added.
+    pub original: Vec<usize>,
+    pub shuffle: bool,
+    pub index: Option<usize>,
+    /// How far into the current song.
+    pub position_ms: u64,
 }

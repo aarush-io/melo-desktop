@@ -12,6 +12,7 @@ mod error;
 mod library;
 mod migrations;
 mod pins;
+mod queue;
 mod settings;
 pub mod tags;
 

@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use melo_models::{Repeat, Track};
+use melo_models::{Repeat, SavedQueue, Track};
 
 /// Tracks remembered in the play history.
 const HISTORY_LEN: usize = 200;
@@ -100,6 +100,52 @@ impl Queue {
         if self.shuffle {
             self.shuffle_after_current();
         }
+    }
+
+    /// The queue as it can be kept between runs. The place in the song is the player's to fill
+    /// in.
+    pub fn save(&self) -> SavedQueue {
+        let places: std::collections::HashMap<i64, usize> = self
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.key, i))
+            .collect();
+        SavedQueue {
+            tracks: self.entries.iter().map(|e| e.track.clone()).collect(),
+            original: self
+                .original
+                .iter()
+                .filter_map(|k| places.get(k).copied())
+                .collect(),
+            shuffle: self.shuffle,
+            index: self.index,
+            position_ms: 0,
+        }
+    }
+
+    /// Puts a saved queue back exactly as it was: the same shuffled order, and the same order
+    /// for when shuffle is turned off.
+    pub fn restore(&mut self, saved: SavedQueue) {
+        let want_shuffle = self.shuffle;
+        self.entries = saved.tracks.into_iter().map(|t| self.entry(t)).collect();
+        let count = self.entries.len();
+        let mut places = saved.original.clone();
+        places.sort_unstable();
+        let whole = places.iter().copied().eq(0..count);
+        self.original = if whole {
+            saved
+                .original
+                .iter()
+                .map(|i| self.entries[*i].key)
+                .collect()
+        } else {
+            self.entries.iter().map(|e| e.key).collect()
+        };
+        self.index = (count > 0).then(|| saved.index.unwrap_or(0).min(count - 1));
+        self.shuffle = saved.shuffle;
+        // The setting wins if it was changed after the queue was last saved.
+        self.set_shuffle(want_shuffle);
     }
 
     /// Adds tracks at the end.
@@ -477,6 +523,60 @@ mod tests {
         let keys: Vec<_> = q.entries().iter().map(|e| e.key).collect();
         assert_ne!(keys[0], keys[1]);
         assert_eq!(q.position_of(keys[1]), Some(1));
+    }
+
+    #[test]
+    fn a_shuffled_queue_comes_back_in_the_same_order_and_can_be_unshuffled() {
+        let mut q = Queue::new(42);
+        q.set(tracks(1..=20), 5);
+        q.set_shuffle(true);
+        q.jump(3);
+        let (order, current) = (ids(&q), q.current().unwrap().track.id);
+
+        let mut back = Queue::new(7);
+        back.set_shuffle(true);
+        back.restore(q.save());
+        assert_eq!(ids(&back), order);
+        assert_eq!(back.current().unwrap().track.id, current);
+        back.set_shuffle(false);
+        assert_eq!(ids(&back), (1..=20).collect::<Vec<_>>());
+        assert_eq!(back.current().unwrap().track.id, current);
+    }
+
+    #[test]
+    fn the_same_song_twice_comes_back_at_the_right_one() {
+        let mut q = Queue::new(1);
+        q.set(tracks([1, 2, 1]), 2);
+        let mut back = Queue::new(1);
+        back.restore(q.save());
+        assert_eq!(back.index(), Some(2));
+        assert_eq!(ids(&back), [1, 2, 1]);
+    }
+
+    #[test]
+    fn shuffle_turned_off_since_the_save_puts_the_added_order_back() {
+        let mut q = Queue::new(42);
+        q.set(tracks(1..=10), 0);
+        q.set_shuffle(true);
+        let mut back = Queue::new(7);
+        back.restore(q.save());
+        assert_eq!(ids(&back), (1..=10).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_damaged_save_still_gives_every_song() {
+        let mut back = Queue::new(1);
+        back.restore(SavedQueue {
+            tracks: tracks(1..=3),
+            original: vec![0, 0, 9],
+            shuffle: false,
+            index: Some(40),
+            position_ms: 0,
+        });
+        assert_eq!(ids(&back), [1, 2, 3]);
+        assert_eq!(back.index(), Some(2));
+        back.restore(SavedQueue::default());
+        assert_eq!(back.current(), None);
     }
 
     #[test]

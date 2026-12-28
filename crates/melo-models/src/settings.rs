@@ -260,6 +260,8 @@ pub struct Settings {
     pub stream_quality: StreamQuality,
     /// Keep running in the tray when the main window is closed.
     pub close_to_tray: bool,
+    /// Open with the queue from last time, paused where it was.
+    pub remember_queue: bool,
     /// Show the current track in Discord.
     pub discord_presence: bool,
     /// UI language as a BCP 47 tag, or `None` to follow the system.
@@ -329,6 +331,7 @@ impl Default for Settings {
             normalize_volume: true,
             stream_quality: StreamQuality::High,
             close_to_tray: false,
+            remember_queue: true,
             discord_presence: false,
             language: None,
             volume: 100,

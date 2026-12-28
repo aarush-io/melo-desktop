@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crossbeam_channel::{Receiver, Sender, select, unbounded};
 use melo_engine::{Engine, EngineEvent, EqSettings, Renderer, TrackSource};
-use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, SleepTimer, Track};
+use melo_models::{PlaybackStatus, PlayerState, QueueView, Repeat, SavedQueue, SleepTimer, Track};
 use tracing::{debug, info, warn};
 
 use crate::queue::{Entry, Queue};
@@ -42,7 +42,29 @@ pub enum PlayerEvent {
 type Sink = Arc<dyn Fn(PlayerEvent) + Send + Sync>;
 
 /// What a [`Preparer`] made of a track: one ready to play, or why it can't be.
-pub type Prepared = Result<Track, String>;
+pub type Prepared = Result<Track, PrepareError>;
+
+/// Why a track could not be fetched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrepareError {
+    /// This track can't be had, so the player moves on to the next.
+    Failed(String),
+    /// Nothing can be fetched now, so moving on would only fail song after song. The player
+    /// stays where it is, paused.
+    NoNetwork,
+}
+
+impl From<String> for PrepareError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
+impl From<&str> for PrepareError {
+    fn from(message: &str) -> Self {
+        Self::Failed(message.into())
+    }
+}
 
 /// Fetches tracks that aren't on disk yet, such as YouTube songs, just before they play.
 pub trait Preparer: Send + Sync {
@@ -87,6 +109,8 @@ struct Inner {
     next: Option<i64>,
     /// Entries that failed to play, skipped until the queue is replaced.
     failed: HashSet<i64>,
+    /// Failed entries whose file is gone, which the queue shows as such.
+    missing: HashSet<i64>,
     error: Option<String>,
     error_id: u64,
     sink: Sink,
@@ -138,6 +162,7 @@ impl Player {
             decoding: None,
             next: None,
             failed: HashSet::new(),
+            missing: HashSet::new(),
             error: None,
             error_id: 0,
             sink,
@@ -182,12 +207,55 @@ impl Player {
 
     /// Where the music is now, read from the engine rather than the last position event.
     pub fn position_ms(&self) -> u64 {
+        self.lock().position_now()
+    }
+
+    /// The queue and the place in it, to keep between runs.
+    pub fn save(&self) -> SavedQueue {
         let p = self.lock();
-        if p.loaded.is_some() && p.started {
-            p.engine.position_ms()
-        } else {
-            p.position_ms
+        let mut saved = p.queue.save();
+        saved.position_ms = p.position_now();
+        for track in &mut saved.tracks {
+            // Fetched songs live in a cache that gets trimmed, so they are fetched again.
+            if is_online(track) {
+                track.path.clear();
+            }
         }
+        saved
+    }
+
+    /// Which song is current, and how far into it the music is.
+    pub fn place(&self) -> (Option<usize>, u64) {
+        let p = self.lock();
+        (p.queue.index(), p.position_now())
+    }
+
+    /// The ids of the songs queued, in play order.
+    pub fn song_ids(&self) -> Vec<i64> {
+        let p = self.lock();
+        p.queue.entries().iter().map(|e| e.track.id).collect()
+    }
+
+    /// Puts a saved queue back, paused at its place, unless something is queued already.
+    /// Nothing is fetched or opened until play is asked for. True when it was put back.
+    pub fn restore(&self, saved: SavedQueue) -> bool {
+        let mut p = self.lock();
+        if !p.queue.is_empty() || saved.tracks.is_empty() {
+            return false;
+        }
+        let position_ms = saved.position_ms;
+        p.queue.restore(saved);
+        let length = p.queue.current().map_or(0, |e| e.track.duration_ms);
+        // A place past the end would skip the song on play.
+        p.position_ms = if length > 0 && position_ms >= length {
+            0
+        } else {
+            position_ms
+        };
+        p.status = PlaybackStatus::Paused;
+        p.emit_queue();
+        p.emit_state();
+        true
     }
 
     /// Whether sound is actually coming out: playing, fetched and started.
@@ -205,6 +273,7 @@ impl Player {
     pub fn load_tracks(&self, tracks: Vec<Track>, start: usize, position_ms: u64, play: bool) {
         let mut p = self.act();
         p.failed.clear();
+        p.missing.clear();
         p.queue.set(tracks, start);
         p.emit_queue();
         p.load_current(position_ms, play);
@@ -237,6 +306,7 @@ impl Player {
     pub fn play_tracks(&self, tracks: Vec<Track>, start: usize) {
         let mut p = self.act();
         p.failed.clear();
+        p.missing.clear();
         p.queue.set(tracks, start);
         p.emit_queue();
         p.load_current(0, true);
@@ -266,10 +336,16 @@ impl Player {
 
     pub fn remove(&self, index: usize) {
         let mut p = self.act();
+        let was_current = p.queue.index() == Some(index);
         let Some(removed) = p.queue.remove(index) else {
             return;
         };
-        if p.loaded == Some(removed.key) {
+        // The current track may not be loaded: still being fetched, or not played since Melo
+        // opened.
+        let unopened = was_current && p.loaded.is_none();
+        if unopened && p.pending.is_none() && !p.queue.is_empty() {
+            p.position_ms = 0;
+        } else if unopened || p.loaded == Some(removed.key) {
             let play = p.status == PlaybackStatus::Playing;
             if p.queue.is_empty() {
                 p.stop_engine();
@@ -367,7 +443,7 @@ impl Player {
 
     pub fn previous(&self) {
         let mut p = self.act();
-        let position = p.engine.position_ms();
+        let position = p.position_now();
         let play = p.status != PlaybackStatus::Paused;
         if position > RESTART_AFTER_MS || p.queue.manual_previous().is_none() {
             if p.loaded.is_some() {
@@ -478,7 +554,20 @@ impl Player {
     }
 }
 
+/// Whether the track is fetched from somewhere, rather than a file of the listener's own.
+fn is_online(track: &Track) -> bool {
+    track.video_id.is_some() || track.spotify_uri.is_some() || track.addon.is_some()
+}
+
 impl Inner {
+    fn position_now(&self) -> u64 {
+        if self.loaded.is_some() && self.started {
+            self.engine.position_ms()
+        } else {
+            self.position_ms
+        }
+    }
+
     fn source(&self, entry: &Entry) -> TrackSource {
         let gain_db = if self.normalize {
             entry.track.gain_db.unwrap_or(0.0)
@@ -524,6 +613,14 @@ impl Inner {
                 .map(|e| e.track.clone())
                 .collect(),
             index: self.queue.index(),
+            missing: self
+                .queue
+                .entries()
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| self.missing.contains(&e.key))
+                .map(|(i, _)| i)
+                .collect(),
         }
     }
 
@@ -714,7 +811,28 @@ impl Inner {
                     }
                 }
             }
-            Err(message) => {
+            Err(PrepareError::NoNetwork) => {
+                // The entry hasn't failed: it is asked for again when its turn comes.
+                let Some(p) = waiting else {
+                    return;
+                };
+                let title = self
+                    .queue
+                    .current()
+                    .map(|e| e.track.title.clone())
+                    .unwrap_or_default();
+                warn!(%title, "no network, so the track stays paused");
+                self.pending = None;
+                self.position_ms = p.start_ms;
+                self.status = PlaybackStatus::Paused;
+                if p.play {
+                    self.set_error(format!(
+                        "No internet connection. {title} is paused; press play to try again."
+                    ));
+                }
+                self.emit_state();
+            }
+            Err(PrepareError::Failed(message)) => {
                 let Some(pos) = self.queue.position_of(key) else {
                     return;
                 };
@@ -804,6 +922,11 @@ impl Inner {
                 }
                 self.queue.jump(pos);
                 self.loaded = Some(id);
+                // A file that was gone has come back.
+                if self.missing.remove(&id) {
+                    self.failed.remove(&id);
+                    self.emit_queue();
+                }
                 self.started = true;
                 self.position_ms = 0;
                 self.queue.record_played();
@@ -853,14 +976,31 @@ impl Inner {
                 }
             }
             EngineEvent::TrackFailed { id, message } => {
-                let title = self
+                let track = self
                     .queue
                     .position_of(id)
-                    .map(|i| self.queue.entries()[i].track.title.clone())
+                    .map(|i| self.queue.entries()[i].track.clone())
                     .unwrap_or_default();
+                let title = &track.title;
                 warn!(%title, %message, "a track could not be played");
                 self.failed.insert(id);
-                self.set_error(format!("Couldn't play {title}: {message}"));
+                if !track.path.is_empty()
+                    && !is_online(&track)
+                    && !std::path::Path::new(&track.path).exists()
+                {
+                    let then = if self.loaded != Some(id) {
+                        "Melo will skip it."
+                    } else if self.upcoming().is_some() {
+                        "Playing the next song."
+                    } else {
+                        "There is nothing left to play."
+                    };
+                    self.set_error(format!("{title} is no longer on this computer. {then}"));
+                    self.missing.insert(id);
+                    self.emit_queue();
+                } else {
+                    self.set_error(format!("Couldn't play {title}: {message}"));
+                }
                 if self.loaded == Some(id) && !self.started {
                     // It never started, so the engine has nothing to run on into.
                     match self.upcoming() {
