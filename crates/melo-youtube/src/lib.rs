@@ -838,11 +838,20 @@ impl YouTube {
     /// the live check, to tell a blocked network from a song or a client that stopped working.
     pub fn refuses_every_song(&self) -> bool {
         let visitor = self.web_config().visitor_data;
-        let answers = CONTROL_VIDEOS.iter().flat_map(|video_id| {
-            stream::CLIENTS.iter().chain([&stream::TV]).map(|client| {
-                stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
-            })
-        });
+        // All of them are asked, so the log shows which answer differs.
+        let mut answers = Vec::new();
+        for video_id in CONTROL_VIDEOS {
+            for client in stream::CLIENTS.iter().chain([&stream::TV]) {
+                let answer = stream::fetch_player(&self.http, client, video_id, visitor.as_deref());
+                match &answer {
+                    Ok(_) => info!(video_id, client = client.name, "control video allowed"),
+                    Err(e) => {
+                        info!(video_id, client = client.name, error = %e, "control video refused");
+                    }
+                }
+                answers.push(answer);
+            }
+        }
         all_blocked(answers)
     }
 
@@ -932,7 +941,7 @@ impl YouTube {
     }
 }
 
-/// Whether every answer is one YouTube gives a blocked network. Stops at the first that isn't.
+/// Whether every answer is one YouTube gives a blocked network.
 fn all_blocked<T>(answers: impl IntoIterator<Item = Result<T>>) -> bool {
     let mut any = false;
     for answer in answers {

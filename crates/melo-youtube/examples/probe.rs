@@ -5,8 +5,8 @@
 //!
 //! Used by the YouTube live check in CI, since YouTube changes without notice. YouTube won't
 //! hand out audio to servers such as CI runners, so there a refusal is reported as a warning
-//! rather than a failure, but only once two well-known videos are refused the same way;
-//! search and parsing are still checked.
+//! rather than a failure. When its wording could be about the one song, two well-known videos
+//! have to be refused the same way first. Search and parsing are still checked.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -121,7 +121,13 @@ fn main() -> ExitCode {
 /// Whether a song failed because YouTube turns this whole network away, rather than because
 /// of the song or of something Melo has to fix.
 fn network_blocked(yt: &YouTube, e: &Error) -> bool {
-    e.may_be_a_block() && yt.refuses_every_song()
+    if !e.may_be_a_block() {
+        return false;
+    }
+    // The bot check is always about the network. The other wording could be about the song,
+    // so it has to hold for the well-known videos too.
+    let every_song = yt.refuses_every_song();
+    matches!(e, Error::BotCheck) || every_song
 }
 
 fn songs_in(page: &YouTubePage) -> usize {
