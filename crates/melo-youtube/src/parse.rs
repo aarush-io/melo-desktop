@@ -289,6 +289,7 @@ pub(crate) fn list_item(item: &Value) -> Option<YouTubeItem> {
             explicit: explicit(&item["badges"]),
             browse: b,
             color: None,
+            own: own_playlist(&item["menu"]),
         }));
     }
 
@@ -332,6 +333,7 @@ pub(crate) fn list_item(item: &Value) -> Option<YouTubeItem> {
         set_video_id: item["playlistItemData"]["playlistSetVideoId"]
             .as_str()
             .map(str::to_string),
+        liked: liked_in_menu(&item["menu"]),
     }))
 }
 
@@ -353,6 +355,7 @@ pub(crate) fn two_row_item(item: &Value) -> Option<YouTubeItem> {
             explicit: explicit(&item["subtitleBadges"]),
             browse: b,
             color: None,
+            own: own_playlist(&item["menu"]),
         }));
     }
 
@@ -370,6 +373,7 @@ pub(crate) fn two_row_item(item: &Value) -> Option<YouTubeItem> {
         thumbnail: image,
         explicit: explicit(&item["subtitleBadges"]),
         set_video_id: None,
+        liked: liked_in_menu(&item["menu"]),
     }))
 }
 
@@ -388,6 +392,7 @@ fn nav_button(item: &Value) -> Option<YouTubeItem> {
         color: item["solid"]["leftStripeColor"]
             .as_u64()
             .and_then(|c| u32::try_from(c).ok()),
+        own: false,
     }))
 }
 
@@ -458,8 +463,72 @@ pub(crate) fn queue_song(v: &Value) -> Option<YouTubeSong> {
         duration_ms: details.duration_ms,
         thumbnail: thumbnail(&v["thumbnail"]),
         explicit: explicit(&v["badges"]),
-        set_video_id: None,
+        set_video_id: v["playlistSetVideoId"].as_str().map(str::to_string),
+        liked: liked_in_menu(&v["menu"]),
     })
+}
+
+/// Whether a playlist's menu offers to edit it, which it does only for the account's own.
+fn own_playlist(menu: &Value) -> bool {
+    let mut editors = Vec::new();
+    collect(menu, "playlistEditorEndpoint", &mut editors);
+    !editors.is_empty()
+}
+
+/// What YouTube Music calls the state of its thumbs-up button. A dislike is not a like.
+fn liked_status(status: &Value) -> Option<bool> {
+    match status.as_str()? {
+        "LIKE" => Some(true),
+        "INDIFFERENT" | "DISLIKE" => Some(false),
+        _ => None,
+    }
+}
+
+/// Whether a song is liked, from its row's menu: either the thumbs-up beside the row, or the
+/// menu's own entry, which says what a click would do rather than how things are.
+fn liked_in_menu(menu: &Value) -> Option<bool> {
+    let menu = &menu["menuRenderer"];
+    let list = |key: &str| {
+        menu[key]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+    };
+    list("topLevelButtons")
+        .find_map(|b| liked_status(&b["likeButtonRenderer"]["likeStatus"]))
+        .or_else(|| {
+            list("items").find_map(|i| {
+                let click = &i["toggleMenuServiceItemRenderer"]["defaultServiceEndpoint"];
+                click["likeEndpoint"]["status"]
+                    .as_str()
+                    .map(|s| s != "LIKE")
+            })
+        })
+}
+
+/// Whether `video_id` is liked, from its `next` reply.
+pub(crate) fn song_liked(root: &Value, video_id: &str) -> Option<bool> {
+    let overlay = &root["playerOverlays"];
+    let mut old = Vec::new();
+    collect(overlay, "likeButtonRenderer", &mut old);
+    let mut entities = Vec::new();
+    collect(overlay, "likeStatusEntity", &mut entities);
+    old.iter()
+        .filter(|b| {
+            b["target"]["videoId"]
+                .as_str()
+                .is_none_or(|id| id == video_id)
+        })
+        .find_map(|b| liked_status(&b["likeStatus"]))
+        .or_else(|| entities.iter().find_map(|e| liked_status(&e["likeStatus"])))
+        .or_else(|| {
+            let mut rows = Vec::new();
+            collect(root, "playlistPanelVideoRenderer", &mut rows);
+            rows.into_iter()
+                .find(|r| r["videoId"].as_str() == Some(video_id))
+                .and_then(|r| liked_in_menu(&r["menu"]))
+        })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -661,6 +730,7 @@ fn responsive_header(h: &Value) -> YouTubeHeader {
         play_playlist_id: play_playlist(&h["buttons"]),
         radio_playlist_id: menu_playlist("MIX"),
         shuffle_playlist_id: menu_playlist("MUSIC_SHUFFLE"),
+        own: false,
     }
 }
 
@@ -682,6 +752,7 @@ fn immersive_header(h: &Value) -> YouTubeHeader {
         play_playlist_id: None,
         radio_playlist_id: radio,
         shuffle_playlist_id: shuffle,
+        own: false,
     }
 }
 
@@ -705,7 +776,11 @@ fn header(root: &Value, side: Option<&Value>, main: Option<&Value>) -> Option<Yo
         if let Some(h) = candidate.get("musicEditablePlaylistDetailHeaderRenderer") {
             let inner = &h["header"]["musicResponsiveHeaderRenderer"];
             if inner.is_object() {
-                return Some(responsive_header(inner));
+                // Only the account's own playlists come with a header to edit.
+                return Some(YouTubeHeader {
+                    own: true,
+                    ..responsive_header(inner)
+                });
             }
         }
     }
@@ -741,6 +816,7 @@ fn chips(list: &Value) -> Vec<YouTubeCard> {
                 play_playlist_id: None,
                 explicit: false,
                 color: None,
+                own: false,
             })
         })
         .collect()
@@ -914,6 +990,7 @@ fn top_result(v: &Value) -> Option<YouTubeShelf> {
             explicit: explicit(&v["subtitleBadges"]),
             browse: b,
             color: None,
+            own: false,
         }));
     }
     // A song or video as the top result.
@@ -936,6 +1013,7 @@ fn top_result(v: &Value) -> Option<YouTubeShelf> {
             thumbnail: thumbnail(&v["thumbnail"]),
             explicit: explicit(&v["subtitleBadges"]),
             set_video_id: None,
+            liked: liked_in_menu(&v["menu"]),
         }));
     }
     let mut songs = self::items(&v["contents"]);
@@ -985,7 +1063,8 @@ fn item_key(item: &YouTubeItem) -> String {
     }
 }
 
-/// The songs in an "up next" list, such as a radio or an album played from its tile.
+/// The songs in an "up next" list, such as a radio or an album played from its tile, with
+/// a song that is there twice given twice.
 pub(crate) fn watch_queue(root: &Value) -> (Vec<YouTubeSong>, Option<String>) {
     let mut panels = Vec::new();
     collect(root, "playlistPanelRenderer", &mut panels);
@@ -993,7 +1072,6 @@ pub(crate) fn watch_queue(root: &Value) -> (Vec<YouTubeSong>, Option<String>) {
     let Some(panel) = panels.first() else {
         return (Vec::new(), None);
     };
-    let mut seen = HashSet::new();
     let songs = panel["contents"]
         .as_array()
         .map(Vec::as_slice)
@@ -1006,7 +1084,6 @@ pub(crate) fn watch_queue(root: &Value) -> (Vec<YouTubeSong>, Option<String>) {
             })
         })
         .filter_map(queue_song)
-        .filter(|s| seen.insert(s.video_id.clone()))
         .collect();
     let next = panel["continuations"][0]
         .as_object()

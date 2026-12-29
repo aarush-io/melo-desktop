@@ -323,8 +323,12 @@
   const inAppKeys: { keys: string; does: string }[] = [
     { keys: "Space", does: "Play or pause" },
     { keys: "/ or {ctrl} + F", does: "Search" },
+    { keys: "{ctrl} + Shift + F", does: "Find in the list that is open" },
     { keys: "L", does: "Show or hide the lyrics" },
     { keys: "Q", does: "Show or hide the queue" },
+    { keys: "F", does: "Like the song playing, or take the like away" },
+    { keys: "{ctrl} + Z", does: "Undo what the note at the bottom says" },
+    { keys: "Delete", does: "Take the chosen song out of your playlist" },
     { keys: "Alt + [ or Alt + ]", does: "Move this song's lyrics earlier or later" },
     { keys: "Alt + \\", does: "Mark a lyric line starting now" },
     { keys: "Esc", does: "Leave full screen" },

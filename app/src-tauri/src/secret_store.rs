@@ -8,6 +8,9 @@ use chacha20poly1305::{AeadCore, ChaCha20Poly1305, Key, Nonce};
 use tracing::warn;
 
 const KEYCHAIN_SERVICE: &str = "Melo Desktop";
+/// The data folder of Melo itself. A build under another name, as used for testing, keeps its
+/// keys under that name: signing out of one must not lock the other's secrets.
+const MELO: &str = "in.melo";
 
 /// One encrypted secret.
 pub struct SecretStore {
@@ -20,7 +23,19 @@ pub struct SecretStore {
     pub magic: &'static [u8],
 }
 
+/// The keychain service for a copy of Melo that keeps its secrets at `file`.
+fn service(file: &Path) -> String {
+    match file.parent().and_then(Path::file_name) {
+        Some(name) if name != MELO => format!("{KEYCHAIN_SERVICE} ({})", name.to_string_lossy()),
+        _ => KEYCHAIN_SERVICE.to_string(),
+    }
+}
+
 impl SecretStore {
+    fn entry(&self) -> keyring::Result<keyring::Entry> {
+        keyring::Entry::new(&service(&self.file), self.keychain_entry)
+    }
+
     pub fn load(&self) -> Option<Vec<u8>> {
         let bytes = std::fs::read(&self.file).ok()?;
         let key = self.key(false)?;
@@ -42,7 +57,7 @@ impl SecretStore {
     pub fn clear(&self) {
         let _ = std::fs::remove_file(&self.file);
         let _ = std::fs::remove_file(&self.key_file);
-        if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, self.keychain_entry) {
+        if let Ok(entry) = self.entry() {
             let _ = entry.delete_credential();
         }
     }
@@ -50,7 +65,7 @@ impl SecretStore {
     /// The encryption key: from the keychain, or the key file where there is no keychain.
     /// `create` makes one when there is none yet.
     fn key(&self, create: bool) -> Option<[u8; 32]> {
-        match keyring::Entry::new(KEYCHAIN_SERVICE, self.keychain_entry) {
+        match self.entry() {
             Ok(entry) => match entry.get_password() {
                 Ok(hex) => return from_hex(&hex),
                 Err(keyring::Error::NoEntry) if create => {
@@ -152,6 +167,13 @@ mod tests {
         assert_eq!(decrypt(&key, MAGIC, &sealed).unwrap(), b"cookies");
         assert!(decrypt(&new_key(), MAGIC, &sealed).is_none());
         assert!(decrypt(&key, MAGIC, b"MELOYT1short").is_none());
+    }
+
+    #[test]
+    fn copies_under_another_name_keep_their_own_keys() {
+        let at = |dir: &str| service(&Path::new(dir).join("youtube-session.bin"));
+        assert_eq!(at("/home/a/in.melo"), "Melo Desktop");
+        assert_eq!(at("/home/a/in.melo.test"), "Melo Desktop (in.melo.test)");
     }
 
     #[test]

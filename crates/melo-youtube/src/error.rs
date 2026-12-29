@@ -11,6 +11,9 @@ pub enum Error {
     /// YouTube said no for this song, with its own reason.
     #[error("{0}")]
     Unplayable(String),
+    /// YouTube Music answered, and didn't make a change that was asked for.
+    #[error("YouTube Music refused the change: {0}")]
+    Refused(String),
     /// YouTube's check for automated traffic, which it applies to VPNs and servers.
     #[error(
         "YouTube wants this network to sign in before it plays songs. It does this for VPNs and servers; try again without a VPN"

@@ -4,6 +4,7 @@
 // Hide the extra console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
 mod addons;
 mod commands;
 mod crash;
@@ -107,6 +108,7 @@ fn main() {
                 app.handle().clone(),
                 data_dir.join("downloads"),
             ));
+            account::start(app.handle());
             queue_state::start(app.handle());
             similar::start(app.handle());
             app.state::<together::TogetherService>().restore();
@@ -163,6 +165,10 @@ fn main() {
                     .is_some_and(|s| s.close_to_tray);
                 if to_tray {
                     api.prevent_close();
+                    // Nobody is looking at its Undo any more.
+                    let app = window.app_handle();
+                    app.state::<account::AccountChanges>()
+                        .send_removal(app, None);
                     let _ = window.hide();
                 }
             }
@@ -285,8 +291,21 @@ fn main() {
             commands::youtube_suggestions,
             commands::youtube_browse,
             commands::youtube_more,
+            commands::youtube_like,
+            commands::youtube_liked,
+            commands::playlist_choices,
+            commands::playlist_add,
+            commands::playlist_create,
+            commands::playlist_rename,
+            commands::playlist_delete,
+            commands::playlist_hold_removal,
+            commands::playlist_keep,
+            commands::playlist_send_removal,
+            commands::playlist_remove,
             commands::youtube_play,
             commands::youtube_play_playlist,
+            commands::youtube_play_rest,
+            commands::spotify_play_rest,
             commands::youtube_radio,
             commands::youtube_session,
             commands::youtube_sign_in,
@@ -301,6 +320,8 @@ fn main() {
             if let RunEvent::Exit = event {
                 // First: telling the live count goes over the network, and can be slow.
                 queue_state::close(app);
+                app.state::<account::AccountChanges>()
+                    .finish(app, account::LAST_CHANGES);
                 stats::leave(app);
             }
         }),

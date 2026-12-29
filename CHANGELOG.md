@@ -8,6 +8,16 @@
 - **Keep playing similar songs**: when your queue is about to end, Melo adds songs like your last
   one below it, under their own heading. Keep the ones you want, or switch it off in the queue
   or in Settings, Playback.
+- **Like songs**: a heart on every YouTube Music song, saved to your account. It is in the player
+  bar, the song view, song rows and right-click menus, and on the F key. Taking a song out of
+  Liked songs can be undone, also with Ctrl+Z. If YouTube Music doesn't save it, Melo says so.
+- **Playlists**: add a song to one of your YouTube Music playlists from its right-click menu,
+  the player bar, the song view or the queue, or make a new playlist for it. Your own playlists
+  can be renamed and deleted, and songs taken out of them, with a few seconds to undo that.
+- **Big playlists**: Play and Shuffle now take in the whole playlist, up to 10,000 songs, and
+  start at once while the rest loads. Find a song in a playlist (Ctrl+Shift+F), sort by title,
+  artist, album or length, and play just what you found. Lists of thousands scroll smoothly.
+  A song that is in a playlist twice plays twice.
 - **No internet**: a song that can't be fetched stays paused at its place, instead of Melo
   skipping through the whole queue.
 - **Files that are gone** are skipped, and the queue says which.

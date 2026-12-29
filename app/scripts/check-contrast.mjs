@@ -139,6 +139,7 @@ for (const theme of ["light", "dark", "black"]) {
   check(failures, "--on-accent on --accent-strong (button hover)", vars["--on-accent"], parseColour(vars["--accent-strong"], vars), 4.5, vars, theme, "solid", failures);
   check(failures, "--accent on --bg", "--accent", bg, 3, vars, theme, "solid", failures);
   check(failures, "--danger on --surface-1", "--danger", surface, 3, vars, theme, "solid", failures);
+  check(failures, "--on-danger on --danger-strong", "--on-danger", parseColour(vars["--danger-strong"], vars), 4.5, vars, theme, "solid", failures);
 
   // The full-screen song view and the controls drawn over covers are the same in every
   // theme, so check them once, against the stage's own background.

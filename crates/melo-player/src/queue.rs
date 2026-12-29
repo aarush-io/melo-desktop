@@ -32,6 +32,9 @@ pub struct Queue {
     repeat: Repeat,
     next_key: i64,
     history: VecDeque<Track>,
+    /// Changes each time the queue is filled anew or emptied, so the rest of a long playlist
+    /// goes only to the queue its first part started.
+    filling: u64,
     rng: Rng,
 }
 
@@ -66,6 +69,11 @@ impl Queue {
 
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// Which filling of the queue this is.
+    pub fn filling(&self) -> u64 {
+        self.filling
     }
 
     pub fn is_empty(&self) -> bool {
@@ -158,6 +166,7 @@ impl Queue {
     /// Replaces the queue and makes `start` current. With shuffle on, the start stays first
     /// and the rest is shuffled.
     pub fn set(&mut self, tracks: Vec<Track>, start: usize) {
+        self.filling += 1;
         self.entries = tracks.into_iter().map(|t| self.entry(t)).collect();
         self.original = self.entries.iter().map(|e| e.key).collect();
         self.own = self.entries.len();
@@ -190,6 +199,7 @@ impl Queue {
     /// Puts a saved queue back exactly as it was: the same shuffled order, and the same order
     /// for when shuffle is turned off.
     pub fn restore(&mut self, saved: SavedQueue) {
+        self.filling += 1;
         let want_shuffle = self.shuffle;
         self.entries = saved.tracks.into_iter().map(|t| self.entry(t)).collect();
         let count = self.entries.len();
@@ -215,21 +225,33 @@ impl Queue {
 
     /// Adds tracks at the end of the listener's own.
     pub fn append(&mut self, tracks: Vec<Track>) {
-        let new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
+        let mut new: Vec<Entry> = tracks.into_iter().map(|t| self.entry(t)).collect();
         self.original.extend(new.iter().map(|e| e.key));
+        let count = new.len();
         if self.shuffle {
-            // Mix the new tracks in among those still to come.
-            let from = self.index.map_or(0, |i| i + 1);
-            for entry in new {
-                let at = from + self.rng.below(self.own - from + 1);
-                self.entries.insert(at, entry);
-                self.own += 1;
+            // Mix the new tracks in among those still to come, which keep their order. In one
+            // go, because a long playlist brings thousands.
+            for i in (1..new.len()).rev() {
+                let j = self.rng.below(i + 1);
+                new.swap(i, j);
             }
+            let from = self.index.map_or(0, |i| i + 1);
+            let coming: Vec<Entry> = self.entries.drain(from..self.own).collect();
+            let mut mixed = Vec::with_capacity(coming.len() + count);
+            let (mut coming, mut new) = (coming.into_iter(), new.into_iter());
+            loop {
+                let left = coming.len() + new.len();
+                if left == 0 {
+                    break;
+                }
+                let from_new = self.rng.below(left) < new.len();
+                mixed.extend(if from_new { new.next() } else { coming.next() });
+            }
+            self.entries.splice(from..from, mixed);
         } else {
-            let count = new.len();
             self.entries.splice(self.own..self.own, new);
-            self.own += count;
         }
+        self.own += count;
     }
 
     /// Adds tracks right after the current one.
@@ -272,6 +294,7 @@ impl Queue {
 
     /// Replaces every track after the current one with `tracks`, leaving the current one.
     pub fn replace_upcoming(&mut self, tracks: Vec<Track>) {
+        self.filling += 1;
         let keep = self.index.map_or(0, |i| i + 1);
         self.entries.truncate(keep);
         let kept: Vec<i64> = self.entries.iter().map(|e| e.key).collect();
@@ -336,6 +359,7 @@ impl Queue {
     }
 
     pub fn clear(&mut self) {
+        self.filling += 1;
         self.entries.clear();
         self.original.clear();
         self.own = 0;
@@ -530,6 +554,27 @@ mod tests {
         q.set_shuffle(false);
         assert_eq!(q.current().unwrap().track.id, 2);
         assert_eq!(q.len(), 4);
+    }
+
+    #[test]
+    fn a_long_playlist_mixes_into_a_shuffled_queue_whole() {
+        let mut q = Queue::new(7);
+        q.set_shuffle(true);
+        q.set(tracks(1..=100), 40);
+        let filling = q.filling();
+        q.append(tracks(101..=5000));
+        assert_eq!(q.filling(), filling);
+        assert_eq!(q.current().unwrap().track.id, 41);
+        assert_eq!(q.own(), 5000);
+        let mut all = ids(&q);
+        // The first ones aren't kept in front of the rest.
+        assert!(all[1..101].iter().filter(|id| **id <= 100).count() < 20);
+        all.sort_unstable();
+        assert_eq!(all, (1..=5000).collect::<Vec<_>>());
+        q.set_shuffle(false);
+        assert_eq!(ids(&q), (1..=5000).collect::<Vec<_>>());
+        q.clear();
+        assert_ne!(q.filling(), filling);
     }
 
     #[test]

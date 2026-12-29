@@ -5,7 +5,12 @@ import { DESKTOP_LYRICS, type DesktopLyrics } from "./desktop-lyrics";
 import {
   defaultSettings,
   emptyPlayerState,
+  type AccountProblem,
   type Album,
+  type PlaylistChoice,
+  type PlaylistEntry,
+  type RemovalNews,
+  type YouTubePrivacy,
   type AppInfo,
   type BetaStatus,
   type CrashInfo,
@@ -33,6 +38,7 @@ import {
   type SpotifySession,
   type SpotifySignIn,
   type SpotifySong,
+  type LikeAnswer,
   type YouTubeAccount,
   type YouTubeAction,
   type YouTubeBrowse,
@@ -400,13 +406,97 @@ export function onPlayerPosition(
 
 const emptyMore: YouTubeMore = { shelves: [], items: [], continuation: null };
 
+let onRead: (found: YouTubePage | YouTubeMore, asked: number) => void = () => {};
+
+/** Hears about every page and list as it comes in, with when it was asked for. */
+export function onSongsRead(handler: typeof onRead) {
+  onRead = handler;
+}
+
+async function reading<T extends YouTubePage | YouTubeMore>(ask: Promise<T>): Promise<T> {
+  const asked = Date.now();
+  const found = await ask;
+  onRead(found, asked);
+  return found;
+}
+
 export async function youtubeSearch(
   query: string,
   filter: YouTubeSearchFilter | null,
 ): Promise<YouTubeMore> {
   return isTauri()
-    ? invoke<YouTubeMore>("youtube_search", { query, filter })
+    ? reading(invoke<YouTubeMore>("youtube_search", { query, filter }))
     : emptyMore;
+}
+
+/** Likes a song, or takes the like away. How it went comes to `onYouTubeLike`. */
+export async function youtubeLike(videoId: string, liked: boolean): Promise<void> {
+  if (isTauri()) await invoke("youtube_like", { videoId, liked });
+}
+
+/** Whether the account likes a song; null when YouTube Music doesn't say. */
+export async function youtubeLiked(videoId: string): Promise<boolean | null> {
+  return isTauri() ? invoke<boolean | null>("youtube_liked", { videoId }) : null;
+}
+
+export function onYouTubeLike(handler: (answer: LikeAnswer) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<LikeAnswer>("youtube://like", (e) => handler(e.payload)) : noop();
+}
+
+/** Why a change to the account failed, from what its command threw. */
+export function accountProblem(e: unknown): AccountProblem {
+  return e === "signed_out" || e === "refused" ? e : "no_answer";
+}
+
+/** The playlists a song can be added to, last used first. */
+export async function playlistChoices(videoId: string): Promise<PlaylistChoice[]> {
+  return isTauri() ? invoke<PlaylistChoice[]>("playlist_choices", { videoId }) : [];
+}
+
+/** Adds a song. Gives the new row's own id, when YouTube Music says it. */
+export async function playlistAdd(playlistId: string, videoId: string): Promise<string | null> {
+  return isTauri() ? invoke<string | null>("playlist_add", { playlistId, videoId }) : null;
+}
+
+/** Makes a playlist; `added` is null when no song was to go in. */
+export async function playlistCreate(
+  name: string,
+  privacy: YouTubePrivacy,
+  videoId: string | null,
+): Promise<{ playlist_id: string; added: boolean | null }> {
+  if (!isTauri()) return { playlist_id: "PLdemo", added: videoId ? true : null };
+  return invoke("playlist_create", { name, privacy, videoId });
+}
+
+export async function playlistRename(playlistId: string, name: string): Promise<void> {
+  if (isTauri()) await invoke("playlist_rename", { playlistId, name });
+}
+
+export async function playlistDelete(playlistId: string): Promise<void> {
+  if (isTauri()) await invoke("playlist_delete", { playlistId });
+}
+
+/** Leaves a row out and waits: `playlistKeep` undoes it, `playlistSendRemoval` sends it. */
+export async function playlistHoldRemoval(entry: PlaylistEntry): Promise<void> {
+  if (isTauri()) await invoke("playlist_hold_removal", { entry });
+}
+
+/** False when the removal has been sent already. */
+export async function playlistKeep(entry: PlaylistEntry): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("playlist_keep", { entry }) : true;
+}
+
+export async function playlistSendRemoval(entry: PlaylistEntry): Promise<void> {
+  if (isTauri()) await invoke("playlist_send_removal", { entry });
+}
+
+/** Takes a row out at once. */
+export async function playlistRemove(entry: PlaylistEntry): Promise<void> {
+  if (isTauri()) await invoke("playlist_remove", { entry });
+}
+
+export function onPlaylistRemoval(handler: (news: RemovalNews) => void): Promise<UnlistenFn> {
+  return isTauri() ? listen<RemovalNews>("youtube://removal", (e) => handler(e.payload)) : noop();
 }
 
 export async function youtubeSuggestions(input: string): Promise<string[]> {
@@ -422,7 +512,7 @@ export async function youtubeBrowse(page: YouTubeBrowse): Promise<YouTubePage> {
       shelves: [],
       continuation: null,
     };
-  return invoke<YouTubePage>("youtube_browse", { page });
+  return reading(invoke<YouTubePage>("youtube_browse", { page }));
 }
 
 /** The rest of a long list, from a token a search or a page gave. */
@@ -431,7 +521,7 @@ export async function youtubeMore(
   token: string,
 ): Promise<YouTubeMore> {
   return isTauri()
-    ? invoke<YouTubeMore>("youtube_more", { from, token })
+    ? reading(invoke<YouTubeMore>("youtube_more", { from, token }))
     : emptyMore;
 }
 
@@ -440,8 +530,18 @@ export async function youtubePlay(
   songs: YouTubeSong[],
   action: YouTubeAction,
   start = 0,
-): Promise<void> {
-  if (isTauri()) await invoke("youtube_play", { songs, start, action });
+): Promise<number | null> {
+  return isTauri() ? invoke<number | null>("youtube_play", { songs, start, action }) : null;
+}
+
+/** Adds more of a list to the queue `youtubePlay` gave. False when that queue is gone. */
+export async function youtubePlayRest(filling: number, songs: YouTubeSong[]): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("youtube_play_rest", { filling, songs }) : false;
+}
+
+/** The rest of a playlist that is playing couldn't be loaded. */
+export function onYouTubeRestFailed(handler: () => void): Promise<UnlistenFn> {
+  return isTauri() ? listen("youtube://rest-failed", () => handler()) : noop();
 }
 
 /** Plays or queues a whole album or playlist. */
@@ -546,11 +646,13 @@ export async function spotifyPlaylists(): Promise<SpotifyPlaylist[]> {
   return isTauri() ? invoke<SpotifyPlaylist[]>("spotify_playlists") : [];
 }
 
+/** Part of a Spotify playlist, from its song number `from` on. */
 export async function spotifyPlaylist(
   uri: string,
+  from = 0,
 ): Promise<SpotifyPlaylistPage> {
   if (!isTauri()) throw new Error("Spotify needs the Melo app");
-  return invoke<SpotifyPlaylistPage>("spotify_playlist", { uri });
+  return invoke<SpotifyPlaylistPage>("spotify_playlist", { uri, from });
 }
 
 export async function spotifySearch(query: string): Promise<SpotifySearch> {
@@ -564,8 +666,12 @@ export async function spotifyPlay(
   songs: SpotifySong[],
   action: YouTubeAction,
   start = 0,
-): Promise<void> {
-  if (isTauri()) await invoke("spotify_play", { songs, start, action });
+): Promise<number | null> {
+  return isTauri() ? invoke<number | null>("spotify_play", { songs, start, action }) : null;
+}
+
+export async function spotifyPlayRest(filling: number, songs: SpotifySong[]): Promise<boolean> {
+  return isTauri() ? invoke<boolean>("spotify_play_rest", { filling, songs }) : false;
 }
 
 // Melo Together. Outside Tauri there is no room.

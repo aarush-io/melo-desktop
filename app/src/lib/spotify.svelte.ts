@@ -3,11 +3,13 @@
 // Spotify songs play through their match on YouTube Music.
 
 import { t } from "./i18n.svelte";
+import { SongList, type Part } from "./song-list.svelte";
 import { Reconnect, unreachable } from "./reconnect";
 
 import {
   spotifyLiked,
   spotifyPlay,
+  spotifyPlayRest,
   spotifyPlaylist,
   spotifyPlaylists,
   spotifySession,
@@ -30,7 +32,7 @@ class SpotifyStore {
   /** The playlists in the library, or null until loaded. */
   playlists = $state<SpotifyPlaylist[] | null>(null);
   /** The playlist being shown, with its songs, and the screen it was opened on. */
-  open = $state<(SpotifyPlaylistPage & { from: Screen }) | null>(null);
+  open = $state.raw<(SpotifyPlaylistPage & { playlist: SpotifyPlaylist; from: Screen }) | null>(null);
   loading = $state(false);
   /** The last thing that went wrong, shown on whichever screen is open. */
   error = $state<string | null>(null);
@@ -86,11 +88,11 @@ class SpotifyStore {
 
   async openPlaylist(playlist: SpotifyPlaylist, from: Screen) {
     // Show the name and cover at once; the songs follow.
-    this.open = { playlist, songs: [], from };
+    this.open = { playlist, songs: [], next: null, from };
     await this.load(t("open “{name}”", { name: playlist.name }), async () => {
       const page = await spotifyPlaylist(playlist.uri);
       if (this.open?.playlist.uri === playlist.uri)
-        this.open = { ...page, from };
+        this.open = { ...page, playlist: page.playlist ?? playlist, from };
     });
   }
 
@@ -98,7 +100,7 @@ class SpotifyStore {
   async playPlaylist(playlist: SpotifyPlaylist) {
     await this.load(t("play “{name}”", { name: playlist.name }), async () => {
       const page = await spotifyPlaylist(playlist.uri);
-      await this.play(page.songs, "play");
+      await spotifyList(playlist, page).playAll("play");
     });
   }
 
@@ -106,23 +108,15 @@ class SpotifyStore {
     this.open = null;
   }
 
-  async play(songs: SpotifySong[], action: YouTubeAction, start = 0) {
+  /** Gives the queue the songs are in, for adding more of the same list. */
+  async play(songs: SpotifySong[], action: YouTubeAction, start = 0): Promise<number | null> {
     this.error = null;
     try {
-      await spotifyPlay(songs, action, start);
+      return await spotifyPlay(songs, action, start);
     } catch (e) {
       this.error = t("Could not play that: {error}", { error: String(e) });
+      return null;
     }
-  }
-
-  /** Plays a list from a random song with shuffle on. */
-  async shuffle(
-    songs: SpotifySong[],
-    setShuffle: (on: boolean) => Promise<void>,
-  ) {
-    if (songs.length === 0) return;
-    await setShuffle(true);
-    await this.play(songs, "play", Math.floor(Math.random() * songs.length));
   }
 
   private async load(what: string, run: () => Promise<void>) {
@@ -141,3 +135,23 @@ class SpotifyStore {
 }
 
 export const spotify = new SpotifyStore();
+
+const spotifyWays = {
+  fields: (s: SpotifySong) => ({ title: s.title, artist: s.artists.join(", "), album: s.album, ms: s.duration_ms }),
+  play: (songs: SpotifySong[], start: number, add: boolean) => spotify.play(songs, add ? "enqueue" : "play", start),
+  rest: spotifyPlayRest,
+};
+
+/** A Spotify playlist as a list to search, sort and play, with its first part loaded. */
+export function spotifyList(playlist: SpotifyPlaylist, page: SpotifyPlaylistPage): SongList<SpotifySong> {
+  const part = (p: SpotifyPlaylistPage): Part<SpotifySong> => {
+    const from = p.next;
+    return { items: p.songs, next: from === null ? null : async () => part(await spotifyPlaylist(playlist.uri, from)) };
+  };
+  return new SongList({ ...spotifyWays, id: playlist.uri, first: part(page), total: playlist.length || null });
+}
+
+/** The Spotify account's liked songs, which come whole. */
+export function spotifyLikedList(songs: SpotifySong[]): SongList<SpotifySong> {
+  return new SongList({ ...spotifyWays, id: "spotify:liked", first: { items: songs, next: null } });
+}

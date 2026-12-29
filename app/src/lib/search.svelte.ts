@@ -2,6 +2,7 @@
 // survive switching screens.
 
 import { t } from "./i18n.svelte";
+import { nav } from "./nav.svelte";
 
 import {
   addonSearch,
@@ -120,3 +121,9 @@ class SearchStore {
 }
 
 export const searchStore = new SearchStore();
+
+/** Goes to Search and looks for `query`. */
+export function searchFor(query: string, tab?: SearchTab) {
+  nav.go("search");
+  void searchStore.search(query, tab);
+}

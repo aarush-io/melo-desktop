@@ -24,6 +24,6 @@ pub use settings::{Hotkeys, Settings, StreamQuality, Style, Theme, UpdateChannel
 pub use spotify::{SpotifyPlaylist, SpotifySearch, SpotifySession, SpotifySignIn, SpotifySong};
 pub use youtube::{
     YouTubeAccount, YouTubeBrowse, YouTubeCard, YouTubeCardKind, YouTubeHeader, YouTubeItem,
-    YouTubeLink, YouTubeMore, YouTubePage, YouTubePageKind, YouTubeSearchFilter, YouTubeSession,
-    YouTubeShelf, YouTubeShelfStyle, YouTubeSong,
+    YouTubeLink, YouTubeMore, YouTubePage, YouTubePageKind, YouTubePlaylistChoice, YouTubePrivacy,
+    YouTubeSearchFilter, YouTubeSession, YouTubeShelf, YouTubeShelfStyle, YouTubeSong,
 };

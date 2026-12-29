@@ -12,10 +12,13 @@ mod cipher;
 mod download;
 mod error;
 mod http;
+mod likes;
 mod music;
 mod parse;
+mod playlists;
 pub mod stream;
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,7 +32,9 @@ use melo_models::{
 use tracing::{debug, info, warn};
 
 pub use error::{Error, Result};
+pub use likes::{Likes, Wish};
 pub use music::Auth;
+pub use playlists::{Entry, Made};
 pub use stream::Quality;
 
 use http::Http;
@@ -60,6 +65,17 @@ pub enum MoreFrom {
 const CONTROL_VIDEOS: [&str; 2] = ["jNQXAC9IVRw", "9qnqYL0eNNI"];
 
 /// Covers larger than this are not downloaded.
+/// Drops the songs a radio repeats.
+fn once_each<T>((mut songs, more): (Vec<YouTubeSong>, T)) -> (Vec<YouTubeSong>, T) {
+    let mut seen = HashSet::new();
+    songs.retain(|s| seen.insert(s.video_id.clone()));
+    (songs, more)
+}
+
+/// Most different songs taken from a mix, which never ends.
+const MIX_SONGS: usize = 500;
+/// Most songs taken from a playlist. YouTube Music's own limit is 5,000.
+const PLAYLIST_SONGS: usize = 10_000;
 const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 
 /// A song's audio, saved where the engine can open it.
@@ -199,13 +215,50 @@ impl YouTube {
 
     /// Runs `f` with a client for the current session.
     fn with_client<T>(&self, f: impl FnOnce(&Client<'_>) -> Result<T>) -> Result<T> {
+        self.with_client_as(self.auth().as_ref(), f)
+    }
+
+    /// Runs `f` with a client for `auth`, whoever is signed in by the time it runs.
+    fn with_client_as<T>(
+        &self,
+        auth: Option<&Auth>,
+        f: impl FnOnce(&Client<'_>) -> Result<T>,
+    ) -> Result<T> {
         let config = self.web_config();
-        let auth = self.auth();
         f(&Client {
             http: &self.http,
             config: &config,
-            auth: auth.as_ref(),
+            auth,
         })
+    }
+
+    /// Whether the account likes a song. `None` when YouTube Music doesn't say.
+    pub fn liked(&self, auth: &Auth, video_id: &str) -> Result<Option<bool>> {
+        if !is_video_id(video_id) {
+            return Ok(None);
+        }
+        self.with_client_as(Some(auth), |c| {
+            Ok(parse::song_liked(&c.next(Some(video_id), None)?, video_id))
+        })
+    }
+
+    /// Likes a song, or takes the like away. When that fails, the song is looked up to see
+    /// whether the change arrived after all; it is never sent twice. Gives what is known of
+    /// the song's state now, and the error if the change isn't there.
+    pub fn set_liked(&self, auth: &Auth, wish: &Wish) -> (Option<bool>, Result<()>) {
+        if !is_video_id(&wish.video_id) {
+            let e = Error::Parse(format!("{:?} is not a song", wish.video_id));
+            return (None, Err(e));
+        }
+        likes::settle(
+            wish.liked,
+            || {
+                self.with_client_as(Some(auth), |c| {
+                    c.set_liked(&wish.video_id, wish.liked).map(drop)
+                })
+            },
+            || self.liked(auth, &wish.video_id),
+        )
     }
 
     /// Songs on YouTube Music matching `query`, best match first.
@@ -245,7 +298,7 @@ impl YouTube {
         };
         self.with_client(|client| {
             let mut out = YouTubeMore::default();
-            let mut seen = std::collections::HashSet::new();
+            let mut seen = HashSet::new();
             for params in music::filter_params(filter) {
                 let root = client.search(query, params)?;
                 for item in parse::search_results(&root) {
@@ -325,7 +378,11 @@ impl YouTube {
         video_id: Option<&str>,
         playlist_id: Option<&str>,
     ) -> Result<(Vec<YouTubeSong>, Option<String>)> {
-        self.with_client(|c| Ok(parse::watch_queue(&c.next(video_id, playlist_id)?)))
+        self.with_client(|c| {
+            Ok(once_each(parse::watch_queue(
+                &c.next(video_id, playlist_id)?,
+            )))
+        })
     }
 
     /// Songs like `video_id`, as YouTube Music's radio picks them, or with the token of an
@@ -338,30 +395,53 @@ impl YouTube {
         let list = format!("RDAMVM{video_id}");
         self.with_client(|c| {
             let root = c.next_part(Some(video_id), Some(&list), token)?;
-            Ok(parse::watch_queue(&root))
+            Ok(once_each(parse::watch_queue(&root)))
         })
     }
 
-    /// Every song in a playlist or album, following its pages to the end, up to `limit`.
+    /// Every song in a playlist or album, up to `limit`.
     pub fn playlist_songs(&self, playlist_id: &str, limit: usize) -> Result<Vec<YouTubeSong>> {
-        let (mut songs, mut token) = self.queue(None, Some(playlist_id))?;
-        let mut seen: std::collections::HashSet<String> =
-            songs.iter().map(|s| s.video_id.clone()).collect();
-        while let Some(t) = token.take() {
-            if songs.len() >= limit {
-                break;
-            }
-            let root = self.with_client(|c| c.next_part(None, Some(playlist_id), Some(&t)))?;
-            let (more, next) = parse::watch_queue(&root);
-            let before = songs.len();
-            songs.extend(more.into_iter().filter(|s| seen.insert(s.video_id.clone())));
-            if songs.len() == before {
-                break;
-            }
-            token = next;
-        }
+        let mut songs = Vec::new();
+        self.playlist_parts(playlist_id, &mut |part| {
+            songs.extend(part);
+            songs.len() < limit
+        })?;
         songs.truncate(limit);
         Ok(songs)
+    }
+
+    /// Hands over a playlist or album part by part, in order, until its end or until `part`
+    /// says false. A song that is in it twice comes twice. A mix has no end and repeats
+    /// itself, so it stops after [`MIX_SONGS`] different songs.
+    pub fn playlist_parts(
+        &self,
+        playlist_id: &str,
+        part: &mut dyn FnMut(Vec<YouTubeSong>) -> bool,
+    ) -> Result<()> {
+        let mix = playlist_id.starts_with("RD");
+        let limit = if mix { MIX_SONGS } else { PLAYLIST_SONGS };
+        let mut seen = HashSet::new();
+        let mut tokens = HashSet::new();
+        let mut count = 0;
+        let mut token: Option<String> = None;
+        loop {
+            let root =
+                self.with_client(|c| c.next_part(None, Some(playlist_id), token.as_deref()))?;
+            let (mut songs, next) = parse::watch_queue(&root);
+            if mix {
+                songs.retain(|s| seen.insert(s.video_id.clone()));
+            }
+            songs.truncate(limit - count);
+            count += songs.len();
+            if songs.is_empty() || !part(songs) || count == limit {
+                return Ok(());
+            }
+            match next {
+                // The same token again would go round in circles.
+                Some(next) if tokens.insert(next.clone()) => token = Some(next),
+                _ => return Ok(()),
+            }
+        }
     }
 
     /// The accounts this session can switch between.
@@ -882,6 +962,27 @@ impl YouTube {
             .get_text("https://www.youtube.com/iframe_api", &[])?;
         cipher::player_id_in(&text.replace("\\/", "/"))
             .ok_or_else(|| Error::Parse("could not find YouTube's player script".into()))
+    }
+
+    /// For the live check: the calls that change an account are still there. They are sent
+    /// without an account and without a song, so they can't change anything, and YouTube
+    /// Music should answer that they need one.
+    pub fn check_account_calls(&self) -> Result<()> {
+        use serde_json::json;
+        for (endpoint, body) in [
+            ("like/like", json!({ "target": {} })),
+            ("like/removelike", json!({ "target": {} })),
+            ("playlist/get_add_to_playlist", json!({ "videoIds": [] })),
+            ("browse/edit_playlist", json!({ "actions": [] })),
+        ] {
+            match self.with_client_as(None, |c| c.call(endpoint, "", body.clone())) {
+                Err(Error::Status(400 | 401 | 403)) => {}
+                Err(e) => return Err(Error::Parse(format!("{endpoint} answered: {e}"))),
+                // Answered, only without anything to do.
+                Ok(_) => {}
+            }
+        }
+        Ok(())
     }
 
     /// Downloads a cover image.

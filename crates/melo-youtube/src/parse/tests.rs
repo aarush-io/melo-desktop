@@ -457,3 +457,103 @@ fn finds_the_song_version_of_a_music_video() {
     let resolved = serde_json::json!({"endpoint": {"watchEndpoint": {"videoId": "songVersion"}}});
     assert_eq!(resolved_video(&resolved).as_deref(), Some("songVersion"));
 }
+
+#[test]
+fn a_row_says_whether_its_song_is_liked() {
+    let row = |menu: serde_json::Value| {
+        let item = serde_json::json!({
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Song" }] } } }
+            ],
+            "playlistItemData": { "videoId": "aaaaaaaaaaa" },
+            "menu": { "menuRenderer": menu }
+        });
+        match list_item(&item) {
+            Some(YouTubeItem::Song(s)) => s.liked,
+            _ => panic!("a song"),
+        }
+    };
+    let button = |status: &str| {
+        row(
+            serde_json::json!({ "topLevelButtons": [{ "likeButtonRenderer": { "likeStatus": status } }] }),
+        )
+    };
+    assert_eq!(button("LIKE"), Some(true));
+    assert_eq!(button("INDIFFERENT"), Some(false));
+    assert_eq!(button("DISLIKE"), Some(false));
+    // The menu's entry says what a click does: one that likes means it isn't liked yet.
+    let entry = |status: &str| {
+        row(serde_json::json!({ "items": [
+            { "menuNavigationItemRenderer": {} },
+            { "toggleMenuServiceItemRenderer": { "defaultServiceEndpoint": { "likeEndpoint": { "status": status } } } }
+        ] }))
+    };
+    assert_eq!(entry("LIKE"), Some(false));
+    assert_eq!(entry("INDIFFERENT"), Some(true));
+    assert_eq!(row(serde_json::json!({})), None);
+}
+
+#[test]
+fn the_song_playing_says_whether_it_is_liked() {
+    let mut root = fixture("next");
+    assert_eq!(song_liked(&root, "bopjlnOHj4"), Some(false));
+    let entity = root
+        .pointer_mut("/playerOverlays/playerOverlayRenderer/videoActionBar/videoActionBarViewModel/buttons/0/buttonViewModel/segmentedLikeDislikeButtonViewModel/likeButtonViewModel/likeButtonViewModel/likeStatusEntity/likeStatus")
+        .unwrap();
+    *entity = "LIKE".into();
+    assert_eq!(song_liked(&root, "bopjlnOHj4"), Some(true));
+    let old = serde_json::json!({ "playerOverlays": { "playerOverlayRenderer": { "actions": [
+        { "likeButtonRenderer": { "target": { "videoId": "aaaaaaaaaaa" }, "likeStatus": "LIKE" } }
+    ] } } });
+    assert_eq!(song_liked(&old, "aaaaaaaaaaa"), Some(true));
+    assert_eq!(song_liked(&old, "bbbbbbbbbbb"), None);
+}
+
+#[test]
+fn only_a_playlist_with_a_header_to_edit_is_the_accounts_own() {
+    let header = serde_json::json!({ "musicResponsiveHeaderRenderer": { "title": { "runs": [{ "text": "Mine" }] } } });
+    let at = |first: serde_json::Value| {
+        let root = serde_json::json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [first] } } } }
+        ] } } });
+        page(&root, "VLPLx").header.unwrap()
+    };
+    assert!(!at(header.clone()).own);
+    let mine = at(
+        serde_json::json!({ "musicEditablePlaylistDetailHeaderRenderer": { "header": header } }),
+    );
+    assert!(mine.own);
+    assert_eq!(mine.title, "Mine");
+
+    let tile = |menu: serde_json::Value| {
+        let item = serde_json::json!({
+            "title": { "runs": [{ "text": "Mine" }] },
+            "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLx" } },
+            "menu": { "menuRenderer": { "items": menu } }
+        });
+        match two_row_item(&item) {
+            Some(YouTubeItem::Card(c)) => c.own,
+            _ => panic!("a card"),
+        }
+    };
+    assert!(tile(
+        serde_json::json!([{ "menuNavigationItemRenderer": { "navigationEndpoint": { "playlistEditorEndpoint": { "playlistId": "PLx" } } } }])
+    ));
+    assert!(!tile(serde_json::json!([])));
+}
+
+#[test]
+fn a_song_that_is_in_a_playlist_twice_comes_twice() {
+    let row = |set: &str| {
+        serde_json::json!({ "playlistPanelVideoRenderer": {
+            "videoId": "aaaaaaaaaaa", "title": { "runs": [{ "text": "Twice" }] }, "playlistSetVideoId": set
+        } })
+    };
+    let root =
+        serde_json::json!({ "playlistPanelRenderer": { "contents": [row("S1"), row("S2")] } });
+    let (songs, _) = watch_queue(&root);
+    let sets: Vec<_> = songs.iter().map(|s| s.set_video_id.as_deref()).collect();
+    assert_eq!(sets, [Some("S1"), Some("S2")]);
+    let (once, ()) = crate::once_each((songs, ()));
+    assert_eq!(once.len(), 1);
+}

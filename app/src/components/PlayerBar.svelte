@@ -3,13 +3,17 @@
   import { miniPlayer, player } from "../lib/api";
   import { duration } from "../lib/format";
   import { playerStore } from "../lib/player.svelte";
-  import type { Panel, Repeat } from "../lib/types";
+  import type { Panel, Repeat, Track } from "../lib/types";
   import Cover from "./Cover.svelte";
   import { songFallback } from "../lib/cover-fallback";
   import PlayPause from "./PlayPause.svelte";
   import { fly } from "svelte/transition";
   import { timing } from "../lib/motion";
+  import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
+  import { likeable, likes } from "../lib/likes.svelte";
+  import { menu, type MenuEntry } from "../lib/menu.svelte";
+  import { playlists } from "../lib/playlists.svelte";
   import SleepTimerMenu from "./SleepTimerMenu.svelte";
 
   let {
@@ -124,6 +128,15 @@
     }
   }
 
+  function entries(track: Track): MenuEntry[] {
+    const song = likeable(track);
+    return [
+      { label: stage ? t("Close full screen (Esc)") : t("Show the song full screen"), icon: stage ? "collapse" : "expand", run: onexpand },
+      likes.entry(song),
+      playlists.entry(song),
+    ];
+  }
+
   const nextRepeat: Record<Repeat, Repeat> = { off: "all", all: "one", one: "off" };
   const repeatLabel: Record<Repeat, string> = {
     off: "Repeat is off",
@@ -133,7 +146,8 @@
 </script>
 
 <footer class="player" aria-label={t("Player")}>
-  <div class="now">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="now" oncontextmenu={(e) => track && menu.show(e, entries(track))}>
     {#if track}
       <button
         class="art"
@@ -155,6 +169,7 @@
           {#if track.quality}<span class="quality" title={track.quality}>{track.quality}</span>{/if}
         </div>
       {/key}
+      <span class="like"><Heart song={likeable(track)} title={track.title} keys="F" /></span>
     {:else}
       <span class="muted">{t("Nothing playing")}</span>
     {/if}
@@ -324,6 +339,15 @@
   .muted {
     color: var(--text-muted);
     font-size: var(--text-sm);
+  }
+
+  .like {
+    flex: none;
+    color: var(--text-secondary);
+  }
+
+  .like:has(:global([aria-pressed="true"])) {
+    color: var(--text-primary);
   }
 
   .centre {

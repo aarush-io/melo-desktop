@@ -289,6 +289,9 @@
 
   /* Status colours, for errors and warnings. */
   --danger: #e5484d;
+  /* Behind words, on the button of something that can't be undone. */
+  --danger-strong: #c62a2f;
+  --on-danger: #ffffff;
   --warning: #f5a524;
   --success: #30a46c;
 }

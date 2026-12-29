@@ -30,6 +30,7 @@
 
   function run(i: number) {
     const entry = open?.entries[i];
+    if (entry?.dimmed) return;
     menu.close();
     entry?.run();
   }
@@ -74,9 +75,17 @@
   >
     {#each open.entries as entry, i (i)}
       {#if entry.divider}<hr />{/if}
-      <button role="menuitem" tabindex={i === picked ? 0 : -1} onclick={() => run(i)} onfocus={() => (picked = i)}>
-        <span class="icon">{#if entry.icon}<Icon name={entry.icon} size={16} />{/if}</span>
-        {entry.label}
+      <button
+        role="menuitem"
+        tabindex={i === picked ? 0 : -1}
+        aria-disabled={entry.dimmed ? true : undefined}
+        onclick={() => run(i)}
+        onfocus={() => (picked = i)}
+      >
+        <span class="icon">{#if entry.icon}<Icon name={entry.icon} size={16} full={entry.full} />{/if}</span>
+        <span class="words"
+          >{entry.label}{#if entry.dimmed}<small>{entry.dimmed}</small>{/if}</span
+        >
       </button>
     {/each}
   </div>
@@ -96,6 +105,22 @@
     backdrop-filter: var(--float-blur);
     box-shadow: var(--shadow-menu), var(--rim);
     animation: pop var(--duration-fast) var(--ease-standard);
+  }
+
+  .words {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+  }
+
+  .words small {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+  }
+
+  button[aria-disabled="true"] {
+    color: var(--text-secondary);
+    cursor: default;
   }
 
   button {

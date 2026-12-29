@@ -425,6 +425,47 @@ export interface YouTubeSong {
   thumbnail: string | null;
   explicit: boolean;
   set_video_id: string | null;
+  /** Whether it is in the account's liked songs; null when YouTube Music didn't say. */
+  liked: boolean | null;
+}
+
+/** How a like sent to YouTube Music went. */
+export interface LikeAnswer {
+  video_id: string;
+  /** What was asked for. */
+  wanted: boolean;
+  /** Whether the song is liked now; null when nobody could say. */
+  liked: boolean | null;
+  problem: AccountProblem | null;
+}
+
+/** Why a change to the account didn't go through. */
+export type AccountProblem = "no_answer" | "signed_out" | "refused";
+
+/** One of the account's playlists, as "Add to playlist" lists it. */
+export interface PlaylistChoice {
+  playlist_id: string;
+  title: string;
+  subtitle: string | null;
+  thumbnail: string | null;
+  /** The song being added is in it already. */
+  has_song: boolean;
+}
+
+export type YouTubePrivacy = "private" | "unlisted" | "public";
+
+/** A song's place in a playlist; the same song can be in it twice. */
+export interface PlaylistEntry {
+  playlist_id: string;
+  video_id: string;
+  set_video_id: string;
+}
+
+export interface RemovalNews {
+  entry: PlaylistEntry;
+  /** "sent" means too late to undo; "failed" that the song is still there. */
+  state: "sent" | "done" | "failed";
+  problem: AccountProblem | null;
 }
 
 export type YouTubeCardKind =
@@ -446,6 +487,8 @@ export interface YouTubeCard {
   explicit: boolean;
   /** A mood's accent colour, as 0xAARRGGBB. */
   color: number | null;
+  /** A playlist of the account's own, which it can rename and delete. */
+  own?: boolean;
 }
 
 export type YouTubeItem =
@@ -471,6 +514,8 @@ export interface YouTubeHeader {
   play_playlist_id: string | null;
   radio_playlist_id: string | null;
   shuffle_playlist_id: string | null;
+  /** A playlist of the account's own. */
+  own?: boolean;
 }
 
 export type YouTubePageKind =
@@ -570,8 +615,11 @@ export interface SpotifySearch {
 }
 
 export interface SpotifyPlaylistPage {
-  playlist: SpotifyPlaylist;
+  /** With the first part only. */
+  playlist: SpotifyPlaylist | null;
   songs: SpotifySong[];
+  /** Where the next part starts, when there is one. */
+  next: number | null;
 }
 
 /** The side panels beside the content. */

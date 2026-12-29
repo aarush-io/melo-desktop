@@ -386,6 +386,23 @@ impl Player {
         p.after_queue_change();
     }
 
+    /// Which filling of the queue this is, for [`Self::add_rest`].
+    pub fn filling(&self) -> u64 {
+        self.lock().queue.filling()
+    }
+
+    /// Adds the next part of a playlist whose first part is in the queue already. False, and
+    /// nothing is added, when the queue has been filled anew or emptied since.
+    pub fn add_rest(&self, filling: u64, tracks: Vec<Track>) -> bool {
+        let mut p = self.lock();
+        if p.queue.filling() != filling {
+            return false;
+        }
+        p.queue.append(tracks);
+        p.after_queue_change();
+        true
+    }
+
     /// Adds tracks to play right after the current one.
     pub fn play_next(&self, tracks: Vec<Track>) {
         let mut p = self.act();

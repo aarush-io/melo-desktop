@@ -4,8 +4,12 @@
   import CardRow from "./CardRow.svelte";
   import Icon from "../Icon.svelte";
   import SongRow from "./SongRow.svelte";
+  import SongRows from "../SongRows.svelte";
   import Tile from "./Tile.svelte";
   import { youtubeMore } from "../../lib/api";
+  import { likes } from "../../lib/likes.svelte";
+  import { playlists } from "../../lib/playlists.svelte";
+  import type { SongList } from "../../lib/song-list.svelte";
   import { plainSong, youtube } from "../../lib/youtube.svelte";
   import type { YouTubeCard, YouTubeItem, YouTubeShelf, YouTubeSong } from "../../lib/types";
 
@@ -15,6 +19,9 @@
     showAlbum = true,
     heading = true,
     badge = null,
+    liked = false,
+    own = null,
+    list = null,
   }: {
     shelf: YouTubeShelf;
     /** Number the songs, as on an album. */
@@ -23,6 +30,12 @@
     heading?: boolean;
     /** Where the shelf comes from, shown by its title. */
     badge?: string | null;
+    /** Part of the list of liked songs: one that stops being liked leaves it. */
+    liked?: boolean;
+    /** The id of the account's own playlist this lists, whose songs can be taken out. */
+    own?: string | null;
+    /** A playlist's songs, which load, sort and play through their own list. */
+    list?: SongList<YouTubeItem> | null;
   } = $props();
 
   // Items loaded with "Show more" are added here, so the page's own copy stays as it came.
@@ -35,21 +48,27 @@
     // A new shelf starts again.
     void shelf;
     extra = [];
-    token = shelf.continuation;
+    token = list ? null : shelf.continuation;
     error = null;
   });
 
-  const items = $derived([...shelf.items, ...extra]);
-  const songs = $derived(
+  const items = $derived(
+    list
+      ? list.shown
+      : [...shelf.items, ...extra].filter((i) => i.type === "song" || !playlists.isDeleted(i.browse.browse_id)),
+  );
+  const songs = $derived<YouTubeSong[]>(
     items.filter((i): i is YouTubeItem & { type: "song" } => i.type === "song").map(plainSong),
   );
   const moods = $derived(
     items.length > 0 && items.every((i) => i.type === "card" && i.kind === "category"),
   );
 
-  function playFrom(song: YouTubeSong) {
-    const start = songs.findIndex((s) => s.video_id === song.video_id);
-    void youtube.play(songs, "play", Math.max(0, start));
+  /** Plays from the item at `at`. By its place, as a song can be listed twice. */
+  function playFrom(at: number) {
+    if (list) return void list.playFrom(at);
+    const start = items.slice(0, at).filter((i) => i.type === "song").length;
+    void youtube.play(songs, "play", start);
   }
 
   async function more() {
@@ -81,7 +100,7 @@
     onall={heading && shelf.more ? () => youtube.open(shelf.more!) : undefined}
   >
     {#each items as item, i (i)}
-      <Tile {item} onplay={item.type === "song" ? () => playFrom(item) : undefined} />
+      <Tile {item} onplay={item.type === "song" ? () => playFrom(i) : undefined} />
     {/each}
   </Carousel>
 {:else}
@@ -109,24 +128,26 @@
       {/each}
     </div>
   {:else if shelf.style === "list"}
-    <div class="list">
-      {#each items as item, i (i)}
+    <SongRows {items} {list}>
+      {#snippet row(item, i)}
         {#if item.type === "song"}
           <SongRow
             song={plainSong(item)}
             number={numbered ? i + 1 : null}
             {showAlbum}
-            onplay={() => playFrom(item)}
+            onplay={() => playFrom(i)}
+            onunlike={liked ? () => likes.removeWithUndo({ id: item.video_id, title: item.title }) : undefined}
+            onremove={own && item.set_video_id ? () => playlists.remove(own, item) : undefined}
           />
         {:else}
           <CardRow card={item} />
         {/if}
-      {/each}
-    </div>
+      {/snippet}
+    </SongRows>
   {:else}
     <div class="grid">
       {#each items as item, i (i)}
-        <Tile {item} onplay={item.type === "song" ? () => playFrom(item) : undefined} />
+        <Tile {item} onplay={item.type === "song" ? () => playFrom(i) : undefined} />
       {/each}
     </div>
   {/if}

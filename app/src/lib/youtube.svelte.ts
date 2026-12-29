@@ -3,11 +3,13 @@
 
 import { demoView } from "./demo";
 import { t } from "./i18n.svelte";
+import { notes } from "./notes.svelte";
 import { Reconnect } from "./reconnect";
 
 import {
   onYouTubeDownload,
   onYouTubeRefused,
+  onYouTubeRestFailed,
   onYouTubeSession,
   youtubePlay,
   youtubePlayPlaylist,
@@ -28,6 +30,8 @@ class YouTubeStore {
   pages = $state<YouTubeBrowse[]>([]);
   /** Bumped whenever the account changes, so screens can load again. */
   accountChanges = $state(0);
+  /** Told of an account change before the screens are. */
+  onaccount: (() => void)[] = [];
   private readonly reconnect = new Reconnect(() => void this.refreshSession());
 
   async refreshSession() {
@@ -45,7 +49,11 @@ class YouTubeStore {
         next.account?.auth_user !== this.session.account?.auth_user ||
         next.account?.page_id !== this.session.account?.page_id;
       this.session = next;
-      if (changed) this.accountChanges++;
+      if (changed) {
+        // First, so what is known of the old account is gone before screens load again.
+        this.onaccount.forEach((told) => told());
+        this.accountChanges++;
+      }
     } catch (e) {
       this.error = t("Could not check your YouTube Music account: {error}", { error: String(e) });
     }
@@ -55,6 +63,9 @@ class YouTubeStore {
     const unlisten = await Promise.all([
       onYouTubeSession(() => void this.refreshSession()),
       onYouTubeRefused(() => (this.refused = true)),
+      onYouTubeRestFailed(() =>
+        notes.show(t("Only the first part of the playlist is in the queue. The connection was lost."), { error: true }),
+      ),
       onYouTubeDownload((p) => {
         if (p.total != null && p.received >= p.total) {
           delete this.progress[p.video_id];
@@ -79,8 +90,13 @@ class YouTubeStore {
     this.pages = [];
   }
 
-  async play(songs: YouTubeSong[], action: YouTubeAction, start = 0) {
-    await this.attempt("play that", () => youtubePlay(songs, action, start));
+  /** Gives the queue the songs are in, for adding more of the same list. */
+  async play(songs: YouTubeSong[], action: YouTubeAction, start = 0): Promise<number | null> {
+    let queue: number | null = null;
+    await this.attempt("play that", async () => {
+      queue = await youtubePlay(songs, action, start);
+    });
+    return queue;
   }
 
   async playPlaylist(playlistId: string, action: YouTubeAction, shuffle = false) {

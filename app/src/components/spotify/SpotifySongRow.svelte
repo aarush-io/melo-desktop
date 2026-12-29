@@ -32,6 +32,7 @@
     thumbnail: song.cover,
     explicit: song.explicit,
     set_video_id: null,
+    liked: null,
   });
 </script>
 

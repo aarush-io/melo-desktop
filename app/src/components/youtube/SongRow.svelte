@@ -6,6 +6,9 @@
   import { playerStore } from "../../lib/player.svelte";
   import { youtube } from "../../lib/youtube.svelte";
   import { downloads, youtubeId } from "../../lib/downloads.svelte";
+  import Heart from "../Heart.svelte";
+  import { likes, type Likeable } from "../../lib/likes.svelte";
+  import { playlists } from "../../lib/playlists.svelte";
   import { copy, menu, type MenuEntry } from "../../lib/menu.svelte";
   import type { YouTubeSong } from "../../lib/types";
 
@@ -21,6 +24,9 @@
     onradio = undefined,
     saveId = undefined,
     ondownload = undefined,
+    likeId = undefined,
+    onunlike = undefined,
+    onremove = undefined,
   }: {
     song: YouTubeSong;
     /** Shown in place of the cover, as on an album. */
@@ -40,7 +46,19 @@
     saveId?: string;
     /** null hides the download button. */
     ondownload?: (() => void) | null;
+    /** The YouTube Music song to like, for rows with their own actions. */
+    likeId?: string | null;
+    /** Takes the like away in place of the heart's plain change. */
+    onunlike?: () => void;
+    /** Takes the song out of the playlist it is listed in, for the account's own. */
+    onremove?: () => void;
   } = $props();
+
+  const heart = $derived.by((): Likeable | null => {
+    const id = likeId === undefined ? (onplaynext ? null : song.video_id) : likeId;
+    return id ? { id, title: song.title } : null;
+  });
+  const liked = $derived(heart !== null && likes.of(heart.id, song.liked));
 
   const now = $derived(playing ?? playerStore.state.track?.video_id === song.video_id);
   const fetching = $derived(song.video_id in youtube.progress);
@@ -78,6 +96,10 @@
     if (ondownload !== null && saved?.state !== "done" && !saving) {
       list.push({ label: t("Download"), icon: "download", run: ondownload ?? (() => void downloads.youtube([song])) });
     }
+    const like = likes.entry(heart, song.liked);
+    if (liked && onunlike) like.run = onunlike;
+    list.push(like, playlists.entry(heart));
+    if (onremove) list.push({ label: t("Remove from this playlist"), icon: "close", dimmed: likes.offline ? t("Playlists need the network") : undefined, run: onremove });
     const artist = song.artists.find((a) => a.browse_id);
     if (artist?.browse_id) {
       const id = artist.browse_id;
@@ -104,6 +126,9 @@
     if (e.key === "Enter") {
       e.preventDefault();
       onplay();
+    } else if (e.key === "Delete" && onremove && !likes.offline) {
+      e.preventDefault();
+      onremove();
     }
   }
 </script>
@@ -173,6 +198,9 @@
     {/if}
     <span class="time">{song.duration_ms ? duration(song.duration_ms) : ""}</span>
   </div>
+  <span class="row-heart" class:liked>
+    <Heart song={heart} title={song.title} said={song.liked} onclick={liked ? onunlike : undefined} />
+  </span>
   <span class="actions">
     <button title={t("Play")} onclick={onplay}><Icon name="play" size={16} /></button>
     <button title={t("Play next")} onclick={playNext}
@@ -321,6 +349,12 @@
     font-size: var(--text-sm);
   }
 
+  .row.now .artist,
+  .row.now .album,
+  .row.now .time {
+    color: var(--text-secondary);
+  }
+
   .album {
     flex: 1.4;
     min-width: 0;
@@ -345,6 +379,22 @@
     display: grid;
     flex: none;
     color: var(--accent);
+  }
+
+  /* A filled heart always shows; an empty one only when the row is pointed at or focused. */
+  .row-heart {
+    color: var(--text-secondary);
+    visibility: hidden;
+  }
+
+  .row-heart.liked {
+    color: var(--text-primary);
+  }
+
+  .row-heart.liked,
+  .row:hover .row-heart,
+  .row:focus-within .row-heart {
+    visibility: visible;
   }
 
   .actions {

@@ -43,6 +43,7 @@
     puzzle: "M10 4.5a2 2 0 1 1 4 0V6h4v4h1.5a2 2 0 1 1 0 4H18v4h-4v-1.5a2 2 0 1 0-4 0V18H6v-4h1.5a2 2 0 1 0 0-4H6V6h4z",
     mini: "M4 6h16v12H4zM12 12h6v4h-6z",
     offline: "M4 4l16 16M8.5 8.6A5 5 0 0 0 7 12M5 9.5a9 9 0 0 0-1 2.5M12 18h.01M9.5 15a4 4 0 0 1 5 0M16.5 11.5a5 5 0 0 0-2-1.8M19 9a9 9 0 0 0-8.5-3",
+    pencil: "M5 19h3.5L19 8.5 15.5 5 5 15.5zM13 7.5l3.5 3.5",
     trash: "M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13",
     history: "M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9M12 8v4.5l3 2",
     sidebar: "M4 5h16v14H4zM9.5 5v14",
@@ -58,7 +59,16 @@
 </script>
 
 <script lang="ts">
-  let { name, size = 20 }: { name: IconName; size?: number } = $props();
+  let {
+    name,
+    size = 20,
+    full = false,
+  }: {
+    name: IconName;
+    size?: number;
+    /** Filled in, for a heart that is on. */
+    full?: boolean;
+  } = $props();
   const fill = $derived(filled.includes(name));
 </script>
 
@@ -67,7 +77,7 @@
   height={size}
   viewBox="0 0 24 24"
   aria-hidden="true"
-  fill={fill ? "currentColor" : "none"}
+  fill={fill || full ? "currentColor" : "none"}
   stroke={fill ? "none" : "currentColor"}
   style:stroke-width="var(--icon-stroke)"
   stroke-linecap="round"

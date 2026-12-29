@@ -45,6 +45,7 @@
       thumbnail: row.artwork,
       explicit: false,
       set_video_id: null,
+      liked: null,
     };
   }
 
