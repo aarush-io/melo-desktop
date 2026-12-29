@@ -55,6 +55,10 @@ pub enum MoreFrom {
     Browse,
 }
 
+/// Public for years, by different uploaders: "Me at the zoo", and Coldplay's "Yellow" on
+/// YouTube Music. See [`YouTube::refuses_public_videos`].
+const CONTROL_VIDEOS: [&str; 2] = ["jNQXAC9IVRw", "9qnqYL0eNNI"];
+
 /// Covers larger than this are not downloaded.
 const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -732,6 +736,7 @@ impl YouTube {
             Some(player.sts),
             session.as_ref(),
         )?;
+        let given = std::time::Instant::now();
         let format = stream::choose(&info.formats, quality)
             .ok_or_else(|| info.no_stream(stream::TV.name))?;
         let (n, sig) = stream::challenges(format);
@@ -751,6 +756,17 @@ impl YouTube {
             ("Origin", "https://www.youtube.com"),
             ("Referer", "https://www.youtube.com/"),
         ];
+        if info.opens_late {
+            debug!(video_id, "waiting for YouTube to open the stream address");
+            download::wait_until_open(
+                &self.http,
+                &url,
+                &headers,
+                given,
+                download::AFTER_AD,
+                &|| job.cancelled(),
+            )?;
+        }
         let path = base.with_extension(format.extension());
         let bytes = self.save(
             &url,
@@ -820,14 +836,42 @@ impl YouTube {
             )));
         }
         fs::create_dir_all(&self.audio_dir)?;
-        let path = self.audio_dir.join(format!("{video_id}.tv.mp4"));
-        self.tv_audio(
+        // `tv_audio` puts the stream's own extension in place of `tv`.
+        let base = self.audio_dir.join(format!("{video_id}-tv.tv"));
+        let (_, path) = self.tv_audio(
             video_id,
             Quality::Normal,
-            &path,
+            &base,
             &Job::new(&|_, _| {}, &AtomicBool::new(false), None),
         )?;
         Ok(path)
+    }
+
+    /// Whether YouTube turns this network away: a video known to be public is refused to every
+    /// plain client, in the words YouTube uses for a block. For the live check, to tell a
+    /// blocked network from a song or a client that stopped working.
+    ///
+    /// One such video is enough, since a block can spare others: GitHub's machines were given
+    /// one of YouTube's most watched videos while being refused the rest. The TV app isn't
+    /// asked, as it only answers properly with the player script's timestamp.
+    pub fn refuses_public_videos(&self) -> bool {
+        let visitor = self.web_config().visitor_data;
+        CONTROL_VIDEOS.iter().any(|video_id| {
+            let answers: Vec<_> = stream::CLIENTS
+                .iter()
+                .map(|client| {
+                    stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
+                })
+                .collect();
+            for (client, answer) in stream::CLIENTS.iter().zip(&answers) {
+                let answer = match answer {
+                    Ok(_) => "allowed".to_string(),
+                    Err(e) => e.to_string(),
+                };
+                info!(video_id, client = client.name, %answer, "asked for a public video");
+            }
+            all_blocked(answers)
+        })
     }
 
     /// The current player script's id from YouTube's embed loader, for when the YouTube Music
@@ -916,6 +960,18 @@ impl YouTube {
     }
 }
 
+/// Whether every answer is one YouTube gives a blocked network.
+fn all_blocked<T>(answers: impl IntoIterator<Item = Result<T>>) -> bool {
+    let mut any = false;
+    for answer in answers {
+        match answer {
+            Err(e) if e.may_be_a_block() => any = true,
+            _ => return false,
+        }
+    }
+    any
+}
+
 fn item_key(item: &YouTubeItem) -> String {
     match item {
         YouTubeItem::Song(s) => s.video_id.clone(),
@@ -977,6 +1033,19 @@ mod tests {
         assert!(is_video_id("a-b_c1234XY"));
         assert!(!is_video_id("../../etc/p"));
         assert!(!is_video_id("short"));
+    }
+
+    #[test]
+    fn a_network_is_only_blocked_when_every_answer_says_so() {
+        let blocked = || Error::Unplayable("This content isn\u{2019}t available.".into());
+        assert!(all_blocked::<()>([Err(blocked()), Err(Error::BotCheck)]));
+        // One client that plays, or fails in another way, means something else is wrong.
+        assert!(!all_blocked([Err(blocked()), Ok(())]));
+        assert!(!all_blocked::<()>([
+            Err(blocked()),
+            Err(Error::NoStream("no addresses".into())),
+        ]));
+        assert!(!all_blocked::<()>([]));
     }
 
     #[test]

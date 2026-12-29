@@ -26,6 +26,26 @@ pub enum Error {
     Cancelled,
 }
 
+impl Error {
+    /// Whether this is an answer YouTube gives a network or session it has blocked, whatever
+    /// the song: the bot check, or "This content isn't available", which GitHub's machines
+    /// got instead from 28 December 2026. A single song can be refused in the second way too,
+    /// so on its own this proves nothing: see [`crate::YouTube::refuses_public_videos`].
+    ///
+    /// A song that is gone says "This video is unavailable", and an app YouTube no longer
+    /// serves says so in other words, so neither counts.
+    pub fn may_be_a_block(&self) -> bool {
+        match self {
+            Error::BotCheck => true,
+            Error::Unplayable(reason) => reason
+                .replace('\u{2019}', "'")
+                .to_lowercase()
+                .starts_with("this content isn't available"),
+            _ => false,
+        }
+    }
+}
+
 impl From<ureq::Error> for Error {
     fn from(e: ureq::Error) -> Self {
         match e {
@@ -37,3 +57,27 @@ impl From<ureq::Error> for Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_youtubes_blanket_refusals_may_be_a_block() {
+        let unplayable = |reason: &str| Error::Unplayable(reason.into());
+        assert!(Error::BotCheck.may_be_a_block());
+        assert!(unplayable("This content isn\u{2019}t available.").may_be_a_block());
+        assert!(unplayable("This content isn't available, try again later.").may_be_a_block());
+
+        for reason in [
+            "This video is unavailable",
+            "This video is not available",
+            "The following content is not available on this app.",
+            "Sign in to confirm your age",
+        ] {
+            assert!(!unplayable(reason).may_be_a_block(), "{reason}");
+        }
+        assert!(!Error::NoStream("no addresses".into()).may_be_a_block());
+        assert!(!Error::Status(403).may_be_a_block());
+    }
+}

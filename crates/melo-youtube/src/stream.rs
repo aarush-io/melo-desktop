@@ -16,7 +16,8 @@
 //! Songs those clients refuse, such as age-restricted ones for a signed-in account, are
 //! asked for again as YouTube's TV app, [`TV`], whose stream addresses are scrambled and are
 //! undone with YouTube's own player script (see `cipher.rs`). When that breaks, the usual
-//! fixes are a newer TV `version` (yt-dlp's client list tracks it) or a newer solver in `js/`.
+//! fixes are another TV `version` (yt-dlp's client list tracks which ones work; newer isn't
+//! always better, see [`TV`]) or a newer solver in `js/`.
 
 use serde_json::{Value, json};
 
@@ -101,13 +102,19 @@ pub const CLIENTS: &[Client] = &[
     },
 ];
 
-/// YouTube's app for TVs. It answers for songs the other clients refuse, and takes a
-/// signed-in session, but its addresses have to be unscrambled with the player script.
+/// YouTube's app for TVs. It answers for songs the other clients refuse (made-for-kids songs
+/// for everyone, age-restricted ones for a signed-in adult), and takes a signed-in session,
+/// but its addresses have to be unscrambled with the player script.
+///
+/// This is an old version of the app on purpose. In December 2026 YouTube began answering
+/// version 7 with YouTube's own streaming protocol (SABR) only: it lists the audio streams
+/// but gives no address for any of them. Version 5 can't speak that protocol, so it still
+/// gets an address for each.
 pub const TV: Client = Client {
     name: "TVHTML5",
     id: "7",
-    version: "7.20260707.07.00",
-    user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
+    version: "5.20260707",
+    user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
     os_name: None,
     os_version: None,
     device_make: None,
@@ -175,6 +182,9 @@ pub struct PlayerInfo {
     pub offered: Vec<String>,
     /// The reply only offers YouTube's own streaming protocol (SABR) for some streams.
     pub sabr: bool,
+    /// YouTube wants an ad shown before the song, and keeps the stream addresses shut for the
+    /// first few seconds: see `download::wait_until_open`.
+    pub opens_late: bool,
 }
 
 impl PlayerInfo {
@@ -329,6 +339,17 @@ pub fn parse_player(root: &Value) -> Result<PlayerInfo> {
         duration_ms,
         offered,
         sabr: streaming["serverAbrStreamingUrl"].is_string(),
+        opens_late: ad_first(root),
+    })
+}
+
+/// Whether the reply puts an ad before the song.
+fn ad_first(root: &Value) -> bool {
+    root["adPlacements"].as_array().is_some_and(|ads| {
+        ads.iter().any(|ad| {
+            ad["adPlacementRenderer"]["config"]["adPlacementConfig"]["kind"]
+                == "AD_PLACEMENT_KIND_START"
+        })
     })
 }
 
@@ -632,6 +653,63 @@ mod tests {
             "https://r1.googlevideo.com/videoplayback?itag=140&lsig=x&n=solved-n&sig=s%2Fig%3D"
         );
         assert!(unscrambled_url(format, Some("n"), None).is_err());
+    }
+
+    /// The two shapes the TV app's reply came in for the same song on 29 December 2026.
+    #[test]
+    fn the_tv_app_needs_addresses_not_just_a_list_of_streams() {
+        let listed = |address: bool| {
+            let mut formats = vec![
+                format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000),
+                format(251, "audio/webm; codecs=\"opus\"", 141_000),
+            ];
+            for f in &mut formats {
+                f.as_object_mut().unwrap().remove("url");
+                if address {
+                    f["signatureCipher"] = json!(
+                        "s=abc&sp=sig&url=https%3A%2F%2Fr1.googlevideo.com%2Fvideoplayback%3Fn%3Dx"
+                    );
+                }
+            }
+            response(formats)
+        };
+
+        // Version 5: every stream has a scrambled address.
+        let info = parse_player(&listed(true)).unwrap();
+        let chosen = choose(&info.formats, Quality::High).unwrap();
+        assert_eq!(chosen.itag, 251);
+        assert_eq!(challenges(chosen), (Some("x".into()), Some("abc".into())));
+
+        // Version 7: the same streams with no address, and only SABR to fetch them with.
+        let mut root = listed(false);
+        root["streamingData"]["serverAbrStreamingUrl"] = json!("https://example.invalid/sabr");
+        let info = parse_player(&root).unwrap();
+        assert!(info.sabr);
+        assert!(choose(&info.formats, Quality::High).is_none());
+
+        // So a routine version bump doesn't bring the second shape back.
+        assert!(
+            TV.version.starts_with("5."),
+            "check that TV version {} still gets stream addresses",
+            TV.version
+        );
+    }
+
+    #[test]
+    fn an_ad_before_the_song_means_its_address_opens_late() {
+        let with_ad = |kind: &str| {
+            let mut root = response(vec![]);
+            root["adPlacements"] = json!([{
+                "adPlacementRenderer": {
+                    "config": { "adPlacementConfig": { "kind": kind } },
+                    "renderer": { "instreamVideoAdRenderer": { "skipOffsetMilliseconds": 5000 } },
+                }
+            }]);
+            parse_player(&root).unwrap().opens_late
+        };
+        assert!(with_ad("AD_PLACEMENT_KIND_START"));
+        assert!(!with_ad("AD_PLACEMENT_KIND_END"));
+        assert!(!parse_player(&response(vec![])).unwrap().opens_late);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use crate::http::Http;
 use crate::{Error, Result};
@@ -34,6 +35,56 @@ pub(crate) fn download(
         let _ = fs::remove_file(&part);
     }
     result
+}
+
+/// When a stream address that opens late is tried, counted from when YouTube gave it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Opening {
+    /// The first try.
+    pub first: Duration,
+    /// How long to leave between tries.
+    pub every: Duration,
+    /// After this, a refusal is taken as final.
+    pub give_up: Duration,
+}
+
+/// YouTube's addresses opened 3 to 4 seconds after they were given when measured in December
+/// 2026, however long the ad was.
+pub(crate) const AFTER_AD: Opening = Opening {
+    first: Duration::from_secs(3),
+    every: Duration::from_millis(500),
+    give_up: Duration::from_secs(10),
+};
+
+/// Waits until `url`, given at `given`, can be downloaded. When YouTube puts an ad before a
+/// song, it answers HTTP 403 for the song until a few seconds have passed. Melo waits that
+/// time out by asking for the first bytes. Any other answer ends the wait.
+pub(crate) fn wait_until_open(
+    http: &Http,
+    url: &str,
+    headers: &[(&str, &str)],
+    given: Instant,
+    opening: Opening,
+    stop: &dyn Fn() -> bool,
+) -> Result<()> {
+    let first_bytes = with_range(url, 0, 1);
+    let mut next = given + opening.first;
+    loop {
+        // In short steps, so skipping to another song doesn't wait.
+        while Instant::now() < next {
+            if stop() {
+                return Err(Error::Cancelled);
+            }
+            let left = next.saturating_duration_since(Instant::now());
+            std::thread::sleep(left.min(Duration::from_millis(50)));
+        }
+        match http.get_reader(&first_bytes, headers) {
+            Err(Error::Status(403)) if given.elapsed() < opening.give_up => {
+                next = Instant::now() + opening.every;
+            }
+            answer => return answer.map(|_| ()),
+        }
+    }
 }
 
 /// Where [`download`] writes until the song is whole.
@@ -125,6 +176,11 @@ fn with_range(url: &str, start: u64, end: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
 
     #[test]
@@ -141,6 +197,72 @@ mod tests {
             with_range("https://x.invalid/videoplayback?a=1", 0, 9),
             "https://x.invalid/videoplayback?a=1&range=0-9"
         );
+    }
+
+    /// Answers HTTP 403 until `opens`, then 200, and counts the requests.
+    fn late_server(opens: Duration) -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v?id=1", listener.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = asked.clone();
+        let started = Instant::now();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    line.clear();
+                }
+                count.fetch_add(1, Ordering::SeqCst);
+                let status = if started.elapsed() < opens {
+                    "403 Forbidden"
+                } else {
+                    "200 OK"
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                );
+            }
+        });
+        (url, asked)
+    }
+
+    const QUICK: Opening = Opening {
+        first: Duration::from_millis(50),
+        every: Duration::from_millis(50),
+        give_up: Duration::from_millis(1500),
+    };
+
+    #[test]
+    fn an_address_that_opens_late_is_waited_for() {
+        let (url, asked) = late_server(Duration::from_millis(300));
+        let given = Instant::now();
+        wait_until_open(&Http::new(), &url, &[], given, QUICK, &|| false).unwrap();
+        assert!(given.elapsed() >= Duration::from_millis(250));
+        assert!(asked.load(Ordering::SeqCst) > 1);
+    }
+
+    #[test]
+    fn an_address_that_never_opens_is_refused_in_the_end() {
+        let (url, _) = late_server(Duration::from_secs(3600));
+        let opening = Opening {
+            give_up: Duration::from_millis(200),
+            ..QUICK
+        };
+        let result = wait_until_open(&Http::new(), &url, &[], Instant::now(), opening, &|| false);
+        assert!(matches!(result, Err(Error::Status(403))), "{result:?}");
+    }
+
+    #[test]
+    fn waiting_stops_when_cancelled() {
+        let (url, asked) = late_server(Duration::ZERO);
+        let given = Instant::now();
+        let result = wait_until_open(&Http::new(), &url, &[], given, AFTER_AD, &|| true);
+        assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+        assert!(given.elapsed() < Duration::from_secs(1));
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
     }
 
     #[test]
