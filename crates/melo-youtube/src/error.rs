@@ -30,7 +30,7 @@ impl Error {
     /// Whether this is an answer YouTube gives a network or session it has blocked, whatever
     /// the song: the bot check, or "This content isn't available", which GitHub's machines
     /// got instead from 28 December 2026. A single song can be refused in the second way too,
-    /// so on its own this proves nothing: see [`crate::YouTube::refuses_every_song`].
+    /// so on its own this proves nothing: see [`crate::YouTube::refuses_public_videos`].
     ///
     /// A song that is gone says "This video is unavailable", and an app YouTube no longer
     /// serves says so in other words, so neither counts.

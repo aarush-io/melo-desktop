@@ -5,8 +5,8 @@
 //!
 //! Used by the YouTube live check in CI, since YouTube changes without notice. YouTube won't
 //! hand out audio to servers such as CI runners, so there a refusal is reported as a warning
-//! rather than a failure. When its wording could be about the one song, two well-known videos
-//! have to be refused the same way first. Search and parsing are still checked.
+//! rather than a failure. When its wording could be about the one song, a video known to be
+//! public has to be refused the same way too. Search and parsing are still checked.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -125,9 +125,9 @@ fn network_blocked(yt: &YouTube, e: &Error) -> bool {
         return false;
     }
     // The bot check is always about the network. The other wording could be about the song,
-    // so it has to hold for the well-known videos too.
-    let every_song = yt.refuses_every_song();
-    matches!(e, Error::BotCheck) || every_song
+    // so a video known to be public has to be refused the same way.
+    let refused = yt.refuses_public_videos();
+    matches!(e, Error::BotCheck) || refused
 }
 
 fn songs_in(page: &YouTubePage) -> usize {

@@ -55,9 +55,9 @@ pub enum MoreFrom {
     Browse,
 }
 
-/// Public everywhere for well over ten years, by different uploaders: "Me at the zoo" and
-/// "Never Gonna Give You Up". See [`YouTube::refuses_every_song`].
-const CONTROL_VIDEOS: [&str; 2] = ["jNQXAC9IVRw", "dQw4w9WgXcQ"];
+/// Public for years, by different uploaders: "Me at the zoo", and Coldplay's "Yellow" on
+/// YouTube Music. See [`YouTube::refuses_public_videos`].
+const CONTROL_VIDEOS: [&str; 2] = ["jNQXAC9IVRw", "9qnqYL0eNNI"];
 
 /// Covers larger than this are not downloaded.
 const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
@@ -833,26 +833,31 @@ impl YouTube {
         Ok(path)
     }
 
-    /// Whether YouTube turns this network away whatever the song: every client Melo asks as
-    /// is refused two well-known public videos, in the words YouTube uses for a block. For
-    /// the live check, to tell a blocked network from a song or a client that stopped working.
-    pub fn refuses_every_song(&self) -> bool {
+    /// Whether YouTube turns this network away: a video known to be public is refused to every
+    /// plain client, in the words YouTube uses for a block. For the live check, to tell a
+    /// blocked network from a song or a client that stopped working.
+    ///
+    /// One such video is enough, since a block can spare others: GitHub's machines were given
+    /// one of YouTube's most watched videos while being refused the rest. The TV app isn't
+    /// asked, as it only answers properly with the player script's timestamp.
+    pub fn refuses_public_videos(&self) -> bool {
         let visitor = self.web_config().visitor_data;
-        // All of them are asked, so the log shows which answer differs.
-        let mut answers = Vec::new();
-        for video_id in CONTROL_VIDEOS {
-            for client in stream::CLIENTS.iter().chain([&stream::TV]) {
-                let answer = stream::fetch_player(&self.http, client, video_id, visitor.as_deref());
-                match &answer {
-                    Ok(_) => info!(video_id, client = client.name, "control video allowed"),
-                    Err(e) => {
-                        info!(video_id, client = client.name, error = %e, "control video refused");
-                    }
-                }
-                answers.push(answer);
+        CONTROL_VIDEOS.iter().any(|video_id| {
+            let answers: Vec<_> = stream::CLIENTS
+                .iter()
+                .map(|client| {
+                    stream::fetch_player(&self.http, client, video_id, visitor.as_deref())
+                })
+                .collect();
+            for (client, answer) in stream::CLIENTS.iter().zip(&answers) {
+                let answer = match answer {
+                    Ok(_) => "allowed".to_string(),
+                    Err(e) => e.to_string(),
+                };
+                info!(video_id, client = client.name, %answer, "asked for a public video");
             }
-        }
-        all_blocked(answers)
+            all_blocked(answers)
+        })
     }
 
     /// The current player script's id from YouTube's embed loader, for when the YouTube Music
