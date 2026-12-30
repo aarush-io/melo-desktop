@@ -26,6 +26,8 @@
   let top = $state(0);
   let width = $state(0);
   let maxHeight = $state(280);
+  /** Where the button was when the list opened. */
+  let placedAt = 0;
   let typed = "";
   let typedAt = 0;
   const listId = `select-${Math.random().toString(36).slice(2, 8)}`;
@@ -35,6 +37,7 @@
   function place() {
     if (!trigger) return;
     const r = trigger.getBoundingClientRect();
+    placedAt = r.top;
     const below = window.innerHeight - r.bottom - 12;
     const above = r.top - 12;
     const up = below < 180 && above > below;
@@ -62,6 +65,14 @@
     const o = options[i];
     close();
     if (o && o.value !== value) onchange(o.value);
+  }
+
+  /** Puts the list above everything. Inside a dialog with a blur, as Settings has in Liquid
+   * Glass, a fixed place would count from the dialog instead of the window. */
+  function onTop(node: HTMLElement) {
+    if (node.showPopover) node.showPopover();
+    else document.body.append(node);
+    return { destroy: () => node.remove() };
   }
 
   $effect(() => {
@@ -111,6 +122,11 @@
   onpointerdown={(e) => {
     if (isOpen && !list?.contains(e.target as Node) && !trigger?.contains(e.target as Node)) close(false);
   }}
+  onscrollcapture={() => {
+    // The list doesn't follow its button. Only a real move counts: other things scroll too,
+    // and news of a scroll from before the click can come late.
+    if (isOpen && trigger && Math.abs(trigger.getBoundingClientRect().top - placedAt) > 2) close(false);
+  }}
   onresize={() => close(false)}
   onblur={() => close(false)}
 />
@@ -140,6 +156,8 @@
     id={listId}
     role="listbox"
     tabindex="-1"
+    popover="manual"
+    use:onTop
     bind:this={list}
     style:left={`${left}px`}
     style:top={`${top}px`}
@@ -199,6 +217,9 @@
 
   .list {
     position: fixed;
+    right: auto;
+    bottom: auto;
+    margin: 0;
     /* Above menus, the full-screen song view and Settings; under tooltips. */
     z-index: 280;
     overflow-y: auto;

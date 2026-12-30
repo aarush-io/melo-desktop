@@ -26,6 +26,12 @@
   Melo says so, and offers to try again or carry on without an account.
 - **Songs made for kids play again**, without signing in, and so does anything else that needs
   YouTube's TV app. These take about five seconds to start, since YouTube holds them back at first.
+- **Signing in to YouTube Music on a Mac** works: Melo no longer stays "Not signed in" after
+  Google accepts.
+- **Sound after connecting earbuds** or switching speakers comes back where Windows used to
+  refuse to open the new device for a while.
+- **Dropdowns in Settings** open at their button in Liquid Glass, and no longer push the window
+  sideways.
 
 ## 1.0.0-beta.3
 

@@ -211,11 +211,18 @@
     outline: calc(var(--border-width) * 2) solid var(--focus-ring);
   }
 
-  .find input {
+  /* The box around it is the field; the input inside draws nothing of its own, whatever the
+     shared text-field look does on hover and focus. */
+  .find input,
+  .find input:hover,
+  .find input:focus-visible {
     flex: 1;
     min-width: 0;
+    padding: 0;
     border: none;
     background: transparent;
+    backdrop-filter: none;
+    box-shadow: none;
     color: var(--text-primary);
     font: inherit;
     font-size: var(--text-sm);
