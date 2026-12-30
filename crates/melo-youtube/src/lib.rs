@@ -33,7 +33,7 @@ use tracing::{debug, info, warn};
 
 pub use error::{Error, Result};
 pub use likes::{Likes, Wish};
-pub use music::Auth;
+pub use music::{Auth, is_music_cookie};
 pub use playlists::{Entry, Made};
 pub use stream::Quality;
 

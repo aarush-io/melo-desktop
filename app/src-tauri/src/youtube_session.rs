@@ -246,10 +246,8 @@ fn take_cookies(app: &AppHandle, label: &str) -> bool {
     let Some(window) = app.get_webview_window(label) else {
         return false;
     };
-    let Ok(url) = MUSIC_URL.parse::<Url>() else {
-        return false;
-    };
-    let cookies = match window.cookies_for_url(url) {
+    // All of them, picked here: `cookies_for_url` drops the sign-in cookies on macOS.
+    let cookies = match window.cookies() {
         Ok(c) => c,
         Err(e) => {
             warn!(error = %e, "could not read YouTube Music's cookies");
@@ -258,6 +256,7 @@ fn take_cookies(app: &AppHandle, label: &str) -> bool {
     };
     let pairs: Vec<(String, String)> = cookies
         .iter()
+        .filter(|c| c.domain().is_some_and(melo_youtube::is_music_cookie))
         .map(|c| (c.name().to_string(), c.value().to_string()))
         .collect();
     let Some(mut auth) = Auth::from_cookies(&pairs) else {

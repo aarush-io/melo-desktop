@@ -107,6 +107,16 @@ impl std::fmt::Debug for Auth {
     }
 }
 
+/// Whether a browser would send a cookie of this domain to music.youtube.com. The web view's
+/// cookies are picked with this: asked for one address, macOS gives only those whose domain is
+/// exactly it, which leaves out the sign-in cookies kept for all of youtube.com.
+pub fn is_music_cookie(domain: &str) -> bool {
+    matches!(
+        domain.trim_start_matches('.'),
+        "youtube.com" | "music.youtube.com"
+    )
+}
+
 impl Auth {
     /// Builds a session from the sign-in window's cookies, if they hold a signed-in one.
     pub fn from_cookies(cookies: &[(String, String)]) -> Option<Self> {
@@ -385,6 +395,16 @@ mod tests {
             auth.authorization(1_700_000_000),
             "SAPISIDHASH 1700000000_2bb813013bbb5ee768dd05c1e3dd320d7347cce4"
         );
+    }
+
+    #[test]
+    fn cookies_kept_for_all_of_youtube_count_for_music() {
+        for domain in [".youtube.com", "youtube.com", "music.youtube.com"] {
+            assert!(is_music_cookie(domain), "{domain}");
+        }
+        for domain in [".google.com", "www.youtube.com", "notyoutube.com", ""] {
+            assert!(!is_music_cookie(domain), "{domain}");
+        }
     }
 
     #[test]
