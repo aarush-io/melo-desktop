@@ -6,7 +6,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
+use cpal::{DeviceId, FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 use crossbeam_channel::{Sender, bounded};
 
 use crate::render::Renderer;
@@ -37,10 +37,8 @@ enum Open {
 }
 
 /// A device stream on a thread of its own. Windows sets up each thread's audio (COM) state once,
-/// and opening a device again on a thread that has already used another mode fails with "Cannot
-/// change thread mode after it is set", which is what happened when the default device changed
-/// (connecting earbuds). A fresh thread for every open has no such history. Dropping this closes
-/// the stream and ends the thread.
+/// so a fresh thread for every open has no history from the last one. Dropping this closes the
+/// stream and ends the thread.
 struct Holder {
     stop: Option<Sender<()>>,
     thread: Option<JoinHandle<()>>,
@@ -83,6 +81,9 @@ impl OutputHandle {
                 // bit-perfect is turned off and on again.
                 let mut broken = false;
                 let mut wanted_before = false;
+                // The device opened directly, when the one that follows the system's choice
+                // wouldn't open. The stream stays on it, so a change of choice is watched for.
+                let mut pinned: Option<DeviceId> = None;
                 loop {
                     let wanted = shared.exclusive.load(Ordering::Relaxed);
                     if wanted && !wanted_before {
@@ -90,7 +91,8 @@ impl OutputHandle {
                         broken = false;
                     }
                     wanted_before = wanted;
-                    let dropped = failed.swap(false, Ordering::AcqRel);
+                    let moved = pinned.is_some() && pinned != default_device_id();
+                    let dropped = failed.swap(false, Ordering::AcqRel) || moved;
                     if dropped && matches!(stream, Some((_, Mode::Exclusive(_)))) {
                         broken = true;
                         tracing::warn!("bit-perfect output broke while playing; using the mixer");
@@ -102,11 +104,16 @@ impl OutputHandle {
                     let changed = stream.as_ref().is_some_and(|(_, m)| *m != mode);
                     if stream.is_none() || changed || dropped {
                         stream = None;
+                        pinned = None;
                         thread_open.store(false, Ordering::Release);
                         shared.exclusive_open.store(false, Ordering::Release);
                         match open_mode(mode, &template, &failed) {
-                            Ok((s, rate)) => {
+                            Ok((s, rate, direct)) => {
                                 tracing::info!(rate, ?mode, "audio output open");
+                                pinned = direct;
+                                if let Some(since) = missing_since {
+                                    tracing::info!(after = ?since.elapsed(), "audio output is back");
+                                }
                                 if rate != shared.out_rate.load(Ordering::Relaxed) {
                                     let _ = cmd.send(Cmd::OutputRate(rate));
                                 }
@@ -198,16 +205,16 @@ fn open_mode(
     mode: Mode,
     template: &Renderer,
     failed: &Arc<AtomicBool>,
-) -> Result<(Holder, u32), crate::Error> {
+) -> Result<(Holder, u32, Option<DeviceId>), crate::Error> {
     let renderer = template.fork();
     let failed = failed.clone();
-    let (result_tx, result_rx) = bounded::<Result<u32, crate::Error>>(1);
+    let (result_tx, result_rx) = bounded::<Result<(u32, Option<DeviceId>), crate::Error>>(1);
     let (stop_tx, stop_rx) = bounded::<()>(0);
     let thread = std::thread::Builder::new()
         .name("melo-stream".into())
         .spawn(move || match open_here(mode, renderer, failed) {
-            Ok((open, rate)) => {
-                let _ = result_tx.send(Ok(rate));
+            Ok((open, rate, direct)) => {
+                let _ = result_tx.send(Ok((rate, direct)));
                 // Holds the stream open until the holder is dropped.
                 let _open = open;
                 let _ = stop_rx.recv();
@@ -222,7 +229,7 @@ fn open_mode(
         thread: Some(thread),
     };
     match result_rx.recv() {
-        Ok(Ok(rate)) => Ok((holder, rate)),
+        Ok(Ok((rate, direct))) => Ok((holder, rate, direct)),
         Ok(Err(e)) => Err(e),
         Err(_) => Err(crate::Error::Output("the audio thread stopped".into())),
     }
@@ -232,12 +239,14 @@ fn open_here(
     mode: Mode,
     renderer: Renderer,
     failed: Arc<AtomicBool>,
-) -> Result<(Open, u32), crate::Error> {
+) -> Result<(Open, u32, Option<DeviceId>), crate::Error> {
     match mode {
-        Mode::Shared => open_stream(renderer, failed).map(|(s, rate)| (Open::Shared(s), rate)),
+        Mode::Shared => {
+            open_shared(renderer, failed).map(|(s, rate, direct)| (Open::Shared(s), rate, direct))
+        }
         #[cfg(windows)]
         Mode::Exclusive(rate) => {
-            crate::exclusive::open(rate, renderer, failed).map(|s| (Open::Exclusive(s), rate))
+            crate::exclusive::open(rate, renderer, failed).map(|s| (Open::Exclusive(s), rate, None))
         }
         #[cfg(not(windows))]
         Mode::Exclusive(_) => Err(crate::Error::Output(
@@ -246,11 +255,52 @@ fn open_here(
     }
 }
 
-fn open_stream(renderer: Renderer, failed: Arc<AtomicBool>) -> Result<(Stream, u32), crate::Error> {
+/// Opens the default device through the mixer. Windows can refuse the way of opening it that
+/// follows the system's choice of device ("Cannot change thread mode after it is set") for a
+/// while after that choice changes, as when earbuds connect. The chosen device is then opened
+/// directly, and its id returned.
+fn open_shared(
+    renderer: Renderer,
+    failed: Arc<AtomicBool>,
+) -> Result<(Stream, u32, Option<DeviceId>), crate::Error> {
+    // Before cpal can pick the other mode for this thread: Windows' activation expects this one.
+    // It fails only if a mode is set already, which a new thread has not.
+    #[cfg(windows)]
+    let _ = wasapi::initialize_mta();
     let host = cpal::default_host();
     let device = host
         .default_output_device()
         .ok_or_else(|| crate::Error::Output("no output device found".into()))?;
+    let error = match open_stream(&device, renderer.fork(), failed.clone()) {
+        Ok((stream, rate)) => return Ok((stream, rate, None)),
+        Err(e) => e,
+    };
+    if cfg!(windows) {
+        let id = default_device_id();
+        let direct = host
+            .output_devices()
+            .ok()
+            .and_then(|mut all| all.find(|d| d.id().ok() == id));
+        if let (Some(id), Some(direct)) = (id, direct)
+            && let Ok((stream, rate)) = open_stream(&direct, renderer, failed)
+        {
+            tracing::warn!(error = %error, "opened the audio device directly instead");
+            return Ok((stream, rate, Some(id)));
+        }
+    }
+    Err(error)
+}
+
+/// The device the system plays through now.
+fn default_device_id() -> Option<DeviceId> {
+    cpal::default_host().default_output_device()?.id().ok()
+}
+
+fn open_stream(
+    device: &cpal::Device,
+    renderer: Renderer,
+    failed: Arc<AtomicBool>,
+) -> Result<(Stream, u32), crate::Error> {
     let supported = device
         .default_output_config()
         .map_err(|e| crate::Error::Output(e.to_string()))?;
@@ -258,11 +308,11 @@ fn open_stream(renderer: Renderer, failed: Arc<AtomicBool>) -> Result<(Stream, u
     let config: StreamConfig = supported.into();
     let rate = config.sample_rate;
     let stream = match format {
-        SampleFormat::F32 => build::<f32>(&device, config, renderer, failed),
-        SampleFormat::I16 => build::<i16>(&device, config, renderer, failed),
-        SampleFormat::I32 => build::<i32>(&device, config, renderer, failed),
-        SampleFormat::U16 => build::<u16>(&device, config, renderer, failed),
-        SampleFormat::F64 => build::<f64>(&device, config, renderer, failed),
+        SampleFormat::F32 => build::<f32>(device, config, renderer, failed),
+        SampleFormat::I16 => build::<i16>(device, config, renderer, failed),
+        SampleFormat::I32 => build::<i32>(device, config, renderer, failed),
+        SampleFormat::U16 => build::<u16>(device, config, renderer, failed),
+        SampleFormat::F64 => build::<f64>(device, config, renderer, failed),
         other => {
             return Err(crate::Error::Output(format!(
                 "sample format {other} is not supported"
